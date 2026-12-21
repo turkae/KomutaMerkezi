@@ -25,6 +25,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -422,7 +426,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 Image(painterResource(R.drawable.art_deck), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
 
                                 // üç OLED ekran (gerçek içerik)
-                                OledScreen(Modifier.rect(g, 59.2f, 214.5f, 196.8f, 627.5f).sideTilt(22f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { LeftShortcutPanel() }
+                                OledScreen(Modifier.rect(g, 62.5f, 208.3f, 192.7f, 639.8f).quadWarp(0f, 0.0202f, 1f, 0.9537f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { LeftShortcutPanel() }
                                 OledScreen(Modifier.rect(g, 268f, 218f, 857f, 602f), 320.dp, Cd.Cyan, brightness, scanlines, cx.value, cy.value) {
                                     when (phase) {
                                         Phase.Booting -> BootContent(onFinished = { vm.finishBoot() })
@@ -442,7 +446,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                         else -> Box(Modifier.fillMaxSize().background(Color.Black))
                                     }
                                 }
-                                OledScreen(Modifier.rect(g, 925.4f, 212.5f, 1069.4f, 628.5f).sideTilt(-22f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
+                                OledScreen(Modifier.rect(g, 930.6f, 208.3f, 1064.2f, 639f).quadWarp(0.0202f, 0f, 0.9514f, 1f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
 
                                 // gövdeye gömülü beyaz fener LED'i (gerçek flaşla senkron)
                                 TorchLamp(g, torchGlow)
@@ -540,10 +544,29 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
 }
 
 /**
- * Yan ekranlar resimde Y ekseninde yatık durur: ekran içeriği ve çerçevesi de aynı perspektifle yatırılır
- * (uzak kenar kısalır). Android'de pozitif rotationY: sağ kenar uzaklaşır (sol ekran); negatif: sol kenar uzaklaşır (sağ ekran).
+ * Yan ekranlar resimde yatık (yamuk) durur. İçerik ve çerçevesi, aynı yamuğa dikey dilimlerle oturtulur:
+ * her dilim kendi yüksekliğine ölçeklenir; böylece üst ve alt kenar ekranın eğimini birebir izler.
+ * Parametreler: sol-üst, sağ-üst, sol-alt, sağ-alt köşelerin dikey konumu (kutu yüksekliğinin oranı).
  */
-private fun Modifier.sideTilt(deg: Float): Modifier = graphicsLayer {
-    rotationY = deg
-    cameraDistance = size.width * 5.8f / density
+@Composable
+private fun Modifier.quadWarp(tl: Float, tr: Float, bl: Float, br: Float): Modifier {
+    val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    return this.drawWithContent {
+        layer.record { this@drawWithContent.drawContent() }
+        val n = 48
+        val sw = size.width / n
+        for (i in 0 until n) {
+            val u = (i + 0.5f) / n
+            val top = (tl + (tr - tl) * u) * size.height
+            val bot = (bl + (br - bl) * u) * size.height
+            val sy = (bot - top) / size.height
+            val x0 = i * sw
+            clipRect(x0, 0f, minOf(size.width, x0 + sw + 0.9f), size.height) {
+                withTransform({
+                    translate(0f, top)
+                    scale(1f, sy, Offset.Zero)
+                }) { drawLayer(layer) }
+            }
+        }
+    }
 }
