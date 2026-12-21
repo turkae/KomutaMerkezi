@@ -29,6 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -385,16 +388,26 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 // yatay ekran (telefon yan / tablet): solda cihaz (üst bölüm), sağda kumanda paneli; ekranı doldurur
                 val land = maxWidth > maxHeight
                 val split = deckSplit(caseAnim.lid.value)
-                val panelColW = maxWidth * PANEL_FRAC
-                val zoneW = maxWidth - panelColW
+                val panelW = (maxWidth * 0.27f).coerceIn(210.dp, 380.dp)
                 val s1 = minOf(maxHeight / (split - TOP_CROP - BOT_CROP), maxWidth * BAG_MAX / ART_W)
                 val winHdp = s1 * (split - TOP_CROP - BOT_CROP)
                 val sw = if (land) s1 * ART_W else maxWidth * 1.08f
                 val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
-                if (land) Box(Modifier.align(Alignment.CenterStart).width(zoneW).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF10151B), Color(0xFF0B0E13), Color(0xFF10151B)))))
-                Box(if (land) Modifier.align(Alignment.CenterStart).offset((zoneW - g.w) / 2f, 0.dp).size(g.w, winHdp).clipToBounds().drawWithContent {
+                if (land) Canvas(Modifier.fillMaxSize()) {
+                    // çantanın çevresi: siyah boşluk yerine derin obsidyen zemin, hafif vinyet ve karbon dokusu
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF111820), Color(0xFF0C1015), Color(0xFF111820))))
+                    var x = -size.height
+                    while (x < size.width) {
+                        drawLine(Color.White.copy(alpha = 0.022f), Offset(x, size.height), Offset(x + size.height, 0f), 1.2f)
+                        x += 9.dp.toPx()
+                    }
+                    drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)), center, size.maxDimension * 0.62f))
+                }
+                val marginX = (maxWidth - g.w) / 2f
+                val shiftX = if (land) minOf(maxOf(panelW + 16.dp - marginX, 0.dp), marginX) else 0.dp
+                Box(if (land) Modifier.align(Alignment.CenterStart).offset(marginX - shiftX, 0.dp).size(g.w, winHdp).clipToBounds().drawWithContent {
                     drawContent()
-                    val f = 8.dp.toPx(); val bgc = Color(0xFF0E1218)
+                    val f = 8.dp.toPx(); val bgc = Color(0xFF0F1419)
                     drawRect(Brush.horizontalGradient(listOf(bgc, Color.Transparent), 0f, f), size = Size(f, size.height))
                     drawRect(Brush.horizontalGradient(listOf(Color.Transparent, bgc), size.width - f, size.width), Offset(size.width - f, 0f), Size(f, size.height))
                 } else Modifier.fillMaxSize()) {
@@ -518,28 +531,23 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 }
                 }
                 if (land) {
-                    val avW = panelColW
-                    val panelH = ART_H - split
-                    val s2 = minOf(avW.value * 0.94f / ART_W, maxHeight.value * 0.86f / panelH)
-                    val g2 = StageGeo((ART_W * s2).dp, (ART_H * s2).dp)
+                    val panelH = ART_H - SPLIT_DECK
+                    val g2 = StageGeo(panelW, panelW * (ART_H / ART_W))
                     val lidL = caseAnim.lid.value
-                    Box(
-                        Modifier.align(Alignment.CenterEnd).width(avW).fillMaxHeight()
-                            .background(Brush.horizontalGradient(listOf(Color(0xFF0A0D12), Color(0xFF06080C)))),
-                        contentAlignment = Alignment.Center,
+                    val shape = RoundedCornerShape(14.dp)
+                    // çantanın üzerinde yüzen, yarı saydam kompakt kumanda paneli (sağ alt köşe)
+                    if (lidL > 0.5f) Box(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
+                            .size(panelW, g2.y(panelH))
+                            .graphicsLayer { alpha = 0.93f * ((lidL - 0.5f) * 2f).coerceIn(0f, 1f) }
+                            .shadow(14.dp, shape)
+                            .clip(shape)
+                            .border(1.dp, Cd.Amber.copy(alpha = 0.40f), shape),
                     ) {
-                        Box(Modifier.align(Alignment.CenterStart).width(1.dp).fillMaxHeight().background(Cd.Amber.copy(alpha = 0.22f)))
-                        Box(Modifier.size(g2.w, g2.y(panelH)).clipToBounds()) {
-                            PanelBackdrop(lidL, Modifier.fillMaxSize())
-                            if (lidL > 0.5f) {
-                                Box(
-                                    Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g2.w, g2.h).offset(0.dp, -g2.y(split)).graphicsLayer {
-                                        alpha = if (lidL >= 1f) 1f else ((lidL - 0.5f) * 2f).coerceIn(0f, 1f)
-                                        compositingStrategy = CompositingStrategy.Offscreen
-                                    },
-                                ) { CompositionLocalProvider(LocalDeckImage provides deckImage) { PanelOverlays(g2, phase, current, panel.value, vm, feedback) } }
-                            }
-                        }
+                        PanelBackdrop(1f, Modifier.fillMaxSize())
+                        Box(
+                            Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g2.w, g2.h).offset(0.dp, -g2.y(SPLIT_DECK)),
+                        ) { CompositionLocalProvider(LocalDeckImage provides deckImage) { PanelOverlays(g2, phase, current, panel.value, vm, feedback) } }
                     }
                 }
             }
@@ -662,5 +670,5 @@ private fun deckSplit(lid: Float): Float {
 /** Yatayda cihazın üstündeki boş arka plan payı (referans uzayı); kırpılarak çanta daha büyük gösterilir. */
 private const val TOP_CROP = 150f
 private const val BOT_CROP = 25f
-private const val BAG_MAX = 0.72f
+private const val BAG_MAX = 0.96f
 private const val PANEL_FRAC = 0.28f
