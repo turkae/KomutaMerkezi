@@ -29,6 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
@@ -365,7 +369,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val my = (a.position.y + b.position.y - a.previousPosition.y - b.previousPosition.y) / 2f
                             val landP = size.width > size.height
                             val splitP = deckSplit(caseAnim.lid.value)
-                            val sEff = minOf(size.height / (splitP - TOP_CROP - BOT_CROP), size.width * BAG_MAX / ART_W)
+                            val sEff = size.height / (splitP - TOP_CROP - BOT_CROP)
                             val vw = if (landP) sEff * ART_W else size.width * 1.08f
                             val vh = if (landP) sEff * ART_H else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
                             val cur = manual ?: ZoomSpec(zoomNow, zxNow, zyNow)
@@ -388,29 +392,15 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 // yatay ekran (telefon yan / tablet): solda cihaz (üst bölüm), sağda kumanda paneli; ekranı doldurur
                 val land = maxWidth > maxHeight
                 val split = deckSplit(caseAnim.lid.value)
-                val panelW = (maxWidth * 0.27f).coerceIn(210.dp, 380.dp)
-                val s1 = minOf(maxHeight / (split - TOP_CROP - BOT_CROP), maxWidth * BAG_MAX / ART_W)
+                val panelW = minOf(maxWidth * 0.27f, maxHeight * 0.66f)
+                val s1 = maxHeight / (split - TOP_CROP - BOT_CROP)
                 val winHdp = s1 * (split - TOP_CROP - BOT_CROP)
                 val sw = if (land) s1 * ART_W else maxWidth * 1.08f
                 val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
-                if (land) Canvas(Modifier.fillMaxSize()) {
-                    // çantanın çevresi: siyah boşluk yerine derin obsidyen zemin, hafif vinyet ve karbon dokusu
-                    drawRect(Brush.verticalGradient(listOf(Color(0xFF111820), Color(0xFF0C1015), Color(0xFF111820))))
-                    var x = -size.height
-                    while (x < size.width) {
-                        drawLine(Color.White.copy(alpha = 0.022f), Offset(x, size.height), Offset(x + size.height, 0f), 1.2f)
-                        x += 9.dp.toPx()
-                    }
-                    drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)), center, size.maxDimension * 0.62f))
-                }
                 val marginX = (maxWidth - g.w) / 2f
-                val shiftX = if (land) minOf(maxOf(panelW + 16.dp - marginX, 0.dp), marginX) else 0.dp
-                Box(if (land) Modifier.align(Alignment.CenterStart).offset(marginX - shiftX, 0.dp).size(g.w, winHdp).clipToBounds().drawWithContent {
-                    drawContent()
-                    val f = 8.dp.toPx(); val bgc = Color(0xFF0F1419)
-                    drawRect(Brush.horizontalGradient(listOf(bgc, Color.Transparent), 0f, f), size = Size(f, size.height))
-                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, bgc), size.width - f, size.width), Offset(size.width - f, 0f), Size(f, size.height))
-                } else Modifier.fillMaxSize()) {
+                if (land) LandscapeBackdrop(caseAnim.lid.value, split, marginX - minOf(maxOf(panelW + 16.dp - marginX, 0.dp), maxOf(marginX, 0.dp)), g.w, winHdp)
+                val shiftX = if (land) minOf(maxOf(panelW + 16.dp - marginX, 0.dp), maxOf(marginX, 0.dp)) else 0.dp
+                Box(if (land) Modifier.align(Alignment.CenterStart).offset(marginX - shiftX, 0.dp).size(g.w, winHdp).clipToBounds()  else Modifier.fillMaxSize()) {
                 Box((if (land) Modifier.align(Alignment.TopStart).wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h).offset(0.dp, -g.y(TOP_CROP)) else Modifier.requiredSize(g.w, g.h).align(Alignment.Center)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
@@ -432,6 +422,16 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                         // ---- Kasa görselleri: kilitli -> kapak açık -> cihaz (çapraz geçiş) -------------------
                         if (lid < 0.5f) {
                             Image(painterResource(R.drawable.art_locked), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                            // kilit ekranında kumanda tuşları gerekmez: resimdeki alt panel sade bir obsidyen zeminle kapatılır (dikey görünüm)
+                            if (!land) Canvas(Modifier.rect(g, 0f, 1340f, ART_W, ART_H)) {
+                                drawRect(Brush.verticalGradient(listOf(Color(0xFF0E1218), Color(0xFF080B0F))))
+                                var x = -size.height
+                                while (x < size.width) {
+                                    drawLine(Color.White.copy(alpha = 0.025f), Offset(x, size.height), Offset(x + size.height, 0f), 1.3f)
+                                    x += 9.dp.toPx()
+                                }
+                                drawRect(Cd.Amber.copy(alpha = 0.18f), Offset.Zero, Size(size.width, 1.5f))
+                            }
                         }
                         if (lid < 0.999f) {
                             Image(
@@ -530,26 +530,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                     }
                 }
                 }
-                if (land) {
-                    val panelH = ART_H - SPLIT_DECK
-                    val g2 = StageGeo(panelW, panelW * (ART_H / ART_W))
-                    val lidL = caseAnim.lid.value
-                    val shape = RoundedCornerShape(14.dp)
-                    // çantanın üzerinde yüzen, yarı saydam kompakt kumanda paneli (sağ alt köşe)
-                    if (lidL > 0.5f) Box(
-                        Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
-                            .size(panelW, g2.y(panelH))
-                            .graphicsLayer { alpha = 0.93f * ((lidL - 0.5f) * 2f).coerceIn(0f, 1f) }
-                            .shadow(14.dp, shape)
-                            .clip(shape)
-                            .border(1.dp, Cd.Amber.copy(alpha = 0.40f), shape),
-                    ) {
-                        PanelBackdrop(1f, Modifier.fillMaxSize())
-                        Box(
-                            Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g2.w, g2.h).offset(0.dp, -g2.y(SPLIT_DECK)),
-                        ) { CompositionLocalProvider(LocalDeckImage provides deckImage) { PanelOverlays(g2, phase, current, panel.value, vm, feedback) } }
-                    }
-                }
+                if (land) FloatingControls(panelW, caseAnim.lid.value, phase, current, panel.value, vm, feedback, deckImage, Modifier.align(Alignment.BottomEnd))
             }
             if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f && LocalConfiguration.current.screenWidthDp <= LocalConfiguration.current.screenHeightDp) {
                 ZoomControlBar(
@@ -672,3 +653,82 @@ private const val TOP_CROP = 150f
 private const val BOT_CROP = 25f
 private const val BAG_MAX = 0.96f
 private const val PANEL_FRAC = 0.28f
+
+/** Yatayda çantanın üzerinde yüzen, açılıp kapanabilen kompakt kumanda paneli (sağ alt). Kilitliyken görünmez. */
+@Composable
+private fun FloatingControls(
+    panelW: androidx.compose.ui.unit.Dp, lid: Float, phase: Phase, current: DeckScreen, panelProgress: Float,
+    vm: DeckViewModel, feedback: Feedback, deckImage: androidx.compose.ui.graphics.ImageBitmap, modifier: Modifier,
+) {
+    if (lid <= 0.5f) return
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    val t by animateFloatAsState(if (open) 1f else 0f, tween(260), label = "ctlOpen")
+    val vis = ((lid - 0.5f) * 2f).coerceIn(0f, 1f)
+    val panelH = ART_H - SPLIT_DECK
+    val g2 = StageGeo(panelW, panelW * (ART_H / ART_W))
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier.padding(end = 14.dp, bottom = 14.dp), contentAlignment = Alignment.BottomEnd) {
+        if (t > 0.01f) Box(
+            Modifier
+                .size(panelW, g2.y(panelH))
+                .graphicsLayer {
+                    alpha = 0.93f * vis * t
+                    scaleX = 0.85f + 0.15f * t; scaleY = 0.85f + 0.15f * t
+                    transformOrigin = TransformOrigin(1f, 1f)
+                }
+                .shadow(14.dp, shape)
+                .clip(shape)
+                .border(1.dp, Cd.Amber.copy(alpha = 0.40f), shape),
+        ) {
+            PanelBackdrop(1f, Modifier.fillMaxSize())
+            Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g2.w, g2.h).offset(0.dp, -g2.y(SPLIT_DECK))) {
+                CompositionLocalProvider(LocalDeckImage provides deckImage) { PanelOverlays(g2, phase, current, panelProgress, vm, feedback) }
+            }
+            // kapatma tutamacı (sağ üst)
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(5.dp).size(26.dp)
+                    .background(Color(0xCC070B10), CircleShape).border(1.dp, Cd.Amber.copy(alpha = 0.6f), CircleShape)
+                    .pointerInput(Unit) { detectTapGestures { feedback.button(); open = false } },
+                contentAlignment = Alignment.Center,
+            ) { Text("▾", color = Cd.Amber, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        }
+        if (t < 0.99f) Box(
+            Modifier
+                .graphicsLayer { alpha = vis * (1f - t) }
+                .shadow(8.dp, RoundedCornerShape(22.dp))
+                .background(Color(0xE60B1016), RoundedCornerShape(22.dp))
+                .border(1.dp, Cd.Amber.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                .pointerInput(Unit) { detectTapGestures { feedback.button(); open = true } }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("▣ KUMANDA", color = Cd.Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = com.komuta.merkezi.ui.theme.Mono) }
+    }
+}
+
+/**
+ * Yatayda çantanın iki yanı siyah kalmasın diye: resmin kenar sütunları (arka plan gradyanı) boşluğa uzatılır.
+ * Böylece çanta ekran yüksekliğine sığarken zemin kesintisiz ekranı doldurur.
+ */
+@Composable
+private fun LandscapeBackdrop(lid: Float, split: Float, bagLeft: androidx.compose.ui.unit.Dp, bagW: androidx.compose.ui.unit.Dp, winH: androidx.compose.ui.unit.Dp) {
+    val locked = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_locked)
+    val open = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_open)
+    val deck = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_deck)
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Color(0xFF0C1015))
+        val top = ((size.height - winH.toPx()) / 2f)
+        val wh = winH.toPx()
+        val l = bagLeft.toPx(); val r = l + bagW.toPx()
+        fun strip(img: androidx.compose.ui.graphics.ImageBitmap, a: Float) {
+            val y0 = (img.height * TOP_CROP / ART_H).toInt()
+            val y1 = (img.height * (split - BOT_CROP) / ART_H).toInt()
+            val sw = 6
+            val sh = androidx.compose.ui.unit.IntSize(sw, y1 - y0)
+            if (l > 1f) drawImage(img, androidx.compose.ui.unit.IntOffset(0, y0), sh, androidx.compose.ui.unit.IntOffset(0, top.toInt()), androidx.compose.ui.unit.IntSize(l.toInt() + 1, wh.toInt()), alpha = a)
+            if (r < size.width - 1f) drawImage(img, androidx.compose.ui.unit.IntOffset(img.width - sw, y0), sh, androidx.compose.ui.unit.IntOffset(r.toInt(), top.toInt()), androidx.compose.ui.unit.IntSize((size.width - r).toInt() + 1, wh.toInt()), alpha = a)
+        }
+        if (lid < 0.5f) strip(locked, 1f)
+        if (lid < 0.999f) strip(open, if (lid < 0.5f) lid * 2f else 1f)
+        if (lid > 0.5f) strip(deck, if (lid >= 1f) 1f else ((lid - 0.5f) * 2f).coerceIn(0f, 1f))
+    }
+}
