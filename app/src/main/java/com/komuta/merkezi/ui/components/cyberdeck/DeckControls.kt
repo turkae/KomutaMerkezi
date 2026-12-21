@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -280,7 +281,7 @@ fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, o
         val p = size.width / 76f
         val sc = if (pressed) 0.92f else 1f
         val gc = c + Offset(0f, if (pressed) 1.0f * p else 0f)
-        androidx.compose.ui.graphics.drawscope.withTransform({ scale(1f, 0.72f, pivot = gc) }) {
+        withTransform({ scale(1f, 0.72f, pivot = gc) }) {
             drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.34f * level * glow.coerceAtLeast(0.5f)), Color.Transparent), gc, 36f * p), 36f * p, gc, blendMode = androidx.compose.ui.graphics.BlendMode.Plus)
             val rr = 18.5f * p * sc
             val sw = 5.0f * p * sc
