@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -360,8 +361,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val mx = (a.position.x + b.position.x - a.previousPosition.x - b.previousPosition.x) / 2f
                             val my = (a.position.y + b.position.y - a.previousPosition.y - b.previousPosition.y) / 2f
                             val landP = size.width > size.height
-                            val vw = if (landP) size.height * ART_W / 1185f else size.width * 1.08f
-                            val vh = if (landP) size.height * ART_H / 1185f else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
+                            val splitP = deckSplit(caseAnim.lid.value)
+                            val vw = if (landP) size.height * ART_W / splitP else size.width * 1.08f
+                            val vh = if (landP) size.height * ART_H / splitP else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
                             val cur = manual ?: ZoomSpec(zoomNow, zxNow, zyNow)
                             val ratio = if (d0 > 8f && d1 > 8f) d1 / d0 else 1f
                             val ns = (cur.scale * ratio).coerceIn(1f, 2.8f)
@@ -381,11 +383,12 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 val ratio = ART_H / ART_W
                 // yatay ekran (telefon yan / tablet): solda cihaz (üst bölüm), sağda kumanda paneli; ekranı doldurur
                 val land = maxWidth > maxHeight
-                val s1 = maxHeight / 1185f
+                val split = deckSplit(caseAnim.lid.value)
+                val s1 = maxHeight / split
                 val sw = if (land) s1 * ART_W else maxWidth * 1.08f
                 val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
                 Box(if (land) Modifier.align(Alignment.TopStart).size(g.w, maxHeight).clipToBounds() else Modifier.fillMaxSize()) {
-                Box(Modifier.requiredSize(g.w, g.h).align(if (land) Alignment.TopStart else Alignment.Center).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
+                Box((if (land) Modifier.align(Alignment.TopStart).wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h) else Modifier.requiredSize(g.w, g.h).align(Alignment.Center)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0f)
@@ -394,7 +397,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val vw = size.width
                             val vh = size.height
                             translationX = (vw / 2f - zx * vw * zoom).coerceIn(minOf(vw - vw * zoom, 0f), 0f)
-                            val winH = if (land) vh * 1185f / ART_H else vh
+                            val winH = if (land) vh * split / ART_H else vh
                             val tz = (winH / 2f - zy * vh * zoom).coerceIn(minOf(winH - vh * zoom, 0f), 0f)
                             // yatayda sahnenin yalnızca üst 1185 birimi görünür: zoom yokken kaydırma sıfır, yakınlaştıkça hedefe geçer
                             translationY = if (land) tz * ((zoom - 1f) / 0.3f).coerceIn(0f, 1f) else tz
@@ -505,18 +508,19 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 }
                 if (land) {
                     val avW = maxWidth - g.w
-                    val s2 = minOf(avW.value / ART_W, maxHeight.value / 815f)
+                    val panelH = ART_H - split
+                    val s2 = minOf(avW.value / ART_W, maxHeight.value / panelH)
                     val g2 = StageGeo((ART_W * s2).dp, (ART_H * s2).dp)
                     val lidL = caseAnim.lid.value
                     Box(
                         Modifier.align(Alignment.CenterEnd).width(avW).fillMaxHeight().background(Color(0xFF05080C)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(Modifier.size(g2.w, g2.y(815f)).clipToBounds()) {
+                        Box(Modifier.size(g2.w, g2.y(panelH)).clipToBounds()) {
                             PanelBackdrop(lidL, Modifier.fillMaxSize())
                             if (lidL > 0.5f) {
                                 Box(
-                                    Modifier.requiredSize(g2.w, g2.h).offset(0.dp, -g2.y(1185f)).graphicsLayer {
+                                    Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g2.w, g2.h).offset(0.dp, -g2.y(split)).graphicsLayer {
                                         alpha = if (lidL >= 1f) 1f else ((lidL - 0.5f) * 2f).coerceIn(0f, 1f)
                                         compositingStrategy = CompositingStrategy.Offscreen
                                     },
@@ -618,13 +622,26 @@ private fun PanelBackdrop(lid: Float, modifier: Modifier) {
     val open = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_open)
     val deck = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_deck)
     Canvas(modifier) {
-        val y0 = (locked.height * 1185f / ART_H).toInt()
-        val srcS = androidx.compose.ui.unit.IntSize(locked.width, locked.height - y0)
         val dst = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())
-        fun draw(img: androidx.compose.ui.graphics.ImageBitmap, a: Float) =
-            drawImage(img, androidx.compose.ui.unit.IntOffset(0, y0), srcS, androidx.compose.ui.unit.IntOffset.Zero, dst, alpha = a, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
-        if (lid < 0.5f) draw(locked, 1f)
-        if (lid < 0.999f) draw(open, if (lid < 0.5f) lid * 2f else 1f)
-        if (lid > 0.5f) draw(deck, if (lid >= 1f) 1f else ((lid - 0.5f) * 2f).coerceIn(0f, 1f))
+        fun draw(img: androidx.compose.ui.graphics.ImageBitmap, split: Float, a: Float) {
+            val y0 = (img.height * split / ART_H).toInt()
+            drawImage(
+                img, androidx.compose.ui.unit.IntOffset(0, y0), androidx.compose.ui.unit.IntSize(img.width, img.height - y0),
+                androidx.compose.ui.unit.IntOffset.Zero, dst, alpha = a, filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+            )
+        }
+        if (lid < 0.5f) draw(locked, SPLIT_CASE, 1f)
+        if (lid < 0.999f) draw(open, SPLIT_CASE, if (lid < 0.5f) lid * 2f else 1f)
+        if (lid > 0.5f) draw(deck, SPLIT_DECK, if (lid >= 1f) 1f else ((lid - 0.5f) * 2f).coerceIn(0f, 1f))
     }
+}
+
+/** Yatayda cihaz/kumanda bölme çizgisi (referans uzayı): kapalı/aralık kasada 1351, açık cihazda 1190. */
+private const val SPLIT_CASE = 1351f
+private const val SPLIT_DECK = 1190f
+
+private fun deckSplit(lid: Float): Float {
+    val t = ((lid - 0.3f) / 0.4f).coerceIn(0f, 1f)
+    val sm = t * t * (3f - 2f * t)
+    return SPLIT_CASE + (SPLIT_DECK - SPLIT_CASE) * sm
 }
