@@ -464,11 +464,11 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 ArtBackButton(g) { vm.press(DeckKey.Back) }
                                 // CİHAZI İNCELE: sistem kapalıyken sönük
                                 if (phase != Phase.Running) {
-                                    Box(Modifier.rect(g, 300f, 1745f, 830f, 1890f).background(Color(0xCC07090D), RoundedCornerShape(6.dp)))
+                                    Box(Modifier.rect(g, 372f, 1755f, 755f, 1883f).background(Color(0xCC07090D), RoundedCornerShape(6.dp)))
                                 } else if (current == DeckScreen.Inspect) {
-                                    Canvas(Modifier.rect(g, 300f, 1745f, 830f, 1890f)) { drawRect(Cd.Amber.copy(alpha = 0.35f), blendMode = BlendMode.Plus) }
+                                    Canvas(Modifier.rect(g, 372f, 1755f, 755f, 1883f)) { drawRect(Cd.Amber.copy(alpha = 0.35f), blendMode = BlendMode.Plus) }
                                 }
-                                ArtHit(Modifier.rect(g, 300f, 1745f, 830f, 1890f), round = false) {
+                                ArtHit(Modifier.rect(g, 372f, 1755f, 755f, 1883f), round = false) {
                                     if (phase == Phase.Running) vm.toggleInspect() else feedback.reject()
                                 }
 

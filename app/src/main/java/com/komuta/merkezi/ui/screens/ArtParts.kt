@@ -322,18 +322,24 @@ fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
         if (b >= 0.95f && !light.rainbow && light.ember <= 0f) {
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Cd.Amber.copy(alpha = 0.10f))), blendMode = BlendMode.Plus)
         }
-        // 4. kademe: her tuşun ışığı rengarenk, akan bir spektrumla karışır
+        // 4. kademe: her tuşun kendi rengi (tuş + altındaki ışık payı), renkler akarak karışır
         if (light.rainbow && light.ember <= 0f && lit.red > 0.2f) {
-            val shift = hue
-            val cols = List(9) { Color.hsv(((shift + it * 45f) % 360f), 1f, 1f) }
-            drawRect(
-                Brush.linearGradient(cols, Offset(0f, 0f), Offset(size.width, size.height * 0.6f)),
-                alpha = 0.92f, blendMode = BlendMode.Color,
-            )
-            drawRect(
-                Brush.linearGradient(cols, Offset(0f, 0f), Offset(size.width, size.height * 0.6f)),
-                alpha = 0.10f, blendMode = BlendMode.Plus,
-            )
+            val sc = size.width / (887f - 207f)
+            val ox = 207f; val oy = 811f
+            val pad = 1.6f
+            val cr = androidx.compose.ui.geometry.CornerRadius(3.2f * sc)
+            for (k in keyHits) {
+                val l = kbX(k.px - k.pw / 2f + 2f) - pad; val r = kbX(k.px + k.pw / 2f - 2f) + pad
+                val t = kbY(KB_ROW_Y[k.row] - KB_ROW_H[k.row] / 2f + 2f) - pad; val bt = kbY(KB_ROW_Y[k.row] + KB_ROW_H[k.row] / 2f - 2f) + pad
+                val h = (hue + k.px / 1150f * 300f + k.row * 31f) % 360f
+                val c = Color.hsv(h, 1f, 1f)
+                drawRoundRect(c, Offset((l - ox) * sc, (t - oy) * sc), Size((r - l) * sc, (bt - t) * sc), cr, alpha = 0.95f, blendMode = BlendMode.Color)
+                drawRoundRect(c, Offset((l - ox) * sc, (t - oy) * sc), Size((r - l) * sc, (bt - t) * sc), cr, alpha = 0.07f, blendMode = BlendMode.Plus)
+            }
+            // alt kenardaki ışık şeridi de aynı spektrumu taşır
+            val by = (kbY(KB_ROW_Y[5] + KB_ROW_H[5] / 2f + 2f) - oy) * sc
+            val cols = List(13) { Color.hsv((hue + it * 25f) % 360f, 1f, 1f) }
+            drawRect(Brush.horizontalGradient(cols), Offset(0f, by), Size(size.width, size.height - by), alpha = 0.95f, blendMode = BlendMode.Color)
         }
         // dalga yüzü: cyan çizgi
         if (light.litUpTo in 0.02f..1.15f) {

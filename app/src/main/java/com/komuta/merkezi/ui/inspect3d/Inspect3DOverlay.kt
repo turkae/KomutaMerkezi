@@ -84,7 +84,7 @@ internal class TextureSet(context: android.content.Context) {
     val bitmaps = HashMap<Tex, Bitmap>()
 
     init {
-        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+        val opts = BitmapFactory.Options().apply { inSampleSize = 1 }
         val sources = HashMap<String, Bitmap?>()
         fun src(name: String): Bitmap? = sources.getOrPut(name) {
             val id = when (name) { TexRects.ART_LOCKED -> R.drawable.art_locked; TexRects.ART_FRONT -> R.drawable.art_front; else -> R.drawable.art_deck }
@@ -103,6 +103,16 @@ internal class TextureSet(context: android.content.Context) {
 }
 
 
+/** Model yalnızca sahne durumu (kapak/mandal/kulp/fener) değişince yeniden kurulur; döndürürken tekrar kullanılır. */
+internal object ModelCache {
+    private var key: SceneState? = null
+    private var faces: List<Face> = emptyList()
+    fun get(state: SceneState): List<Face> {
+        if (state != key) { faces = CyberdeckModel.build(state); key = state }
+        return faces
+    }
+}
+
 private object Gfx {
     val matrix = Matrix()
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -115,8 +125,8 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.renderDeck(
     textures: TextureSet, state: SceneState, cam: Camera, grid: Boolean,
 ): Renderer.Projected {
     val w = size.width; val h = size.height
-    val faces = CyberdeckModel.build(state)
-    val proj = Renderer.project(faces, cam, w, h)
+    val faces = ModelCache.get(state)
+    val proj = Renderer.project(faces, cam, w, h, state.lidAngleDeg)
     val lamp = state.lamp
     val matrix = Gfx.matrix; val fillPaint = Gfx.fill; val bmpPaint = Gfx.bmp; val path = Gfx.path
             if (grid) {
@@ -229,8 +239,9 @@ fun Inspect3DOverlay() {
     var interacting by remember { mutableStateOf(false) }
     var anim by remember { mutableStateOf<ViewAnim?>(null) }
 
-    val torch by c.torch.state.collectAsState()
-    val lamp by animateFloatAsState(if (torch.lit) 1f else 0f, tween(if (torch.lit) 50 else 260), label = "lamp3d")
+    // Bu ekrandaki fener yalnızca modeldeki LED'dir; telefonun gerçek flaşı yanmaz.
+    var lampOn by remember { mutableStateOf(false) }
+    val lamp by animateFloatAsState(if (lampOn) 1f else 0f, tween(if (lampOn) 50 else 260), label = "lamp3d")
     val stats by deck.stats.collectAsState()
     val ble by c.bleRadar.state.collectAsState()
     val wifi by c.wifi.state.collectAsState()
@@ -312,7 +323,7 @@ fun Inspect3DOverlay() {
         feedback.button()
         scope.launch { handle.animateTo(if (up) 1f else 0f, spring(0.38f, 90f)) }
     }
-    fun zoomBy(f: Float) { anim = null; dist = (dist * f).coerceIn(24f, 120f); feedback.dial() }
+    fun zoomBy(f: Float) { anim = null; dist = (dist * f).coerceIn(30f, 120f); feedback.dial() }
 
     // Yön tuşları bu ekranda kullanılmaz; yalnızca harf kısayolları ve Enter/OK.
     OnDeckKey { key ->
@@ -320,7 +331,7 @@ fun Inspect3DOverlay() {
             DeckKey.Ok, DeckKey.Enter -> toggleLid()
             is DeckKey.Text -> when (key.value.lowercase()) {
                 "r" -> reset()
-                "f" -> c.torch.apply(if (torch.lit) TorchMode.OFF else TorchMode.ON)
+                "f" -> lampOn = !lampOn
                 "o" -> autoSpin = !autoSpin
                 "k" -> toggleLid()
                 "+", "=" -> zoomBy(0.8f)
@@ -380,7 +391,7 @@ fun Inspect3DOverlay() {
                                 val a = down[0]; val b = down[1]
                                 val d0 = hypot(a.previousPosition.x - b.previousPosition.x, a.previousPosition.y - b.previousPosition.y)
                                 val d1 = hypot(a.position.x - b.position.x, a.position.y - b.position.y)
-                                if (d0 > 8f && d1 > 8f) dist = (dist * d0 / d1).coerceIn(24f, 120f)
+                                if (d0 > 8f && d1 > 8f) dist = (dist * d0 / d1).coerceIn(30f, 120f)
                                 val mid = (a.position + b.position) / 2f
                                 val mid0 = (a.previousPosition + b.previousPosition) / 2f
                                 val m = mid - mid0
@@ -436,8 +447,8 @@ fun Inspect3DOverlay() {
                 Telemetry(caps, stats, ble.scanning, wifi.scanning, nfc.reading, flipper.status.name)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HudButton(if (lid.value > 50f) "KAPAĞI KAPAT" else "KAPAĞI AÇ", Cd.Cyan, Modifier.weight(1.4f), enabled = !busy) { toggleLid() }
-                    HudButton(if (torch.lit) "FENER ●" else "FENER ○", if (torch.lit) Cd.Green else Cd.Amber, Modifier.weight(1f)) {
-                        feedback.toggle(); c.torch.apply(if (torch.lit) TorchMode.OFF else TorchMode.ON)
+                    HudButton(if (lampOn) "FENER ●" else "FENER ○", if (lampOn) Cd.Green else Cd.Amber, Modifier.weight(1f)) {
+                        feedback.toggle(); lampOn = !lampOn
                     }
                     HudButton(if (autoSpin) "OTO ✓" else "OTO", Cd.Cyan, Modifier.weight(0.8f)) { autoSpin = !autoSpin; anim = null; feedback.button() }
                 }

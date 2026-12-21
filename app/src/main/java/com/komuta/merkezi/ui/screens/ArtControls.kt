@@ -98,7 +98,7 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
     val levelText = listOf("KAPALI", "KADEME 1/3", "KADEME 2/3", "KADEME 3/3 · TAM", "RENKLİ · RGB")
     CapControl(
         g, img, 169f, 834f, hitR = 34f, capR = 28f, accent = Cd.Amber,
-        onDown = { feedback.pressDown() },
+        onDown = { feedback.pressDown(); say("KLAVYE IŞIĞI · bas: +1 kademe · uzun bas: −1", 169f, 834f) },
         onTap = {
             val n = (level + 1) % 5
             s.setKbLevel(n)
@@ -116,17 +116,17 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
     ) { p -> knobPointer(p, level / 4f, Cd.Amber, rainbow = level == 4) }
 
     // ---- orta iki topuz: tema ----
-    val themeFrac = themeIdx / 4f
+    val themeFrac = themeIdx / 5f
     for ((i, cx) in listOf(757f, 815f).withIndex()) {
         val step = if (i == 0) -1 else 1
         CapControl(
             g, img, cx, 760f, hitR = 24f, capR = 18f, accent = theme.accent,
-            onDown = { feedback.pressDown() },
+            onDown = { feedback.pressDown(); say(if (step < 0) "EKRAN TEMASI · bas: önceki tema" else "EKRAN TEMASI · bas: sonraki tema", cx, 760f) },
             onTap = {
-                val n = ((themeIdx + step) % 5 + 5) % 5
+                val n = ((themeIdx + step) % 6 + 6) % 6
                 s.setDeckTheme(n)
                 feedback.knobTick(); feedback.themeSwap()
-                say("TEMA ${n + 1}/5: ${DeckTheme.of(n).label}", cx, 760f)
+                say("TEMA ${n}/5: ${DeckTheme.of(n).label}", cx, 760f)
             },
             glow = { theme.accent }, glowStrength = 0.6f,
         ) { p -> knobPointer(p, themeFrac, theme.accent, rainbow = false) }
@@ -135,7 +135,7 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
     // ---- sağ küçük topuz: ışık modu ----
     CapControl(
         g, img, 966f, 840f, hitR = 23f, capR = 18f, accent = Cd.Cyan,
-        onDown = { feedback.pressDown() },
+        onDown = { feedback.pressDown(); say("IŞIK MODU · sabit / nefes / reaktif / gizlilik", 966f, 840f) },
         onTap = {
             val n = mode.next(1)
             s.setLightMode(n)
@@ -146,7 +146,7 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
     ) { p -> knobPointer(p, mode.ordinal / 3f, Cd.Cyan, rainbow = false) }
 
     // ---- anahtar: ses ----
-    ToggleSwitch(g, img, 916f, 858f, on = soundOn) {
+    ToggleSwitch(g, img, 916f, 858f, on = soundOn, onHint = { say("SES ANAHTARI · uygulama seslerini aç/kapat", 916f, 838f) }) {
         feedback.toggle()
         s.setSoundOn(!soundOn)
         say(if (!soundOn) "UYGULAMA SESLERİ: AÇIK" else "UYGULAMA SESLERİ: KAPALI", 916f, 838f)
@@ -158,7 +158,7 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
         val idx = ledSel[i]
         CapControl(
             g, img, p.first, p.second, hitR = 21f, capR = 14f, accent = LedColors[idx.coerceAtLeast(1)],
-            onDown = { feedback.pressDown() },
+            onDown = { feedback.pressDown(); say("LED ${i + 1} · bas: sonraki renk", p.first, p.second) },
             onTap = {
                 val n = (idx + 1) % 7
                 s.setLedColor(i, n)
@@ -171,7 +171,7 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
     }
 
     // ---- iz topu ----
-    Trackball(g, img, 967.5f, 955f, 30f, running, vm::press, LedColors[ledSel[4]], onUse = { say("İZ TOPU", 967.5f, 955f) }, onColor = {
+    Trackball(g, img, 967.5f, 955f, 30f, running, vm::press, LedColors[ledSel[4]], onUse = { say("İZ TOPU", 967.5f, 955f) }, onHint = { say("İZ TOPU · sürükle: yön · dokun: OK · uzun bas: LED", 967.5f, 955f) }, onColor = {
         val n = (ledSel[4] + 1) % 7
         s.setLedColor(4, n)
         feedback.postClick()
@@ -180,14 +180,14 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
 
     // ---- değer etiketi ----
     readout?.let { r ->
-        val w = 188f
+        val w = 250f
         val x = (r.cx - w / 2f).coerceIn(8f, 1125f - w - 8f)
         Box(
             Modifier.offset(g.x(x), g.y(r.cy - 80f))
                 .background(Color(0xEB0A0F16), RoundedCornerShape(5.dp))
                 .border(1.dp, Cd.Amber.copy(alpha = 0.9f), RoundedCornerShape(5.dp))
                 .padding(horizontal = 7.dp, vertical = 3.dp),
-        ) { Text(r.text, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Cd.Amber, maxLines = 1) }
+        ) { Text(r.text, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 9.sp, color = Cd.Amber, maxLines = 1) }
     }
 }
 
@@ -300,7 +300,8 @@ private fun CapControl(
  * eski kolun yerine yanındaki levha dokusu yamanır. Yaylı sıçramayla oturur.
  */
 @Composable
-private fun ToggleSwitch(g: StageGeo, img: ImageBitmap, cx: Float, pivotY: Float, on: Boolean, onToggle: () -> Unit) {
+private fun ToggleSwitch(g: StageGeo, img: ImageBitmap, cx: Float, pivotY: Float, on: Boolean, onHint: () -> Unit, onToggle: () -> Unit) {
+    val hint by rememberUpdatedState(onHint)
     val flip = remember { Animatable(if (on) 1f else -0.55f) }
     LaunchedEffect(on) { flip.animateTo(if (on) 1f else -0.55f, spring(dampingRatio = 0.4f, stiffness = 650f)) }
     var pressed by remember { mutableStateOf(false) }
@@ -339,7 +340,7 @@ private fun ToggleSwitch(g: StageGeo, img: ImageBitmap, cx: Float, pivotY: Float
     }
     Box(
         Modifier.disc(g, cx, pivotY - 20f, 22f).pointerInput(Unit) {
-            detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { tap() })
+            detectTapGestures(onPress = { pressed = true; hint(); tryAwaitRelease(); pressed = false }, onTap = { tap() })
         },
     )
 }
@@ -348,8 +349,9 @@ private fun ToggleSwitch(g: StageGeo, img: ImageBitmap, cx: Float, pivotY: Float
 @Composable
 private fun Trackball(
     g: StageGeo, img: ImageBitmap, cx: Float, cy: Float, r: Float, running: Boolean, press: (DeckKey) -> Unit,
-    ringColor: Color, onUse: () -> Unit, onColor: () -> Unit,
+    ringColor: Color, onUse: () -> Unit, onHint: () -> Unit, onColor: () -> Unit,
 ) {
+    val hintCb by rememberUpdatedState(onHint)
     val feedback = LocalFeedback.current
     var down by remember { mutableStateOf(false) }
     var off by remember { mutableStateOf(Offset.Zero) }
@@ -366,7 +368,7 @@ private fun Trackball(
         Modifier.disc(g, cx, cy, boxR)
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onPress = { down = true; feedback.pressDown(); val ok = tryAwaitRelease(); down = false; off = Offset.Zero; if (ok) feedback.pressUp() },
+                    onPress = { down = true; feedback.pressDown(); hintCb(); val ok = tryAwaitRelease(); down = false; off = Offset.Zero; if (ok) feedback.pressUp() },
                     onTap = { use(); if (run) pr(DeckKey.Ok) },
                     onLongPress = { col() },
                 )

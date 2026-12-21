@@ -2,6 +2,7 @@ package com.komuta.merkezi.ui.inspect3d
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -219,6 +220,10 @@ object CyberdeckModel {
         }
         b.cylX(-W2 - 0.9f, -W2, 8.5f, -5f, 0.9f, Palette.BRASS)
         b.cylX(-W2 - 0.9f, -W2, 8.5f, 0f, 0.9f, Palette.BRASS)
+        // sol yan: pirinç künye levhası (kazınmış çizgilerle) — yandan bakınca boş yüzey kalmasın
+        b.box(-W2 - 0.25f, 3.6f, 3.2f, -W2, 6.4f, 9.6f, Palette.BRASS, shine = 0.55f, skip = setOf("+x"))
+        for (i in 0 until 3) b.box(-W2 - 0.3f, 4.2f + i * 0.7f, 3.9f, -W2 - 0.25f, 4.45f + i * 0.7f, 8.9f - i * 1.4f, 0xFF3A2A10.toInt(), shine = 0f, skip = setOf("+x"))
+        for (zz in listOf(3.6f, 9.2f)) for (yy in listOf(3.95f, 6.05f)) b.box(-W2 - 0.5f, yy - 0.18f, zz - 0.18f, -W2 - 0.25f, yy + 0.18f, zz + 0.18f, Palette.STEEL, shine = 0.8f, skip = setOf("+x"))
         // arka: etiket levhası
         b.box(-6f, 4f, -D2 - 0.25f, 6f, 7f, -D2, Palette.BRASS, shine = 0.5f)
         // antenler
@@ -410,7 +415,7 @@ class Camera(var yawDeg: Float = 28f, var pitchDeg: Float = 24f, var dist: Float
 }
 
 /** Ekrana izdüşürülmüş, ışıklandırılmış yüz. */
-class RenderFace(val src: Face, val sx: FloatArray, val sy: FloatArray, val shade: Float, val spec: Float, val depth: Float)
+class RenderFace(val src: Face, val sx: FloatArray, val sy: FloatArray, val shade: Float, val spec: Float, val depth: Float, val body: Boolean = false)
 
 object Renderer {
     private val light = V3(-0.45f, 0.85f, 0.55f).norm()
@@ -418,7 +423,7 @@ object Renderer {
 
     class Projected(val faces: List<RenderFace>, val project: (V3) -> Triple<Float, Float, Float>?)
 
-    fun project(faces: List<Face>, cam: Camera, w: Float, h: Float, lampGlow: Float = 0f): Projected {
+    fun project(faces: List<Face>, cam: Camera, w: Float, h: Float, lidDeg: Float = 0f): Projected {
         val pos = cam.position()
         val f = (cam.target - pos).norm()
         val r = (f cross V3(0f, 1f, 0f)).norm()
@@ -427,10 +432,10 @@ object Renderer {
         fun proj(p: V3): Triple<Float, Float, Float>? {
             val d = p - pos
             val z = d dot f
-            if (z < 1f) return null
+            if (z < 0.5f) return null
             return Triple(w / 2f + (d dot r) / z * focal, h / 2f - (d dot u) / z * focal, z)
         }
-        val out = ArrayList<RenderFace>(faces.size)
+        val out = ArrayList<RenderFace>(faces.size + 256)
         val keys = FloatArray(faces.size)
         val kept = BooleanArray(faces.size)
         for ((i, fc) in faces.withIndex()) {
@@ -438,32 +443,78 @@ object Renderer {
             val n = ((p[1] - p[0]) cross (p[2] - p[0])).norm()
             val cen = centroid(p)
             if ((n dot (cen - pos)) >= 0f) continue // arka yüz
-            val sx = FloatArray(p.size); val sy = FloatArray(p.size)
-            var ok = true; var zs = 0f
-            for ((j, v) in p.withIndex()) {
-                val pr = proj(v)
-                if (pr == null) { ok = false; break }
-                sx[j] = pr.first; sy[j] = pr.second; zs += pr.third
-            }
-            if (!ok) continue
+            val area = if (p.size >= 3) ((p[1] - p[0]) cross (p[2] - p[0])).len() else 0f
+            val isBody = fc.tex != Tex.NONE || area > 100f
+            if (!isBody && hiddenBehindBody(pos, cen, lidDeg)) continue // gövdenin arkasında kalan ayrıntı
             val diff = max(0f, n dot light) * 0.62f + max(0f, n dot fill) * 0.16f
             val shade = 0.42f + diff
             val vdir = (pos - cen).norm()
             val refl = (n * (2f * (n dot light)) - light).norm()
             val spec = if (fc.shine > 0f) max(0f, refl dot vdir).pow(18f) * fc.shine else 0f
-            out += RenderFace(fc, sx, sy, shade, spec, zs / p.size)
-            keys[i] = zs / p.size
-            kept[i] = true
+            // Uzun, dokusuz yüzeyler (raylar, nervürler) küçük parçalara bölünür: ressam sıralamasında
+            // üstlerindeki perçin/ayrıntıyı yanlışlıkla örtmesinler (yandan bakınca detay kaybolması).
+            var nu = 1; var nv = 1
+            if (fc.tex == Tex.NONE && p.size == 4) {
+                nu = ceil(((p[1] - p[0]).len() / 4.5f).toDouble()).toInt().coerceIn(1, 10)
+                nv = ceil(((p[3] - p[0]).len() / 4.5f).toDouble()).toInt().coerceIn(1, 10)
+            }
+            var zAll = 0f; var okAll = true
+            for (v in p) { val pr = proj(v); if (pr == null) { okAll = false; break }; zAll += pr.third }
+            if (okAll) { keys[i] = zAll / p.size; kept[i] = true }
+            for (iu in 0 until nu) for (iv in 0 until nv) {
+                val pts: List<V3> = if (nu == 1 && nv == 1) p else {
+                    fun bil(u: Float, v: Float): V3 = p[0] * ((1 - u) * (1 - v)) + p[1] * (u * (1 - v)) + p[2] * (u * v) + p[3] * ((1 - u) * v)
+                    val u0 = iu.toFloat() / nu; val u1 = (iu + 1f) / nu; val v0 = iv.toFloat() / nv; val v1 = (iv + 1f) / nv
+                    listOf(bil(u0, v0), bil(u1, v0), bil(u1, v1), bil(u0, v1))
+                }
+                val sx = FloatArray(pts.size); val sy = FloatArray(pts.size)
+                var ok = true; var zs = 0f
+                for ((j, v) in pts.withIndex()) {
+                    val pr = proj(v)
+                    if (pr == null) { ok = false; break }
+                    sx[j] = pr.first; sy[j] = pr.second; zs += pr.third
+                }
+                if (!ok) continue
+                out += RenderFace(fc, sx, sy, shade, spec, zs / pts.size, isBody)
+            }
         }
         // sıralama: uzaktan yakına; üstte duran ayrıntı ebeveynin hemen önünde
         val depthOf = HashMap<Face, Float>()
         for ((i, fc) in faces.withIndex()) if (kept[i]) depthOf[fc] = keys[i]
-        val sorted = out.sortedByDescending { rf ->
+        // Önce gövde yüzeyleri (uzaktan yakına), sonra üstteki ayrıntılar: ayrıntı hiçbir zaman gövdenin altında kalmaz.
+        val sorted = out.sortedWith(compareBy<RenderFace> { if (it.body) 0 else 1 }.thenByDescending { rf ->
             val pi = rf.src.parent
             val base = if (pi >= 0 && pi < faces.size) depthOf[faces[pi]] ?: rf.depth else rf.depth
             if (pi >= 0) base - 0.05f else base
-        }
+        })
         return Projected(sorted, ::proj)
+    }
+
+    /** [q] noktası, kameradan bakınca taban/kapak kutusunun (hafif küçültülmüş) arkasında mı? */
+    private fun hiddenBehindBody(cam: V3, q: V3, lidDeg: Float): Boolean {
+        val W2 = Dim.W / 2f; val D2 = Dim.D / 2f; val m = 0.14f
+        if (segHitsBox(cam, q, -W2 + m, m, -D2 + m, W2 - m, Dim.HB - m, D2 - m)) return true
+        val a = Math.toRadians(lidDeg.toDouble()).toFloat()
+        val ca = cos(a); val sa = sin(a)
+        fun toLid(p: V3): V3 {
+            val dy = p.y - Dim.HINGE_Y; val dz = p.z - Dim.HINGE_Z
+            return V3(p.x, dy * ca - dz * sa, dy * sa + dz * ca)
+        }
+        val lc = toLid(cam); val lq = toLid(q)
+        return segHitsBox(lc, lq, -W2 + m, m, m, W2 - m, Dim.HL - m, Dim.D - m)
+    }
+
+    private fun segHitsBox(a: V3, b: V3, x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float): Boolean {
+        var t0 = 0f; var t1 = 1f
+        fun slab(o: Float, d: Float, lo: Float, hi: Float): Boolean {
+            if (abs(d) < 1e-6f) return o in lo..hi
+            var ta = (lo - o) / d; var tb = (hi - o) / d
+            if (ta > tb) { val t = ta; ta = tb; tb = t }
+            t0 = max(t0, ta); t1 = min(t1, tb)
+            return t0 <= t1
+        }
+        val d = b - a
+        return slab(a.x, d.x, x0, x1) && slab(a.y, d.y, y0, y1) && slab(a.z, d.z, z0, z1) && t0 < 0.999f
     }
 
     private fun centroid(p: List<V3>): V3 {

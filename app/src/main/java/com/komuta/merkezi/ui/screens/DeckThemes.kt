@@ -31,11 +31,14 @@ import kotlin.math.sin
 
 /** Orta ekranın 5 teması: ana menü ve saat ekranının duvar kağıdı + vurgu renkleri. */
 enum class DeckTheme(val label: String, val accent: Color, val accent2: Color, val flag: Boolean) {
+    STANDARD("STANDART", Cd.Cyan, Cd.Amber, false),
     FLAG_RED("TÜRK BAYRAĞI", Color(0xFFFF4358), Color(0xFFFFFFFF), true),
     MATRIX("HACKER MATRIX", Color(0xFF39FF88), Color(0xFFC9FFDB), false),
     CYBER("SİBER MAVİ", Cd.Cyan, Cd.Amber, false),
     AMBER_CRT("KEHRİBAR CRT", Cd.Amber, Color(0xFFFFD98A), false),
     NEON_FLAG("NEON BAYRAK", Color(0xFFFF2A4B), Cd.Cyan, true);
+
+    val plain: Boolean get() = this == STANDARD
 
     companion object { fun of(i: Int): DeckTheme = entries[((i % entries.size) + entries.size) % entries.size] }
 }
@@ -70,6 +73,7 @@ fun ThemeWallpaper(theme: DeckTheme, modifier: Modifier = Modifier, dim: Float =
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE } }
     Canvas(modifier) {
         when (theme) {
+            DeckTheme.STANDARD -> Unit
             DeckTheme.FLAG_RED -> drawFlag(t)
             DeckTheme.MATRIX -> drawMatrix(t, paint)
             DeckTheme.CYBER -> drawCyber(t)

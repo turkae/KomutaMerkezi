@@ -115,7 +115,7 @@ fun HomeScreen() {
     ThemeWallpaper(th, Modifier.fillMaxSize())
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
-            Modifier.fillMaxWidth().background(Color(0xCC050B10)).border(0.8.dp, th.accent.copy(alpha = 0.5f)).padding(horizontal = 6.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().background(if (th.plain) Color(0xFF0E2A33) else Color(0xCC050B10)).let { m -> if (th.plain) m else m.border(0.8.dp, th.accent.copy(alpha = 0.5f)) }.padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -142,7 +142,7 @@ fun HomeScreen() {
                         Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .background(if (sel) th.accent2.copy(alpha = 0.18f) else Color(0xCC050B10))
+                            .background(if (sel) th.accent2.copy(alpha = 0.18f) else if (th.plain) Color(0xFF07131B) else Color(0xCC050B10))
                             .border(if (sel) 1.6.dp else 1.dp, if (sel) th.accent2 else th.accent.copy(alpha = 0.75f))
                             .clickable(src, null) { feedback.dial(); activate(i) }
                             .padding(2.dp),
@@ -180,10 +180,10 @@ fun ClockScreen() {
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ScreenHeader("SAAT / SİSTEM  ·  ${th.label}", stats?.let { "%${it.batteryPercent}" })
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
-            Text(hm, style = hudText(44, th.accent, FontWeight.Black, glow = 1f, mono = true))
+            Text(hm, style = hudText(44, if (th.plain) Cd.Amber else th.accent, FontWeight.Black, glow = 1f, mono = true))
             Text(":$ss", style = hudText(18, Cd.Amber2dim, FontWeight.Bold, mono = true), modifier = Modifier.padding(bottom = 8.dp))
         }
-        Text(date, style = hudText(12, th.accent2, FontWeight.SemiBold), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Text(date, style = hudText(12, if (th.plain) Cd.Cyan else th.accent2, FontWeight.SemiBold), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         val s = stats
         Column(
             Modifier.fillMaxWidth().border(0.8.dp, Cd.Cyan.copy(alpha = 0.4f)).padding(6.dp),

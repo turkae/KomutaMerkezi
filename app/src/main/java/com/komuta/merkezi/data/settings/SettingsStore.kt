@@ -21,7 +21,7 @@ class SettingsStore(context: Context) {
     private val _brightness = MutableStateFlow(prefs.getInt("brightness", 100))
     private val _ledGlow = MutableStateFlow(prefs.getInt("led_glow", 80))
     private val _kbLevel = MutableStateFlow(prefs.getInt("kb_level", 2).coerceIn(0, 4))
-    private val _deckTheme = MutableStateFlow(prefs.getInt("deck_theme", 0).coerceIn(0, 4))
+    private val _deckTheme = MutableStateFlow(prefs.getInt("deck_theme", 0).coerceIn(0, 5))
     /** 0..3: dört çelik direk, 4: iz topu halkası. Değer: renk paleti indeksi (0 = kapalı). */
     private val _ledColors = MutableStateFlow(List(5) { prefs.getInt("led_color_$it", intArrayOf(1, 2, 3, 4, 2)[it]).coerceIn(0, 6) })
     private val _scanlines = MutableStateFlow(prefs.getBoolean("scanlines", true))
@@ -54,7 +54,7 @@ class SettingsStore(context: Context) {
         prefs.edit().putInt("kb_level", x).apply()
         setLedGlow(intArrayOf(8, 38, 68, 100, 100)[x])
     }
-    fun setDeckTheme(v: Int) { val x = ((v % 5) + 5) % 5; _deckTheme.value = x; prefs.edit().putInt("deck_theme", x).apply() }
+    fun setDeckTheme(v: Int) { val x = ((v % 6) + 6) % 6; _deckTheme.value = x; prefs.edit().putInt("deck_theme", x).apply() }
     fun setLedColor(i: Int, c: Int) {
         val l = _ledColors.value.toMutableList(); l[i] = ((c % 7) + 7) % 7; _ledColors.value = l
         prefs.edit().putInt("led_color_$i", l[i]).apply()
