@@ -328,22 +328,29 @@ private fun ToggleSwitch(g: StageGeo, img: ImageBitmap, cx: Float, pivotY: Float
     // çizim katmanı (dokunmaya kapalı) + dar dokunma alanı
     Canvas(Modifier.disc(g, cx, cyBox, boxR)) {
         val p = size.width / (2f * boxR)
+        val py = size.height / (2f * boxR)
         val c = center
-        fun px(x: Float, y: Float) = Offset(c.x + (x - cx) * p, c.y + (y - cyBox) * p)
-        val hw = 9f; val top = 814f
+        fun px(x: Float, y: Float) = Offset(c.x + (x - cx) * p, c.y + (y - cyBox) * py)
+        val hw = 8f; val top = 812f; val patchEnd = 843f
+        val pv = px(cx, pivotY - 6f)
         if (flip.value < 0.985f) {
-            // eski kolun yerine levha dokusu
-            val sx = 931f
-            val srcP = IntOffset((sx * KREF).toInt(), (top * KREF).toInt())
-            val srcS = IntSize((2 * hw * KREF).toInt(), ((pivotY - top) * KREF).toInt())
+            // eski kolun yerine plaka dokusu (yalnız kolun üst kısmı; yuva halkası korunur)
+            val srcP = IntOffset((887f * KREF).toInt(), (top * KREF).toInt())
+            val srcS = IntSize((2 * hw * KREF).toInt(), ((patchEnd - top) * KREF).toInt())
             val d0 = px(cx - hw, top)
-            drawImage(img, srcP, srcS, IntOffset(d0.x.toInt(), d0.y.toInt()), IntSize((2 * hw * p).toInt(), ((pivotY - top) * p).toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
-            // kol
-            val pv = px(cx, pivotY)
-            withTransform({ scale(1f, flip.value, pivot = pv) }) {
-                val lp = IntOffset(((cx - hw) * KREF).toInt(), (top * KREF).toInt())
-                drawImage(img, lp, srcS, IntOffset(d0.x.toInt(), d0.y.toInt()), IntSize((2 * hw * p).toInt(), ((pivotY - top) * p).toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
-            }
+            drawImage(img, srcP, srcS, IntOffset(d0.x.toInt(), d0.y.toInt()), IntSize((2 * hw * p).toInt() + 1, ((patchEnd - top) * py).toInt() + 1), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+            // yuva boşluğu: kolun girdiği koyu açıklık
+            drawOval(Brush.radialGradient(listOf(Color(0xFF05070A), Color(0xFF30353C)), pv, 9f * p), pv - Offset(8.5f * p, 3.6f * py), Size(17f * p, 7.2f * py))
+            // kol: dönen metal çubuk (flip -1 = tam aşağı, 1 = tam yukarı); yukarıda uzun, aşağıda kısaltılmış
+            val f = flip.value
+            val len = 38f
+            val tip = px(cx + (1f - f) * 1.2f, pivotY - 6f - f * len * (if (f >= 0f) 1f else 0.9f))
+            val tw = 5.6f * p
+            drawLine(Color.Black.copy(alpha = 0.35f), pv + Offset(2.5f * p, 2f * py), tip + Offset(2.5f * p, 2f * py), tw + 1.5f * p, StrokeCap.Round)
+            drawLine(Brush.horizontalGradient(listOf(Color(0xFF6E5A36), Color(0xFFE8D6A8), Color(0xFF7A6540)), minOf(pv.x, tip.x) - tw / 2, maxOf(pv.x, tip.x) + tw / 2), pv, tip, tw, StrokeCap.Round)
+            drawCircle(Color.White.copy(alpha = 0.55f), 1.2f * p, tip - Offset(0.8f * p, 1.0f * py + (if (f < 0f) 0f else 0f)))
+            // yuva ön dudağı (kol üzerine biner)
+            drawOval(Color(0xFF2A2E34), pv - Offset(8.5f * p, 3.6f * py), Size(17f * p, 7.2f * py), style = Stroke(1.6f * p))
         }
         // durum LED'i
         val led = if (on) Cd.Green else Cd.Red
@@ -407,7 +414,7 @@ private fun Trackball(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = { down = true; feedback.pressDown(); hintCb(); val ok = tryAwaitRelease(); down = false; upCb(); if (ok) feedback.pressUp() },
-                    onTap = { use(); if (run) pr(DeckKey.Ok) },
+                    onDoubleTap = { use(); if (run) { feedback.pressUp(); pr(DeckKey.Ok) } },
                     onLongPress = { col() },
                 )
             }
@@ -429,17 +436,17 @@ private fun Trackball(
         Canvas(Modifier.fillMaxSize()) {
             val c = center
             val p = size.width / (2f * boxR)
-            val persp = 0.74f
+            val py = size.height / (2f * boxR)
             val d0 = defl.value
-            fun e(x: Float, y: Float) = Offset(c.x + x * p, c.y + y * p * persp)
+            fun e(x: Float, y: Float) = Offset(c.x + x * p, c.y + y * py)
+            fun sz(w: Float, h: Float) = Size(w * p, h * py)
             // halka LED: soket kenarında ince ışık çizgisi
             if (ringColor.alpha > 0f) {
-                val rx = 39f * p; val ry = 27f * p
-                val tl = c - Offset(rx, ry); val sz = Size(rx * 2, ry * 2)
-                drawOval(ringColor.copy(alpha = 0.16f + 0.16f * dn), tl, sz, style = Stroke(5.5f * p), blendMode = BlendMode.Plus)
-                drawOval(ringColor.copy(alpha = 0.60f + 0.35f * dn), tl, sz, style = Stroke(1.5f * p), blendMode = BlendMode.Plus)
+                val tl = e(-39f, -27f); val s2 = sz(78f, 54f)
+                drawOval(ringColor.copy(alpha = 0.16f + 0.16f * dn), tl, s2, style = Stroke(5.5f * p), blendMode = BlendMode.Plus)
+                drawOval(ringColor.copy(alpha = 0.60f + 0.35f * dn), tl, s2, style = Stroke(1.5f * p), blendMode = BlendMode.Plus)
             }
-            // yön LED'leri: eğim yönünde yanar
+            // yön LED'leri
             val dots = listOf(DeckKey.Up to Offset(0f, -33f), DeckKey.Down to Offset(0f, 33f), DeckKey.Left to Offset(-44f, 0f), DeckKey.Right to Offset(44f, 0f))
             for ((k, o) in dots) {
                 val on = dir == k
@@ -447,31 +454,45 @@ private fun Trackball(
                 drawCircle(if (on) Cd.Amber else Color(0xFF2A2F36), 1.9f * p, pos)
                 if (on) drawCircle(Cd.Amber.copy(alpha = 0.55f), 5f * p, pos, blendMode = BlendMode.Plus)
             }
-            // resimdeki cam topu kapatan çukur
-            drawOval(Brush.radialGradient(listOf(Color(0xFF020304), Color(0xFF0B0E12)), c, 34f * p), c - Offset(34f * p, 23.5f * p), Size(68f * p, 47f * p))
-            drawOval(Color.White.copy(alpha = 0.05f), c - Offset(34f * p, 23.5f * p), Size(68f * p, 47f * p), style = Stroke(1f * p))
-            // çubuk ve kapak
-            val sink = dn * 2.2f
-            val capC = e(d0.x * 15f, d0.y * 15f - 9f + sink)
-            val baseC = e(0f, 0f)
-            // taban körüğü (kauçuk)
-            drawOval(Brush.radialGradient(listOf(Color(0xFF3A3F47), Color(0xFF0E1115)), baseC - Offset(5f * p, 6f * p), 26f * p), baseC - Offset(21f * p, 14f * p), Size(42f * p, 28f * p))
-            // çubuk (gövde) taban -> kapak
-            drawLine(Brush.horizontalGradient(listOf(Color(0xFF1B1E24), Color(0xFF8A929C), Color(0xFF1B1E24)), capC.x - 4f * p, capC.x + 4f * p), baseC, capC, 7.2f * p, StrokeCap.Round)
-            // kapak gölgesi (tabana)
-            drawOval(Color.Black.copy(alpha = 0.5f), baseC + Offset(d0.x * 11f * p - 14f * p, d0.y * 8f * p - 6f * p), Size(28f * p, 17f * p))
-            // kapak: kauçuk disk, halkalı tutuş dokusu, vurgu
-            val crx = 17f * p * (1f - 0.05f * dn); val cry = 12.4f * p * (1f - 0.05f * dn)
-            drawOval(Color(0xFF0A0C0F), capC - Offset(crx + 1.4f * p, cry + 0.6f * p - 2.4f * p), Size((crx + 1.4f * p) * 2, (cry + 1.2f * p) * 2))
-            drawOval(Brush.linearGradient(listOf(Color(0xFF3B414A), Color(0xFF14171C)), capC - Offset(crx, cry), capC + Offset(crx, cry)), capC - Offset(crx, cry), Size(crx * 2, cry * 2))
-            for (i in 1..3) {
-                val f = 1f - i * 0.2f
-                drawOval(Color.Black.copy(alpha = 0.45f), capC - Offset(crx * f, cry * f), Size(crx * f * 2, cry * f * 2), style = Stroke(0.9f * p))
-                drawOval(Color.White.copy(alpha = 0.07f), capC - Offset(crx * f, cry * f - 0.9f * p), Size(crx * f * 2, cry * f * 2), style = Stroke(0.6f * p))
-            }
+            // resimdeki cam topu kapatan siyah gövde yuvası (kare taban + yuvarlak flanş, fotoğraftaki gibi)
+            drawOval(Brush.radialGradient(listOf(Color(0xFF020304), Color(0xFF0B0E12)), c, 34f * p), e(-34f, -23.5f), sz(68f, 47f))
+            drawOval(Color.White.copy(alpha = 0.06f), e(-34f, -23.5f), sz(68f, 47f), style = Stroke(1f * p))
+            drawOval(Color(0xFF1B1F25), e(-27f, -18.5f), sz(54f, 37f), style = Stroke(2.2f * p))
+            drawOval(Color.White.copy(alpha = 0.07f), e(-27f, -19.3f), sz(54f, 37f), style = Stroke(0.7f * p))
+            val sink = dn * 3.0f
+            val tilt = Offset(d0.x * 17f, d0.y * 11f)
+            val baseC = e(0f, 2f)
+            // kauçuk körük (koni): tabandan boyuna
+            val neck = e(tilt.x * 0.22f, -7f + tilt.y * 0.22f + sink * 0.3f)
+            val bl = baseC + Offset(-17f * p, 0f); val br = baseC + Offset(17f * p, 0f)
+            val nl = neck + Offset(-6f * p, 0f); val nr = neck + Offset(6f * p, 0f)
+            drawOval(Color(0xFF0C0E11), baseC - Offset(19f * p, 6.5f * py), sz(38f, 13f))
+            val boot = Path().apply { moveTo(bl.x, bl.y); lineTo(nl.x, nl.y); lineTo(nr.x, nr.y); lineTo(br.x, br.y); close() }
+            drawPath(boot, Brush.horizontalGradient(listOf(Color(0xFF16191E), Color(0xFF4A5059), Color(0xFF14171B)), bl.x, br.x))
+            drawOval(Color(0xFF2A2E35), neck - Offset(6f * p, 2.2f * py), sz(12f, 4.4f))
+            // gövde ekseni: tabandan tutamak ucuna
+            val top = e(tilt.x * 1.0f, -50f + tilt.y * 1.0f + sink)
+            val gBot = Offset(neck.x + (top.x - neck.x) * 0.50f, neck.y + (top.y - neck.y) * 0.50f)
+            // tutamak gölgesi zemine
+            drawOval(Color.Black.copy(alpha = 0.40f), e(tilt.x * 0.6f - 12f, 1f + tilt.y * 0.4f), sz(26f, 11f))
+            // krom mil
+            drawLine(Brush.horizontalGradient(listOf(Color(0xFF6A727C), Color(0xFFF2F5F8), Color(0xFF59616B)), neck.x - 2.6f * p, neck.x + 2.6f * p), neck, gBot, 5.2f * p, StrokeCap.Butt)
+            // tutamak: tabanda dar, uçta geniş konik siyah kapak (fotoğraftaki gibi)
+            val ax = top - gBot
+            val len = hypot(ax.x, ax.y).coerceAtLeast(1f)
+            val nx = -ax.y / len; val ny = ax.x / len
+            val wB = 6.4f * p; val wT = 8.8f * p
+            val q0 = Offset(gBot.x + nx * wB, gBot.y + ny * wB); val q1 = Offset(gBot.x - nx * wB, gBot.y - ny * wB)
+            val q2 = Offset(top.x - nx * wT, top.y - ny * wT); val q3 = Offset(top.x + nx * wT, top.y + ny * wT)
+            val grip = Path().apply { moveTo(q0.x, q0.y); lineTo(q3.x, q3.y); lineTo(q2.x, q2.y); lineTo(q1.x, q1.y); close() }
+            drawPath(grip, Brush.linearGradient(listOf(Color(0xFF2E333A), Color(0xFF0B0D10), Color(0xFF050607)), q3, q2))
+            // üst yuvarlak uç
+            drawOval(Brush.radialGradient(listOf(Color(0xFF3D434B), Color(0xFF0A0C0F)), top - Offset(2.5f * p, 2.5f * py), 10f * p), top - Offset(wT, 4.3f * py), Size(wT * 2, 8.6f * py))
+            // alt bilezik ve ışık vurgusu
+            drawLine(Color.White.copy(alpha = 0.22f), Offset(q3.x - nx * 2.2f * p, q3.y - ny * 2.2f * p), Offset(top.x + nx * (wT - 2.4f * p), top.y + ny * (wT - 2.4f * p)), 1.3f * p, StrokeCap.Round, blendMode = BlendMode.Plus)
             val acc = ringColor.takeIf { it.alpha > 0f } ?: Cd.Amber
-            drawOval(acc.copy(alpha = 0.85f), capC - Offset(crx, cry), Size(crx * 2, cry * 2), style = Stroke(1.3f * p), blendMode = BlendMode.Plus)
-            drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.34f), Color.Transparent), capC - Offset(6f * p, 4.5f * p), 9f * p), capC - Offset(14f * p, 10f * p), Size(16f * p, 10f * p), blendMode = BlendMode.Plus)
+            drawLine(acc.copy(alpha = 0.8f), q0, q1, 1.4f * p, blendMode = BlendMode.Plus)
+            drawOval(Color.White.copy(alpha = 0.18f), top - Offset(wT * 0.55f, 2.6f * py), Size(wT * 1.1f, 3.2f * py), blendMode = BlendMode.Plus)
         }
     }
 }

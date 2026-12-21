@@ -370,7 +370,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
                     _manualZoom.value -> { _manualZoom.value = false; _zoomLevel.value = 0 }
                     else -> _keys.tryEmit(key)
                 }
-            is DeckKey.Text -> if (!_keyboardFocus.value && !hotkey(key.value)) _keys.tryEmit(key)
+            is DeckKey.Text -> if (_keyboardFocus.value || !hotkey(key.value)) _keys.tryEmit(key)
             is DeckKey.Fn -> functionKey(key.n)
             is DeckKey.Special -> when (key.name) {
                 "ALTTAB" -> back()
