@@ -36,6 +36,8 @@ import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.domain.Phase
 import com.komuta.merkezi.flipper.FlipperStatus
 import com.komuta.merkezi.ui.inspect3d.Inspect3DOverlay
+import com.komuta.merkezi.ui.inspect3d.CaseOpening3D
+import com.komuta.merkezi.ui.inspect3d.DeckTextures
 import com.komuta.merkezi.ui.components.cyberdeck.LedMode
 import com.komuta.merkezi.ui.components.cyberdeck.LedSpec
 import com.komuta.merkezi.ui.components.cyberdeck.LedStrip
@@ -104,6 +106,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val stack by vm.stack.collectAsState()
     val keyboardFocus by vm.keyboardFocus.collectAsState()
     val manualZoom by vm.manualZoom.collectAsState()
+    val zoomLevel by vm.zoomLevel.collectAsState()
     val brightness by container.settings.brightness.collectAsState()
     val ledGlow by container.settings.ledGlow.collectAsState()
     val scanlines by container.settings.scanlines.collectAsState()
@@ -114,6 +117,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
 
     val lightMode by container.settings.lightMode.collectAsState()
     val caseAnim = remember { CaseAnim(initiallyOpen = phase != Phase.Locked) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    // 3B doku önbelleğini arka planda hazırla (kapak animasyonu takılmasın)
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { DeckTextures.get(appContext) } } }
     // klavye ışık motoru
     val litUpTo = remember { Animatable(if (phase == Phase.Running) 2f else -0.3f) }
     val darkFrom = remember { Animatable(-1f) }
@@ -272,7 +278,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     LaunchedEffect(phase) { if (phase != Phase.Locked) pinZoom = false }
     val zoomSpec = when {
         phase == Phase.Locked && pinZoom -> ZoomSpec(2.6f, 560f / ART_W, 1040f / ART_H)
-        keyboardFocus || manualZoom -> ZoomSpec(1.7f, 0.5f, 0.34f)
+        keyboardFocus -> ZoomSpec(1.65f, 0.5f, 0.43f)
+        manualZoom && zoomLevel == 2 -> ZoomSpec(1.9f, 0.5f, 0.26f)
+        manualZoom -> ZoomSpec(1.5f, 0.5f, 0.37f)
         else -> ZoomSpec(1f, 0.5f, 0.5f)
     }
     val springSpec = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
@@ -387,6 +395,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 ArtDPad(g) { vm.press(it) }
                                 ArtHit(Modifier.disc(g, 692f, 1452f, 80f), round = true) { vm.press(DeckKey.Home) }
                                 ArtHit(Modifier.disc(g, 912f, 1452f, 80f), round = true) { vm.lockCase() }
+                                ArtBackButton(g) { vm.press(DeckKey.Back) }
                                 // CİHAZI İNCELE: sistem kapalıyken sönük
                                 if (phase != Phase.Running) {
                                     Box(Modifier.rect(g, 300f, 1745f, 830f, 1890f).background(Color(0xCC07090D), RoundedCornerShape(6.dp)))
@@ -397,6 +406,11 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                     if (phase == Phase.Running) vm.toggleInspect() else feedback.reject()
                                 }
                             }
+                        }
+
+                        // ---- Kapak açılış/kapanış: gerçek menteşe hareketi (3B) ------------------------------
+                        if (lid > 0.002f && lid < 0.998f) {
+                            CaseOpening3D(lid, caseAnim.latch.value, Modifier.fillMaxSize())
                         }
 
                         // ---- Kilit katmanı (kapalı kasa) ---------------------------------------------------

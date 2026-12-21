@@ -70,6 +70,10 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     private val _manualZoom = MutableStateFlow(false)
     val manualZoom: StateFlow<Boolean> = _manualZoom.asStateFlow()
 
+    /** 0 NORMAL · 1 KONTROL (ekran + klavye birlikte) · 2 EKRAN (orta ekrana tam yakın) */
+    private val _zoomLevel = MutableStateFlow(0)
+    val zoomLevel: StateFlow<Int> = _zoomLevel.asStateFlow()
+
     private val _keys = MutableSharedFlow<DeckKey>(extraBufferCapacity = 64)
     val keys: SharedFlow<DeckKey> = _keys.asSharedFlow()
 
@@ -263,6 +267,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
         if (_phase.value != Phase.Running) return
         _keyboardFocus.value = false
         _manualZoom.value = false
+        _zoomLevel.value = 0
         _phase.value = Phase.ShuttingDown
     }
 
@@ -328,8 +333,9 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
 
     /** Sağ ekrandaki ZOOM: klavye + orta konsola manuel yakınlaşma. */
     fun toggleZoom() {
-        _manualZoom.value = !_manualZoom.value
-        if (!_manualZoom.value) _keyboardFocus.value = false
+        _zoomLevel.value = (_zoomLevel.value + 1) % 3
+        _manualZoom.value = _zoomLevel.value > 0
+        _keyboardFocus.value = false
     }
 
     fun toggleInspect() {
@@ -341,7 +347,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
     private val leftConsumers = setOf(
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared,
-        DeckScreen.Remote, DeckScreen.Security, DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.Hex, DeckScreen.Logs,
+        DeckScreen.Remote, DeckScreen.Security, DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.Hex, DeckScreen.Logs, DeckScreen.Inspect,
     )
 
     fun press(key: DeckKey) {
@@ -354,7 +360,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
             DeckKey.Esc ->
                 when {
                     _keyboardFocus.value -> _keyboardFocus.value = false
-                    _manualZoom.value -> _manualZoom.value = false
+                    _manualZoom.value -> { _manualZoom.value = false; _zoomLevel.value = 0 }
                     else -> _keys.tryEmit(key)
                 }
             is DeckKey.Text -> if (!_keyboardFocus.value && !hotkey(key.value)) _keys.tryEmit(key)
@@ -430,7 +436,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
 
     private val hotkeyScreens = setOf(
         DeckScreen.Home, DeckScreen.Clock, DeckScreen.Logs, DeckScreen.Hex, DeckScreen.Bluetooth, DeckScreen.WifiMenu,
-        DeckScreen.Rfid, DeckScreen.SystemMenu, DeckScreen.Settings, DeckScreen.FlipperManager, DeckScreen.Inspect,
+        DeckScreen.Rfid, DeckScreen.SystemMenu, DeckScreen.Settings, DeckScreen.FlipperManager,
         DeckScreen.WifiChannels, DeckScreen.Remote,
     )
 

@@ -15,6 +15,6 @@ object TexRects {
         Tex.BASE_FRONT -> TexRect(ART_LOCKED, 60f, 959f, 1075f, 1300f)
         Tex.LID_INNER_SCREENS -> TexRect(ART_DECK, 20f, 176f, 1107f, 671f)
         Tex.KEYDECK -> TexRect(ART_DECK, 39f, 671f, 1087f, 1048f)
-        Tex.CONSOLE -> TexRect(ART_DECK, 30f, 1190f, 1095f, 1660f)
+        Tex.CONSOLE -> TexRect(ART_DECK, 30f, 1190f, 1095f, 1700f)
     }
 }

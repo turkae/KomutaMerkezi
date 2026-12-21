@@ -162,6 +162,7 @@ fun RightShortcutPanel() {
     val deck = LocalDeck.current
     val feedback = LocalFeedback.current
     val zoom by deck.manualZoom.collectAsState()
+    val zoomLevel by deck.zoomLevel.collectAsState()
     val focus by deck.keyboardFocus.collectAsState()
     val phase by deck.phase.collectAsState()
     val stack by deck.stack.collectAsState()
@@ -174,7 +175,7 @@ fun RightShortcutPanel() {
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ShortcutButton("ZOOM", Icons.Filled.ZoomIn, Cd.Amber, zoom, Modifier.weight(1f), sub = if (zoom) "YAKIN" else "NORMAL") {
+        ShortcutButton("ZOOM", Icons.Filled.ZoomIn, Cd.Amber, zoom, Modifier.weight(1f), sub = when (zoomLevel) { 1 -> "KONTROL"; 2 -> "EKRAN"; else -> "NORMAL" }) {
             if (enabled) { feedback.toggle(); deck.toggleZoom() }
         }
         ShortcutButton("KLAVYE", Icons.Filled.Keyboard, Cd.Cyan, focus, Modifier.weight(1f), sub = if (focus) "ODAKTA" else "KAPALI") {

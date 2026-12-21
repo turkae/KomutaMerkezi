@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -649,6 +650,55 @@ fun TorchLamp(g: StageGeo, glow: Float) {
                 moveTo(c.x - 22f * k, c.y); lineTo(c.x - 210f * k, 0f); lineTo(c.x + 210f * k, 0f); lineTo(c.x + 22f * k, c.y); close()
             }
             drawPath(beam, Brush.verticalGradient(listOf(Color.Transparent, Color(0xFFDDEEFF).copy(alpha = 0.35f * a)), 0f, c.y), blendMode = BlendMode.Plus)
+        }
+    }
+}
+
+
+/** D-Pad'in yanındaki GERİ tuşu: pirinç halkalı, basılınca çöken yuvarlak tuş. */
+@Composable
+fun ArtBackButton(g: StageGeo, onClick: () -> Unit) {
+    val feedback = LocalFeedback.current
+    var down by remember { mutableStateOf(false) }
+    val press by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 40 else 140), label = "backPress")
+    Box(
+        Modifier
+            .disc(g, 528f, 1262f, 46f)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    down = true
+                    feedback.button()
+                    onClick()
+                    tryAwaitRelease()
+                    down = false
+                })
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2f
+            val c = center
+            drawCircle(Color(0xFF0A0C10), r, c)
+            drawCircle(Brush.linearGradient(listOf(Color(0xFFE8C77A), Color(0xFF8A6A2C), Color(0xFFD9B565)), Offset(0f, 0f), Offset(size.width, size.height)), r * 0.96f, c, style = Stroke(r * 0.16f))
+            val inner = r * (0.74f - 0.03f * press)
+            drawCircle(Brush.radialGradient(listOf(Color(0xFF2A2F37), Color(0xFF0E1116)), c - Offset(0f, r * 0.2f), inner * 1.2f), inner, c)
+            drawCircle(Cd.Amber.copy(alpha = 0.25f + 0.45f * press), inner, c, style = Stroke(1.5f), blendMode = BlendMode.Plus)
+            // geri oku
+            val a = Cd.Amber.copy(alpha = 0.95f)
+            val sw = r * 0.14f
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(c.x - r * 0.28f, c.y - r * 0.22f)
+                lineTo(c.x + r * 0.16f, c.y - r * 0.22f)
+                cubicTo(c.x + r * 0.42f, c.y - r * 0.22f, c.x + r * 0.42f, c.y + r * 0.26f, c.x + r * 0.16f, c.y + r * 0.26f)
+                lineTo(c.x - r * 0.12f, c.y + r * 0.26f)
+            }
+            drawPath(path, a, style = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            val head = androidx.compose.ui.graphics.Path().apply {
+                moveTo(c.x - r * 0.40f, c.y - r * 0.22f)
+                lineTo(c.x - r * 0.14f, c.y - r * 0.44f)
+                lineTo(c.x - r * 0.14f, c.y)
+                close()
+            }
+            drawPath(head, a)
         }
     }
 }

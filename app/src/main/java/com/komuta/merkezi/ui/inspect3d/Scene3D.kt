@@ -77,7 +77,7 @@ object Dim {
     const val HINGE_Y = HB
     const val HINGE_Z = -D / 2f
     const val CON_Z0 = 13.8f
-    const val CON_Z1 = 31.4f
+    const val CON_Z1 = 32.9f
     const val CON_H = 2.0f
 }
 
@@ -242,7 +242,7 @@ object CyberdeckModel {
         // ---------------------------------------------------------------- Menteşeler (kapakla birlikte)
         for (sx in listOf(-12f, 12f)) {
             b.cylX(sx - 3.2f, sx + 3.2f, Dim.HINGE_Y, Dim.HINGE_Z - 0.2f, 1.1f, Palette.STEEL)
-            b.box(sx - 3.2f, HB - 0.1f, -D2 - 0.9f, sx + 3.2f, HB + 0.3f, -D2 + 1.6f, Palette.STEEL_DARK, shine = 0.5f)
+            b.box(sx - 3.2f, HB - 0.1f, -D2 - 0.9f, sx + 3.2f, HB + 0.3f, -D2 + 1.6f, Palette.STEEL, shine = 0.6f)
         }
 
         // ---------------------------------------------------------------- Kapak
@@ -292,6 +292,53 @@ object CyberdeckModel {
             val z0 = if (sz > 0) D - 2.3f else 0f; val z1 = if (sz > 0) D else 2.3f
             b.box(x0, 0f, z0, x1, HL + 0.5f, z1, Palette.STEEL, shine = 0.5f, xf = ::lid, outXf = ::lidDir)
         }
+        // ---------------------------------------------------------------- Canta ayrintilari (arka, yanlar, menteseler)
+        val steel = Palette.STEEL; val steelD = Palette.STEEL_DARK; val brass = Palette.BRASS
+        fun rivet(x: Float, y: Float, z: Float, axis: Char, dir: Float, xf: (V3) -> V3 = { it }, oxf: (V3) -> V3 = { it }) {
+            val r = 0.28f; val t = 0.22f
+            when (axis) {
+                'z' -> b.box(x - r, y - r, if (dir < 0) z - t else z, x + r, y + r, if (dir < 0) z else z + t, brass, shine = 0.7f, xf = xf, outXf = oxf)
+                else -> b.box(if (dir < 0) x - t else x, y - r, z - r, if (dir < 0) x else x + t, y + r, z + r, brass, shine = 0.7f, xf = xf, outXf = oxf)
+            }
+        }
+        // taban arka: celik raylar, dikey nervurler, rivet sirasi
+        b.box(-W2, HB - 1.5f, -D2 - 0.4f, W2, HB, -D2, steel, shine = 0.5f, skip = setOf("-y", "+z"))
+        b.box(-W2, 0f, -D2 - 0.4f, W2, 1.5f, -D2, steel, shine = 0.5f, skip = setOf("-y", "+z"))
+        for (rx in listOf(-9.5f, 9.5f)) b.box(rx - 0.4f, 1.5f, -D2 - 0.3f, rx + 0.4f, HB - 1.5f, -D2, steelD, shine = 0.45f, skip = setOf("+z"))
+        for (i in -3..3) { rivet(i * 5.6f, HB - 0.75f, -D2 - 0.4f, 'z', -1f); rivet(i * 5.6f, 0.75f, -D2 - 0.4f, 'z', -1f) }
+        // arka baglanti plakasi: 2x SMA, USB-C, DC jack
+        b.box(10.2f, 3.0f, -D2 - 0.35f, 17.4f, 9.4f, -D2, 0xFF0A0C0F.toInt(), shine = 0.3f, skip = setOf("+z"))
+        for (cx in listOf(12.2f, 15.4f)) b.box(cx - 0.7f, 6.6f, -D2 - 1.0f, cx + 0.7f, 8.0f, -D2 - 0.35f, brass, shine = 0.8f, skip = setOf("+z"))
+        b.box(11.2f, 3.9f, -D2 - 0.5f, 13.6f, 4.9f, -D2 - 0.35f, 0xFF2B323B.toInt(), shine = 0.6f, skip = setOf("+z"))
+        b.box(14.6f, 3.7f, -D2 - 0.6f, 16.2f, 5.3f, -D2 - 0.35f, steel, shine = 0.7f, skip = setOf("+z"))
+        // arka havalandirma yuvalari
+        for (i in 0 until 8) b.box(-17f + i * 1.4f, 3.4f, -D2 - 0.06f, -16.4f + i * 1.4f, 9.2f, -D2, Palette.BLACK, shine = 0f, skip = setOf("+z"))
+        // yan raylar ve rivetler (taban)
+        for (sx in listOf(-1f, 1f)) {
+            val x0 = if (sx > 0) W2 else -W2 - 0.4f; val x1 = if (sx > 0) W2 + 0.4f else -W2
+            b.box(x0, HB - 1.5f, -D2 + 2.3f, x1, HB, D2 - 2.3f, steel, shine = 0.5f, skip = setOf("-y"))
+            b.box(x0, 0f, -D2 + 2.3f, x1, 1.5f, D2 - 2.3f, steel, shine = 0.5f, skip = setOf("-y"))
+            b.box(x0 + (if (sx > 0) 0f else 0f), 1.5f, -0.4f, x1, HB - 1.5f, 0.4f, steelD, shine = 0.45f)
+            for (zi in -2..2) {
+                rivet(sx * W2, HB - 0.75f, zi * 4.2f, 'x', sx); rivet(sx * W2, 0.75f, zi * 4.2f, 'x', sx)
+            }
+        }
+        // kapak arka: raylar, nervurler, rivetler
+        b.box(-W2, 0f, -0.4f, W2, 1.0f, 0f, steel, shine = 0.5f, skip = setOf("+z"), xf = ::lid, outXf = ::lidDir)
+        b.box(-W2, HL - 1.0f, -0.4f, W2, HL, 0f, steel, shine = 0.5f, skip = setOf("+z"), xf = ::lid, outXf = ::lidDir)
+        for (rx in listOf(-9.5f, 0f, 9.5f)) b.box(rx - 0.4f, 1.0f, -0.3f, rx + 0.4f, HL - 1.0f, 0f, steelD, shine = 0.45f, skip = setOf("+z"), xf = ::lid, outXf = ::lidDir)
+        for (i in -3..3) { rivet(i * 5.6f, 0.5f, -0.4f, 'z', -1f, ::lid, ::lidDir); rivet(i * 5.6f, HL - 0.5f, -0.4f, 'z', -1f, ::lid, ::lidDir) }
+        // kapak yan raylar
+        for (sx in listOf(-1f, 1f)) {
+            val x0 = if (sx > 0) W2 else -W2 - 0.4f; val x1 = if (sx > 0) W2 + 0.4f else -W2
+            b.box(x0, 0f, 2.3f, x1, 1.0f, D - 2.3f, steel, shine = 0.5f, skip = setOf("-y"), xf = ::lid, outXf = ::lidDir)
+            b.box(x0, HL - 1.0f, 2.3f, x1, HL, D - 2.3f, steel, shine = 0.5f, skip = setOf("-y"), xf = ::lid, outXf = ::lidDir)
+        }
+        // surekli piyano mentese: pim + ek mafsallar
+        b.cylX(-W2 + 1f, W2 - 1f, Dim.HINGE_Y, Dim.HINGE_Z - 0.2f, 0.45f, Palette.STEEL)
+        for (kx in listOf(-17.5f, -4.5f, 4.5f, 17.5f)) b.cylX(kx - 1.6f, kx + 1.6f, Dim.HINGE_Y, Dim.HINGE_Z - 0.2f, 1.0f, Palette.STEEL)
+        // lastik kapak tamponlari (kapak ust kenar)
+        for (sx in listOf(-1f, 1f)) b.box(sx * (W2 - 6f) - 1.5f, HL, 3f, sx * (W2 - 6f) + 1.5f, HL + 0.35f, 4.5f, Palette.RUBBER, shine = 0f, xf = ::lid, outXf = ::lidDir)
         // ---------------------------------------------------------------- Konsol (D-Pad, HOME, KİLİTLE)
         val cz0 = Dim.CON_Z0; val cz1 = Dim.CON_Z1; val ch = Dim.CON_H
         b.box(-W2, 0f, cz0, W2, ch, cz1, Palette.STEEL_DARK, shine = 0.3f, skip = setOf("+y"))
@@ -299,6 +346,10 @@ object CyberdeckModel {
             listOf(V3(-W2, ch, cz0), V3(-W2, ch, cz1), V3(W2, ch, cz1), V3(W2, ch, cz0)), V3(0f, 1f, 0f), Palette.CARBON, Tex.CONSOLE,
             listOf(0f to 0f, 0f to 1f, 1f to 1f, 1f to 0f), shine = 0.4f, tag = "console",
         )
+        // konsol cerceve raylari + lastik ayaklar
+        b.box(-W2, ch, cz1 - 0.5f, W2, ch + 0.35f, cz1, Palette.STEEL, shine = 0.5f)
+        b.box(-W2, ch, cz0, -W2 + 0.5f, ch + 0.35f, cz1, Palette.STEEL, shine = 0.5f)
+        b.box(W2 - 0.5f, ch, cz0, W2, ch + 0.35f, cz1, Palette.STEEL, shine = 0.5f)
         // konsol kablosu
         for (i in 0 until 4) {
             val t = i / 3f
