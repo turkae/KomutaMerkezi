@@ -293,6 +293,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             MechanicalKeyboard(Modifier.fillMaxSize(), glow, kbLight) { vm.press(it) }
                         },
                     )
+                    if (phase == Phase.Locked || phase == Phase.Unlocking || phase == Phase.Locking) {
+                        CaseLayer(vm, caseAnim, feedbackFingerprint = { vm.caseFingerprint() })
+                    }
                 }
                 ControlPanel(
                     modifier = Modifier.weight(1f),
@@ -304,9 +307,6 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 )
             }
             if (phase == Phase.Permissions) PermissionScreen(vm)
-            if (phase == Phase.Locked || phase == Phase.Unlocking || phase == Phase.Locking) {
-                CaseLayer(vm, caseAnim, feedbackFingerprint = { vm.caseFingerprint() })
-            }
         }
     }
 }

@@ -68,12 +68,22 @@ data class LidLight(
     val alarm: Float = 0f,
 )
 
-/**
- * Kapalı, zırhlı karbon fiber / titanyum kasanın kapağı: Siber Ay-Yıldız amblemi, parmak izi okuyucu,
- * fiziksel görünümlü PIN tuş takımı, gömülü OLED şerit ve iki metal mandal.
- */
+/** Kapağın üst yarısı (karbon fiber levha + Ay-Yıldız amblemi + menteşeler). Kasanın karesinin üst %50'sini kaplar. */
 @Composable
-fun CaseLid(
+fun CaseTop(modifier: Modifier, light: LidLight) {
+    val carbon = rememberCarbonBrush()
+    val t = rememberInfiniteTransition(label = "lidTop")
+    val breath by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "breath")
+    val mix by t.animateFloat(0f, 1f, infiniteRepeatable(tween(4200), RepeatMode.Reverse), label = "mix")
+    Canvas(modifier) {
+        drawPlate(carbon, light, breath, mix, top = true)
+        drawEmblem(light, breath, mix)
+    }
+}
+
+/** Kasanın ön yüzü: OLED şerit, mandallar, parmak izi okuyucu ve fiziksel PIN tuş takımı. */
+@Composable
+fun CaseBase(
     modifier: Modifier,
     state: CaseState,
     light: LidLight,
@@ -83,69 +93,77 @@ fun CaseLid(
     onEnter: () -> Unit,
 ) {
     val carbon = rememberCarbonBrush()
-    val t = rememberInfiniteTransition(label = "lid")
+    val t = rememberInfiniteTransition(label = "lidBase")
     val breath by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "breath")
     val mix by t.animateFloat(0f, 1f, infiniteRepeatable(tween(4200), RepeatMode.Reverse), label = "mix")
     val scan by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart), label = "scan")
 
-    Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) { drawLidBody(carbon, light, breath, mix) }
+    BoxWithConstraints(modifier) {
+        val s = maxWidth
+        Canvas(Modifier.fillMaxSize()) { drawPlate(carbon, light, breath, mix, top = false) }
 
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 30.dp, vertical = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Canvas(Modifier.weight(1f).fillMaxWidth()) { drawEmblem(light, breath, mix) }
-            Spacer(Modifier.height(10.dp))
-            OledStrip(state, light)
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.fillMaxWidth().height(206.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(0.8f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                    FingerprintReader(state, light, breath, scan, onFingerprint)
-                }
-                Keypad(Modifier.weight(1.25f).fillMaxHeight(), light, onDigit, onBackspace, onEnter)
-            }
+        // OLED durum şeridi (kapak ile taban arasındaki dikişte)
+        Box(Modifier.align(Alignment.TopCenter).padding(top = s * 0.012f)) {
+            OledStrip(state, light, Modifier.width(s * 0.66f).height(s * 0.105f))
         }
-
-        Latch(left = true, light = light, modifier = Modifier.align(Alignment.CenterStart))
-        Latch(left = false, light = light, modifier = Modifier.align(Alignment.CenterEnd))
+        // PIN + parmak izi paneli
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = s * 0.045f).width(s * 0.60f).height(s * 0.335f),
+            horizontalArrangement = Arrangement.spacedBy(s * 0.02f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(0.82f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                FingerprintReader(state, light, breath, scan, onFingerprint)
+            }
+            Keypad(Modifier.weight(1.18f).fillMaxHeight(), light, onDigit, onBackspace, onEnter)
+        }
+        Latch(left = true, light = light, modifier = Modifier.align(Alignment.TopStart).padding(start = s * 0.03f, top = s * 0.13f))
+        Latch(left = false, light = light, modifier = Modifier.align(Alignment.TopEnd).padding(end = s * 0.03f, top = s * 0.13f))
     }
 }
 
-private fun DrawScope.drawLidBody(carbon: Brush, light: LidLight, breath: Float, mix: Float) {
+/** Titanyum çerçeve + karbon fiber levha. top=true: kapak (üst menteşeler), false: ön gövde. */
+private fun DrawScope.drawPlate(carbon: Brush, light: LidLight, breath: Float, mix: Float, top: Boolean) {
     val w = size.width
     val h = size.height
-    drawRect(Cd.Obsidian)
-    // titanyum dış çerçeve
+    val r = 26f
+    // gövde, alt/üst kenar boşlukları kapak-taban birleşimini kapatır
     drawRoundRect(
         Brush.verticalGradient(listOf(Cd.Titanium1, Cd.Titanium3, Cd.Titanium2, Cd.Titanium4)),
-        Offset(6f, 6f), Size(w - 12f, h - 12f), CornerRadius(34f),
+        Offset(6f, if (top) 6f else -r), Size(w - 12f, h + r - (if (top) 6f else 8f)), CornerRadius(r),
     )
-    // fırçalanmış çizgiler
-    var y = 14f
-    while (y < h - 14f) {
-        drawLine(Color.White.copy(alpha = 0.035f), Offset(14f, y), Offset(w - 14f, y), 1f)
+    var y = 12f
+    while (y < h - 6f) {
+        drawLine(Color.White.copy(alpha = 0.035f), Offset(12f, y), Offset(w - 12f, y), 1f)
         y += 5f
     }
-    // karbon fiber levha
-    drawRoundRect(carbon, Offset(22f, 22f), Size(w - 44f, h - 44f), CornerRadius(24f))
-    drawRoundRect(Color.Black.copy(alpha = 0.55f), Offset(22f, 22f), Size(w - 44f, h - 44f), CornerRadius(24f), style = Stroke(3f))
-    drawRoundRect(Color.White.copy(alpha = 0.10f), Offset(26f, 26f), Size(w - 52f, h - 52f), CornerRadius(22f), style = Stroke(1.2f))
-    // kenar neon çizgisi
+    val inX = 20f
+    val inTop = if (top) 20f else -r
+    val inH = h - inTop - (if (top) -r else 20f)
+    drawRoundRect(carbon, Offset(inX, inTop), Size(w - 2 * inX, inH), CornerRadius(18f))
+    drawRoundRect(Color.Black.copy(alpha = 0.55f), Offset(inX, inTop), Size(w - 2 * inX, inH), CornerRadius(18f), style = Stroke(3f))
+    drawRoundRect(Color.White.copy(alpha = 0.09f), Offset(inX + 4, inTop + 4), Size(w - 2 * inX - 8, inH - 8), CornerRadius(16f), style = Stroke(1.2f))
     val edge = lerp(lerp(Cd.Red, Cd.Amber, mix), Cd.Cyan, light.pulse)
-    drawRoundRect(edge.copy(alpha = 0.16f + 0.18f * breath), Offset(30f, 30f), Size(w - 60f, h - 60f), CornerRadius(20f), style = Stroke(1.6f))
+    drawRoundRect(edge.copy(alpha = 0.14f + 0.16f * breath), Offset(inX + 10, inTop + 10), Size(w - 2 * inX - 20, inH - 20), CornerRadius(14f), style = Stroke(1.4f))
     // perçinler
-    for ((fx, fy) in listOf(0.035f to 0.02f, 0.965f to 0.02f, 0.035f to 0.98f, 0.965f to 0.98f, 0.035f to 0.5f, 0.965f to 0.5f)) {
-        rivet(Offset(w * fx, h * fy), 6f)
+    val ys = if (top) listOf(0.07f, 0.93f) else listOf(0.12f, 0.92f)
+    for (fy in ys) for (fx in listOf(0.035f, 0.965f)) rivet(Offset(w * fx, h * fy), 5f)
+    if (top) {
+        // üst menteşeler
+        for (fx in listOf(0.14f, 0.86f)) {
+            val hx = w * fx
+            drawRoundRect(Brush.verticalGradient(listOf(Cd.Titanium1, Cd.Titanium4)), Offset(hx - w * 0.07f, 0f), Size(w * 0.14f, h * 0.075f), CornerRadius(6f))
+            rivet(Offset(hx - w * 0.035f, h * 0.035f), 3.5f)
+            rivet(Offset(hx + w * 0.035f, h * 0.035f), 3.5f)
+        }
+        // alttaki dikiş çizgisi
+        drawRect(Color.Black.copy(alpha = 0.7f), Offset(0f, h - 4f), Size(w, 4f))
+    } else {
+        drawRect(Color.Black.copy(alpha = 0.5f), Offset(0f, 0f), Size(w, 3f))
     }
-    // alarm: tüm kasa kırmızı yanıp söner
     if (light.alarm > 0f) {
-        drawRoundRect(Cd.Red.copy(alpha = 0.40f * light.alarm), Offset.Zero, size, CornerRadius(34f))
-        drawRoundRect(Cd.Red.copy(alpha = 0.9f * light.alarm), Offset(8f, 8f), Size(w - 16f, h - 16f), CornerRadius(32f), style = Stroke(6f))
+        drawRoundRect(Cd.Red.copy(alpha = 0.40f * light.alarm), Offset(6f, if (top) 6f else -r), Size(w - 12f, h + r - 8f), CornerRadius(r))
+        drawRoundRect(Cd.Red.copy(alpha = 0.9f * light.alarm), Offset(8f, if (top) 8f else -r), Size(w - 16f, h + r - 12f), CornerRadius(r), style = Stroke(6f))
     }
 }
 
@@ -165,7 +183,7 @@ private fun starPath(c: Offset, outer: Float, inner: Float, rotationDeg: Float):
 /** Fırçalanmış titanyum kabartma Ay-Yıldız + ince neon kırmızı/kehribar/cyan hatlar. */
 private fun DrawScope.drawEmblem(light: LidLight, breath: Float, mix: Float) {
     val c = Offset(size.width / 2f, size.height / 2f)
-    val r = minOf(size.height * 0.40f, size.width * 0.30f)
+    val r = minOf(size.height * 0.34f, size.width * 0.21f)
     val outer = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(c.x - r, c.y - r), Size(r * 2, r * 2))) }
     val ir = r * 0.80f
     val ic = Offset(c.x + r * 0.30f, c.y)
@@ -218,31 +236,29 @@ private fun DrawScope.drawEmblem(light: LidLight, breath: Float, mix: Float) {
 }
 
 @Composable
-private fun OledStrip(state: CaseState, light: LidLight) {
+private fun OledStrip(state: CaseState, light: LidLight, modifier: Modifier) {
     val color = when {
         state.error || light.alarm > 0.2f -> Cd.Red
         light.pulse > 0.2f -> Cd.Cyan
         else -> Cd.Amber
     }
     Column(
-        Modifier
-            .fillMaxWidth()
-            .height(58.dp)
+        modifier
             .clip(RoundedCornerShape(6.dp))
             .background(Color(0xFF020406))
             .border(1.5.dp, Cd.Titanium3, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,
     ) {
         Text(
-            state.message, color = color, fontFamily = Mono, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, letterSpacing = 0.5.sp,
+            state.message, color = color, fontFamily = Mono, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, softWrap = false,
         )
         val dots = buildString {
             for (i in 0 until 8) append(if (i < state.entry.length) "●" else "·").also { append(' ') }
         }
-        Text(dots.trim(), color = color.copy(alpha = 0.85f), fontFamily = Mono, fontSize = 15.sp, maxLines = 1)
+        Text(dots.trim(), color = color.copy(alpha = 0.85f), fontFamily = Mono, fontSize = 12.sp, maxLines = 1)
     }
 }
 
@@ -302,9 +318,9 @@ private val padKeys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫",
 
 @Composable
 private fun Keypad(modifier: Modifier, light: LidLight, onDigit: (Char) -> Unit, onBackspace: () -> Unit, onEnter: () -> Unit) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         for (row in 0 until 4) {
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (col in 0 until 3) {
                     val label = padKeys[row * 3 + col]
                     PadKey(label, light, Modifier.weight(1f).fillMaxHeight()) {
@@ -324,7 +340,7 @@ private fun Keypad(modifier: Modifier, light: LidLight, onDigit: (Char) -> Unit,
 private fun PadKey(label: String, light: LidLight, modifier: Modifier, onPress: () -> Unit) {
     val feedback = LocalFeedback.current
     var pressed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(6.dp)
     val lit = if (light.pulse > 0.2f) Cd.Cyan else Cd.Amber
     val special = label == "↵" || label == "⌫"
     Box(
@@ -351,7 +367,7 @@ private fun PadKey(label: String, light: LidLight, modifier: Modifier, onPress: 
         Text(
             label,
             color = if (pressed) Cd.Cyan else lit.copy(alpha = if (special) 0.85f else 1f),
-            fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Mono,
+            fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Mono,
         )
     }
 }
@@ -362,8 +378,8 @@ private fun Latch(left: Boolean, light: LidLight, modifier: Modifier) {
     val led = lerp(Cd.Red, Cd.Cyan, (light.latch * 3f).coerceIn(0f, 1f))
     Canvas(
         modifier
-            .width(26.dp)
-            .height(96.dp)
+            .width(30.dp)
+            .height(78.dp)
             .graphicsLayer {
                 transformOrigin = TransformOrigin(if (left) 0f else 1f, 0.5f)
                 rotationY = (if (left) -1f else 1f) * light.latch * 78f
