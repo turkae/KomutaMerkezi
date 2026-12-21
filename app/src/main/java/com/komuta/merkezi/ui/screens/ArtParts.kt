@@ -209,10 +209,11 @@ fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
         LightMode.Stealth -> 0.88f
     }
     Canvas(modifier) {
-        val out = KeyDark.copy(alpha = 0.93f)
-        val lit = KeyDark.copy(alpha = darkness)
+        fun gray(d: Float): Color { val g = (1f - d).coerceIn(0.06f, 1f); return Color(g, g, g, 1f) }
+        val out = gray(0.88f)
+        val lit = gray(darkness)
         if (light.darkFrom >= light.litUpTo || light.litUpTo <= 0f) {
-            drawRect(out)
+            drawRect(out, blendMode = BlendMode.Multiply)
             return@Canvas
         }
         val p1 = light.darkFrom.coerceIn(0f, 1f)
@@ -223,8 +224,12 @@ fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
             Brush.horizontalGradient(
                 colorStops = arrayOf(0f to out, p0 to out, p1 to lit, p2 to lit, p3 to out, 1f to out),
             ),
+            blendMode = BlendMode.Multiply,
         )
-        if (light.ember > 0f) drawRect(EmberRed.copy(alpha = 0.32f * light.ember))
+        if (light.ember > 0f) {
+            val e = light.ember.coerceIn(0f, 1f)
+            drawRect(Color(1f, 1f - 0.65f * e, 1f - 0.7f * e, 1f), blendMode = BlendMode.Multiply)
+        }
         // dalga yüzü: cyan çizgi
         if (light.litUpTo in 0.02f..1.15f) {
             val cx = light.litUpTo * size.width
@@ -429,7 +434,10 @@ fun LockedOverlay(
             } else state.message
             Text(
                 text, color = stripColor, fontFamily = Mono, fontWeight = FontWeight.Bold,
-                fontSize = 8.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                fontSize = 7.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                style = androidx.compose.ui.text.TextStyle(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                ),
             )
         }
 
@@ -495,6 +503,14 @@ private fun PadKey(label: String, cyan: Boolean, modifier: Modifier, onPress: ()
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (pressed) Cd.Cyan else lit, fontSize = 7.sp, fontWeight = FontWeight.Bold, fontFamily = Mono)
+        Text(label, color = if (pressed) Cd.Cyan else lit, fontSize = 7.sp, fontWeight = FontWeight.Bold, fontFamily = Mono,
+            style = androidx.compose.ui.text.TextStyle(
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                    alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                    trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                ),
+            ),
+        )
     }
 }

@@ -38,8 +38,8 @@ data class CaseState(
 ) {
     companion object {
         const val MSG_LOCKED = "KİLİTLİ // PARMAK İZİ VEYA ŞİFRE"
-        const val MSG_SETUP = "İLK KURULUM // YENİ ŞİFRE (4-8 HANE)"
-        const val MSG_CONFIRM = "ŞİFREYİ TEKRAR GİRİN"
+        const val MSG_SETUP = "İLK KURULUM // ŞİFRE BELİRLE"
+        const val MSG_CONFIRM = "ŞİFREYİ TEKRARLAYIN"
     }
 }
 
