@@ -20,6 +20,10 @@ class SettingsStore(context: Context) {
     private val _hapticOn = MutableStateFlow(prefs.getBoolean("haptic_on", true))
     private val _brightness = MutableStateFlow(prefs.getInt("brightness", 100))
     private val _ledGlow = MutableStateFlow(prefs.getInt("led_glow", 80))
+    private val _kbLevel = MutableStateFlow(prefs.getInt("kb_level", 2).coerceIn(0, 4))
+    private val _deckTheme = MutableStateFlow(prefs.getInt("deck_theme", 0).coerceIn(0, 4))
+    /** 0..3: dört çelik direk, 4: iz topu halkası. Değer: renk paleti indeksi (0 = kapalı). */
+    private val _ledColors = MutableStateFlow(List(5) { prefs.getInt("led_color_$it", intArrayOf(1, 2, 3, 4, 2)[it]).coerceIn(0, 6) })
     private val _scanlines = MutableStateFlow(prefs.getBoolean("scanlines", true))
     private val _permissionsSkipped = MutableStateFlow(prefs.getBoolean("perm_skipped", false))
 
@@ -29,6 +33,10 @@ class SettingsStore(context: Context) {
     val lightMode: StateFlow<LightMode> = _lightMode.asStateFlow()
     fun setLightMode(v: LightMode) { _lightMode.value = v; prefs.edit().putInt("light_mode", v.ordinal).apply() }
 
+    /** Klavye ışığı kademesi: 0 kapalı, 1-3 artan parlaklık, 4 rengarenk. */
+    val kbLevel: StateFlow<Int> = _kbLevel.asStateFlow()
+    val deckTheme: StateFlow<Int> = _deckTheme.asStateFlow()
+    val ledColors: StateFlow<List<Int>> = _ledColors.asStateFlow()
     val soundOn: StateFlow<Boolean> = _soundOn.asStateFlow()
     /** 0..100 */
     val volume: StateFlow<Int> = _volume.asStateFlow()
@@ -40,6 +48,17 @@ class SettingsStore(context: Context) {
     val scanlines: StateFlow<Boolean> = _scanlines.asStateFlow()
     val permissionsSkipped: StateFlow<Boolean> = _permissionsSkipped.asStateFlow()
 
+    fun setKbLevel(v: Int) {
+        val x = v.coerceIn(0, 4)
+        _kbLevel.value = x
+        prefs.edit().putInt("kb_level", x).apply()
+        setLedGlow(intArrayOf(8, 38, 68, 100, 100)[x])
+    }
+    fun setDeckTheme(v: Int) { val x = ((v % 5) + 5) % 5; _deckTheme.value = x; prefs.edit().putInt("deck_theme", x).apply() }
+    fun setLedColor(i: Int, c: Int) {
+        val l = _ledColors.value.toMutableList(); l[i] = ((c % 7) + 7) % 7; _ledColors.value = l
+        prefs.edit().putInt("led_color_$i", l[i]).apply()
+    }
     fun setSoundOn(v: Boolean) { _soundOn.value = v; prefs.edit().putBoolean("sound_on", v).apply() }
     fun setVolume(v: Int) { val x = v.coerceIn(0, 100); _volume.value = x; prefs.edit().putInt("volume", x).apply() }
     fun setHapticOn(v: Boolean) { _hapticOn.value = v; prefs.edit().putBoolean("haptic_on", v).apply() }

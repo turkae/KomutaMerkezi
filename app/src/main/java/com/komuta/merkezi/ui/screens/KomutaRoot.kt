@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -127,8 +128,10 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val flipper by container.flipper.connection.collectAsState()
 
     val lightMode by container.settings.lightMode.collectAsState()
+    val kbLevel by container.settings.kbLevel.collectAsState()
     val caseAnim = remember { CaseAnim(initiallyOpen = phase != Phase.Locked) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
+    val deckImage = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_deck)
     // alt kumanda paneli: kapak açılırken kapalı, açıldıktan sonra tarama efektiyle devreye girer
     val panel = remember { Animatable(if (phase == Phase.Locked || phase == Phase.Unlocking) 0f else 1f) }
     // 3B doku önbelleğini arka planda hazırla (kapak animasyonu takılmasın)
@@ -293,6 +296,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
         ember = ember.value,
         mode = lightMode,
         brightness = (ledGlow / 100f) * kbFade.value,
+        rainbow = kbLevel == 4,
     )
     val powerLight = when (phase) {
         Phase.Standby, Phase.Locked, Phase.Unlocking, Phase.Locking -> PowerLight.StandbyBreath
@@ -327,6 +331,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
         LocalContainer provides container,
         LocalDeck provides vm,
         LocalGlow provides glow,
+        LocalDeckImage provides deckImage,
     ) {
         val zoomNow by rememberUpdatedState(zoom)
         val zxNow by rememberUpdatedState(zx)
@@ -443,7 +448,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
 
                                 // klavye ışıkları + gerçek tuş bölgeleri
                                 KeyboardLightOverlay(Modifier.rect(g, 207f, 811f, 887f, 1009f).clip(RoundedCornerShape(g.x(10f))), kbLight)
-                                ArtControls(g, phase == Phase.Running) { vm.toggleZoom(); listOf("ZOOM: NORMAL", "ZOOM: KONTROL", "ZOOM: EKRAN")[vm.zoomLevel.value] }
+                                ArtControls(g, phase == Phase.Running) { "" }
                                 ArtKeyboard(g, kbLight) { vm.press(it) }
 
                                 // mikro durum LED'leri

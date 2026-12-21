@@ -63,6 +63,26 @@ class Feedback(
         haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
     }
 
+    fun knobTick() { sound.play(Sfx.KNOB_DETENT); haptic(HapticFeedbackConstants.CLOCK_TICK) }
+
+    fun pressDown() { sound.play(Sfx.BTN_DOWN); haptic(HapticFeedbackConstants.KEYBOARD_TAP) }
+
+    fun pressUp() {
+        sound.play(Sfx.BTN_UP)
+        haptic(if (Build.VERSION.SDK_INT >= 27) HapticFeedbackConstants.KEYBOARD_RELEASE else HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    fun postClick() { sound.play(Sfx.POST_CLICK); haptic(HapticFeedbackConstants.VIRTUAL_KEY) }
+
+    fun ballRoll() { sound.play(Sfx.BALL_ROLL); haptic(HapticFeedbackConstants.CLOCK_TICK) }
+
+    fun lightLevel(rainbow: Boolean) {
+        sound.play(if (rainbow) Sfx.LIGHT_RAINBOW else Sfx.LIGHT_UP)
+        haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    fun themeSwap() { sound.play(Sfx.THEME_SWAP); haptic(HapticFeedbackConstants.VIRTUAL_KEY) }
+
     fun radar() = sound.play(Sfx.RADAR, 0.8f)
 
     fun relay() = sound.play(Sfx.RELAY)

@@ -29,6 +29,14 @@ enum class Sfx(val fileName: String) {
     BIO_OK("bio_ok.wav"),
     BIO_FAIL("bio_fail.wav"),
     PIN_BEEP("pin_beep.wav"),
+    KNOB_DETENT("knob_detent.wav"),
+    BTN_DOWN("btn_down.wav"),
+    BTN_UP("btn_up.wav"),
+    POST_CLICK("post_click.wav"),
+    BALL_ROLL("ball_roll.wav"),
+    LIGHT_UP("light_up.wav"),
+    LIGHT_RAINBOW("light_rainbow.wav"),
+    THEME_SWAP("theme_swap.wav"),
 }
 
 /**
@@ -190,6 +198,47 @@ object SoundSynth {
             tone(0f, 0.06f, 1900f, 1900f, 0.7f, 30f)
             noise(0f, 0.003f, 0.6f, 700f, 27, true)
         }.toPcm(0.5f)
+        Sfx.KNOB_DETENT -> Track(0.07f).apply {
+            noise(0f, 0.003f, 1.0f, 800f, 31, true)
+            tone(0f, 0.02f, 900f, 520f, 0.8f, 130f)             // dişli "tık"
+            tone(0.004f, 0.04f, 180f, 110f, 0.8f, 70f)          // gövde
+        }.toPcm(0.75f)
+        Sfx.BTN_DOWN -> Track(0.1f).apply {
+            noise(0f, 0.004f, 1.0f, 700f, 32, true)
+            tone(0f, 0.05f, 240f, 120f, 1.0f, 55f)              // tuşun yuvaya inişi
+            tone(0f, 0.025f, 1600f, 900f, 0.4f, 160f)
+        }.toPcm(0.8f)
+        Sfx.BTN_UP -> Track(0.08f).apply {
+            noise(0f, 0.003f, 0.8f, 800f, 33, true)
+            tone(0f, 0.03f, 420f, 260f, 0.6f, 80f)              // yay geri dönüşü
+            tone(0f, 0.015f, 2100f, 1500f, 0.3f, 200f)
+        }.toPcm(0.6f)
+        Sfx.POST_CLICK -> Track(0.3f).apply {
+            noise(0f, 0.003f, 1.0f, 700f, 34, true)
+            tone(0f, 0.02f, 1800f, 1300f, 0.7f, 120f)
+            tone(0.002f, 0.28f, 1250f, 1180f, 0.45f, 16f)       // krom direğin tınlaması
+            tone(0.002f, 0.2f, 2480f, 2400f, 0.18f, 22f)
+        }.toPcm(0.7f)
+        Sfx.BALL_ROLL -> Track(0.09f).apply {
+            noise(0f, 0.08f, 0.5f, 40f, 35, false)               // yuvarlanan top sürtünmesi
+            tone(0f, 0.07f, 95f, 70f, 0.5f, 30f)
+        }.toPcm(0.45f)
+        Sfx.LIGHT_UP -> Track(0.3f).apply {
+            noise(0f, 0.003f, 0.8f, 800f, 36, true)
+            tone(0.01f, 0.22f, 520f, 1040f, 0.55f, 9f)          // yükselen balast / LED sürücü tonu
+            tone(0.01f, 0.22f, 1040f, 2080f, 0.2f, 12f)
+        }.toPcm(0.55f)
+        Sfx.LIGHT_RAINBOW -> Track(0.6f).apply {
+            val notes = floatArrayOf(784f, 988f, 1175f, 1568f, 1976f, 2349f)
+            for ((i, f) in notes.withIndex()) tone(i * 0.07f, 0.16f, f, f, 0.5f, 14f)
+            noise(0f, 0.004f, 0.7f, 700f, 37, true)
+        }.toPcm(0.55f)
+        Sfx.THEME_SWAP -> Track(0.35f).apply {
+            noise(0f, 0.004f, 0.8f, 700f, 38, true)
+            tone(0f, 0.28f, 300f, 1500f, 0.35f, 7f)
+            tone(0.02f, 0.25f, 600f, 3000f, 0.15f, 9f)
+            tone(0.16f, 0.1f, 1760f, 1760f, 0.4f, 25f)
+        }.toPcm(0.55f)
         Sfx.BEEP -> Track(0.12f).apply { tone(0f, 0.08f, 1000f, 1000f, 0.8f, 14f) }.toPcm(0.5f)
     }
 

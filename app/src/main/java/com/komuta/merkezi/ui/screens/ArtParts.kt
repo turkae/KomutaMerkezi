@@ -73,6 +73,9 @@ fun Modifier.rect(g: StageGeo, l: Float, t: Float, r: Float, b: Float): Modifier
 
 fun Modifier.disc(g: StageGeo, cx: Float, cy: Float, rad: Float): Modifier = rect(g, cx - rad, cy - rad, cx + rad, cy + rad)
 
+/** Referans cihaz görseli (kırpılarak "batan tuş" efektlerinde kullanılır); tek kopya. */
+val LocalDeckImage = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.graphics.ImageBitmap> { error("Cihaz görseli sağlanmadı") }
+
 /** Kasa animasyon durumu: kapak açıklığı, mandal, neon titreşim, alarm. */
 class CaseAnim(initiallyOpen: Boolean) {
     /** 0 = kapak kapalı, 1 = tamamen kalkmış. */
@@ -94,6 +97,8 @@ data class KeyboardLight(
     val mode: LightMode = LightMode.Reactive,
     /** 0..1 kullanıcı parlaklığı. */
     val brightness: Float = 0.8f,
+    /** 4. kademe: tuş ışıkları rengarenk karışık akar. */
+    val rainbow: Boolean = false,
 )
 
 private val WhiteCyan = Color(0xFFD9FDFF)
@@ -221,15 +226,23 @@ fun ArtKeyboard(g: StageGeo, light: KeyboardLight, onKey: (DeckKey) -> Unit) {
             "ALT" -> alt
             else -> false
         }
-        GlassKey(held, light, Modifier.rect(g, l, t, r, b)) { press(k.id) }
+        GlassKey(held, light, Modifier.rect(g, l, t, r, b), LocalDeckImage.current, l, t, r, b) { press(k.id) }
     }
 }
 
 @Composable
-private fun GlassKey(held: Boolean, light: KeyboardLight, modifier: Modifier, onPress: () -> Unit) {
+private fun GlassKey(
+    held: Boolean, light: KeyboardLight, modifier: Modifier,
+    img: androidx.compose.ui.graphics.ImageBitmap, l: Float, t: Float, r: Float, b: Float, onPress: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val flash = remember { Animatable(0f) }
     var pressed by remember { mutableStateOf(false) }
+    val down by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 35 else 150), label = "keyDown")
+    val sc by animateFloatAsState(
+        if (pressed) 0.90f else 1f,
+        if (pressed) tween(40) else androidx.compose.animation.core.spring(dampingRatio = 0.42f, stiffness = 900f), label = "keyScale",
+    )
     val scale = when (light.mode) { LightMode.Reactive -> 1f; LightMode.Stealth -> 0f; else -> 0.7f }
     val f = flash.value * scale
     Box(
@@ -237,7 +250,6 @@ private fun GlassKey(held: Boolean, light: KeyboardLight, modifier: Modifier, on
             .background(
                 when {
                     held -> Cd.Cyan.copy(alpha = 0.50f)
-                    pressed -> Color.Black.copy(alpha = 0.35f)
                     f > 0.01f -> lerp(Cd.Amber, WhiteCyan, f.coerceIn(0f, 1f)).copy(alpha = (0.15f + 0.8f * f).coerceIn(0f, 0.95f))
                     else -> Color.Transparent
                 },
@@ -251,7 +263,23 @@ private fun GlassKey(held: Boolean, light: KeyboardLight, modifier: Modifier, on
                     try { tryAwaitRelease() } finally { pressed = false }
                 })
             },
-    )
+    ) {
+        if (down > 0.01f || kotlin.math.abs(sc - 1f) > 0.004f) {
+            Canvas(Modifier.fillMaxSize()) {
+                // tuş kapağı gerçekten aşağı iner: aynı görselden kırpılan kapak küçülür, çevresinde yuva gölgesi
+                val kref = 1296f / ART_W
+                val src = androidx.compose.ui.unit.IntOffset((l * kref).toInt(), (t * kref).toInt())
+                val ss = androidx.compose.ui.unit.IntSize(((r - l) * kref).toInt().coerceAtLeast(1), ((b - t) * kref).toInt().coerceAtLeast(1))
+                val w = size.width * sc; val h = size.height * sc
+                val x0 = (size.width - w) / 2f; val y0 = (size.height - h) / 2f + size.height * 0.03f * down
+                drawRoundRect(Color(0xFF020305).copy(alpha = 0.85f * down), Offset.Zero, size, CornerRadius(6f))
+                drawImage(img, src, ss, androidx.compose.ui.unit.IntOffset(x0.toInt(), y0.toInt()), androidx.compose.ui.unit.IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+                drawRoundRect(Color.Black.copy(alpha = 0.30f * down), Offset(x0, y0), Size(w, h), CornerRadius(6f))
+                drawRoundRect(Cd.Amber.copy(alpha = 0.55f * down), Offset(x0, y0), Size(w, h), CornerRadius(6f), style = Stroke(1.6f), blendMode = BlendMode.Plus)
+            }
+        }
+    }
 }
 
 /** Klavye üzerine biner: açılış dalgası, mod/parlaklık karartması, kapanış kor rengi. */
@@ -259,6 +287,7 @@ private fun GlassKey(held: Boolean, light: KeyboardLight, modifier: Modifier, on
 fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
     val t = rememberInfiniteTransition(label = "kbBreath")
     val breath by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2300), RepeatMode.Reverse), label = "b")
+    val hue by t.animateFloat(0f, 360f, infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "hue")
     val b = light.brightness.coerceIn(0f, 1f)
     val base = (1f - b) * 0.8f
     val darkness = when (light.mode) {
@@ -288,6 +317,23 @@ fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
         if (light.ember > 0f) {
             val e = light.ember.coerceIn(0f, 1f)
             drawRect(Color(1f, 1f - 0.65f * e, 1f - 0.7f * e, 1f), blendMode = BlendMode.Multiply)
+        }
+        // 3. kademe: tam parlaklıkta sıcak ışık taşması
+        if (b >= 0.95f && !light.rainbow && light.ember <= 0f) {
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Cd.Amber.copy(alpha = 0.10f))), blendMode = BlendMode.Plus)
+        }
+        // 4. kademe: her tuşun ışığı rengarenk, akan bir spektrumla karışır
+        if (light.rainbow && light.ember <= 0f && lit.red > 0.2f) {
+            val shift = hue
+            val cols = List(9) { Color.hsv(((shift + it * 45f) % 360f), 1f, 1f) }
+            drawRect(
+                Brush.linearGradient(cols, Offset(0f, 0f), Offset(size.width, size.height * 0.6f)),
+                alpha = 0.92f, blendMode = BlendMode.Color,
+            )
+            drawRect(
+                Brush.linearGradient(cols, Offset(0f, 0f), Offset(size.width, size.height * 0.6f)),
+                alpha = 0.10f, blendMode = BlendMode.Plus,
+            )
         }
         // dalga yüzü: cyan çizgi
         if (light.litUpTo in 0.02f..1.15f) {

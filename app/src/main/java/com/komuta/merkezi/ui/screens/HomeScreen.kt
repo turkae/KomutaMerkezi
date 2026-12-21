@@ -105,17 +105,28 @@ fun HomeScreen() {
         }
     }
 
+    val themeIdx by c.settings.deckTheme.collectAsState()
+    val th = DeckTheme.of(themeIdx)
+    val now by produceState(Date()) { while (true) { value = Date(); delay(1000) } }
+    val trLoc = Locale("tr", "TR")
+    val clock = SimpleDateFormat("HH:mm", trLoc).format(now)
+    val dateTxt = SimpleDateFormat("d MMM EEE", trLoc).format(now).uppercase(trLoc)
+    Box(Modifier.fillMaxSize()) {
+    ThemeWallpaper(th, Modifier.fillMaxSize())
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFF0E2A33)).padding(horizontal = 6.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().background(Color(0xCC050B10)).border(0.8.dp, th.accent.copy(alpha = 0.5f)).padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            Text(clock, style = hudText(15, th.accent, FontWeight.Black, glow = 1f, mono = true))
+            Text(dateTxt, style = hudText(9, th.accent2, FontWeight.SemiBold, mono = true), maxLines = 1)
             val ssid = stats?.wifiSsid
             val wifiText = when {
                 stats?.wifiRssi != null -> "WiFi: ${ssid ?: "BAĞLI"} ${stats?.wifiRssi}dBm"
                 else -> "WiFi: BAĞLI DEĞİL"
             }
-            Text(wifiText, style = hudText(11, Cd.Text, FontWeight.SemiBold), maxLines = 1)
+            Text(wifiText, style = hudText(9, Cd.Text, FontWeight.SemiBold), maxLines = 1)
             Text(
                 if (flipper.status == FlipperStatus.READY) "FLIPPER ●" else "FLIPPER ○",
                 style = hudText(10, if (flipper.status == FlipperStatus.READY) Cd.Green else Cd.TextDim, mono = true),
@@ -131,8 +142,8 @@ fun HomeScreen() {
                         Modifier
                             .weight(1f)
                             .fillMaxSize()
-                            .background(if (sel) Cd.Amber.copy(alpha = 0.16f) else Color(0xFF07131B))
-                            .border(if (sel) 1.6.dp else 1.dp, if (sel) Cd.Amber else Cd.Cyan.copy(alpha = 0.75f))
+                            .background(if (sel) th.accent2.copy(alpha = 0.18f) else Color(0xCC050B10))
+                            .border(if (sel) 1.6.dp else 1.dp, if (sel) th.accent2 else th.accent.copy(alpha = 0.75f))
                             .clickable(src, null) { feedback.dial(); activate(i) }
                             .padding(2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -144,7 +155,8 @@ fun HomeScreen() {
                 }
             }
         }
-        KeyHint("↑↓ seç  ·  OK aç  ·  < geri  ·  HOME ana menü")
+        KeyHint("↑↓ seç  ·  OK aç  ·  < geri  ·  TEMA: ${th.label}")
+    }
     }
 }
 
@@ -162,13 +174,16 @@ fun ClockScreen() {
     val ss = SimpleDateFormat("ss", tr).format(now)
     val date = SimpleDateFormat("d MMMM EEEE", tr).format(now).uppercase(tr)
 
+    val th = DeckTheme.of(c.settings.deckTheme.collectAsState().value)
+    Box(Modifier.fillMaxSize()) {
+    ThemeWallpaper(th, Modifier.fillMaxSize(), dim = 0.45f)
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ScreenHeader("SAAT / SİSTEM", stats?.let { "%${it.batteryPercent}" })
+        ScreenHeader("SAAT / SİSTEM  ·  ${th.label}", stats?.let { "%${it.batteryPercent}" })
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
-            Text(hm, style = hudText(44, Cd.Amber, FontWeight.Black, glow = 1f, mono = true))
+            Text(hm, style = hudText(44, th.accent, FontWeight.Black, glow = 1f, mono = true))
             Text(":$ss", style = hudText(18, Cd.Amber2dim, FontWeight.Bold, mono = true), modifier = Modifier.padding(bottom = 8.dp))
         }
-        Text(date, style = hudText(12, Cd.Cyan, FontWeight.SemiBold), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Text(date, style = hudText(12, th.accent2, FontWeight.SemiBold), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         val s = stats
         Column(
             Modifier.fillMaxWidth().border(0.8.dp, Cd.Cyan.copy(alpha = 0.4f)).padding(6.dp),
@@ -193,6 +208,7 @@ fun ClockScreen() {
                 MonoLine("Sistem > Flipper Zero bölümünden bağlanın", Cd.TextDim, 8)
             }
         }
+    }
     }
 }
 

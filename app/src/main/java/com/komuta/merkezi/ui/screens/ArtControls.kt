@@ -1,5 +1,11 @@
 package com.komuta.merkezi.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,13 +28,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.komuta.merkezi.data.settings.LightMode
@@ -43,18 +58,23 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Kontrollerin LED renk paleti (0 = kapalı). */
+private val LedNames = listOf("KAPALI", "KEHRİBAR", "CYAN", "YEŞİL", "KIRMIZI", "MOR", "BEYAZ")
+private val LedColors = listOf(Color.Transparent, Cd.Amber, Cd.Cyan, Cd.Green, Cd.Red, Color(0xFFB36BFF), Color(0xFFF2F6FF))
+
 private data class Readout(val text: String, val cx: Float, val cy: Float, val id: Long)
 
 /**
- * Klavyenin çevresindeki gerçek kumanda elemanları (referans görseldeki topuzlar, anahtar, iz topu, çelik direkler).
- * Hepsi bir işlev görür; kullanılırken altlarından kehribar ışık yanar ve küçük bir değer etiketi görünür.
+ * Klavyenin çevresindeki fiziksel kontroller. Referans görseldeki gerçek parçaların üstünde çalışır:
+ * basılınca parça gerçekten yuvasına batar (aynı görselden kırpılan parça küçülür, çevresinde gölge/iç gölge oluşur),
+ * bırakınca yay gibi geri döner; mekanik ses ve titreşim eşlik eder.
  *
- *  - Sol büyük topuz: klavye arka ışık parlaklığı
- *  - Orta çift topuz: SES şiddeti · EKRAN parlaklığı
- *  - Sağ küçük topuz: ZOOM kademesi (dokun) 
- *  - Sağ anahtar: ses aç/kapat
- *  - İz topu: sürükle = yön, dokun = OK
- *  - Sol dört direk: klavye ışık modu (sabit · nefes · reaktif · gizlilik)
+ *  - Sol büyük topuz: klavye ışığı kademesi (her basışta +1: kapalı · 1 · 2 · 3 tam parlak · 4 rengarenk)
+ *  - Ortadaki iki topuz: ekran teması (sol = önceki, sağ = sonraki; 5 tema)
+ *  - Sağ küçük topuz: klavye ışık modu (sabit / nefes / reaktif / gizlilik)
+ *  - Sağ anahtar: uygulama seslerini aç/kapat (gerçek çevirmeli anahtar gibi yatar)
+ *  - Sol dört çelik direk: her biri kendi LED rengi (dokun = sonraki renk)
+ *  - İz topu: sürükle = yön, dokun = OK, uzun bas = halka LED rengi
  */
 @Composable
 fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
@@ -62,130 +82,274 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
     val vm = LocalDeck.current
     val feedback = LocalFeedback.current
     val s = c.settings
-    val volume by s.volume.collectAsState()
-    val brightness by s.brightness.collectAsState()
-    val glow by s.ledGlow.collectAsState()
+    val img = LocalDeckImage.current
+    val level by s.kbLevel.collectAsState()
+    val themeIdx by s.deckTheme.collectAsState()
     val soundOn by s.soundOn.collectAsState()
     val mode by s.lightMode.collectAsState()
-    val zoomLevel by vm.zoomLevel.collectAsState()
+    val ledSel by s.ledColors.collectAsState()
+    val theme = DeckTheme.of(themeIdx)
 
     var readout by remember { mutableStateOf<Readout?>(null) }
     fun say(text: String, cx: Float, cy: Float) { readout = Readout(text, cx, cy, System.nanoTime()) }
-    LaunchedEffect(readout?.id) { if (readout != null) { delay(1300); readout = null } }
+    LaunchedEffect(readout?.id) { if (readout != null) { delay(1500); readout = null } }
 
-    // ---- topuzlar ----
-    Knob(g, 169f, 834f, 30f, glow, 0, 100, { v -> s.setLedGlow(v); say("KLAVYE IŞIĞI %$v", 169f, 834f) }, feedback::dial)
-    Knob(g, 757f, 760f, 19f, volume, 0, 100, { v -> s.setVolume(v); say("SES %$v", 757f, 760f) }, feedback::dial)
-    Knob(g, 815f, 760f, 19f, brightness, 20, 100, { v -> s.setBrightness(v); say("EKRAN %$v", 815f, 760f) }, feedback::dial)
+    // ---- sol büyük topuz: klavye ışığı kademesi ----
+    val levelText = listOf("KAPALI", "KADEME 1/3", "KADEME 2/3", "KADEME 3/3 · TAM", "RENKLİ · RGB")
+    CapControl(
+        g, img, 169f, 834f, hitR = 34f, capR = 28f, accent = Cd.Amber,
+        onDown = { feedback.pressDown() },
+        onTap = {
+            val n = (level + 1) % 5
+            s.setKbLevel(n)
+            feedback.knobTick(); feedback.lightLevel(n == 4)
+            say("KLAVYE IŞIĞI: ${levelText[n]}", 169f, 834f)
+        },
+        onLong = {
+            val n = (level + 4) % 5
+            s.setKbLevel(n); feedback.knobTick(); feedback.lightLevel(false)
+            say("KLAVYE IŞIĞI: ${levelText[n]}", 169f, 834f)
+        },
+        glow = { if (level == 4) null else if (level == 0) Cd.Amber.copy(alpha = 0.25f) else Cd.Amber },
+        glowStrength = level / 3f,
+        rainbowGlow = level == 4,
+    ) { p -> knobPointer(p, level / 4f, Cd.Amber, rainbow = level == 4) }
 
-    // ---- sağ küçük topuz: zoom ----
-    PressZone(g, 966f, 840f, 22f, Cd.Cyan, active = zoomLevel > 0) {
-        feedback.toggle()
-        say(onZoom(), 966f, 840f)
+    // ---- orta iki topuz: tema ----
+    val themeFrac = themeIdx / 4f
+    for ((i, cx) in listOf(757f, 815f).withIndex()) {
+        val step = if (i == 0) -1 else 1
+        CapControl(
+            g, img, cx, 760f, hitR = 24f, capR = 18f, accent = theme.accent,
+            onDown = { feedback.pressDown() },
+            onTap = {
+                val n = ((themeIdx + step) % 5 + 5) % 5
+                s.setDeckTheme(n)
+                feedback.knobTick(); feedback.themeSwap()
+                say("TEMA ${n + 1}/5: ${DeckTheme.of(n).label}", cx, 760f)
+            },
+            glow = { theme.accent }, glowStrength = 0.6f,
+        ) { p -> knobPointer(p, themeFrac, theme.accent, rainbow = false) }
     }
+
+    // ---- sağ küçük topuz: ışık modu ----
+    CapControl(
+        g, img, 966f, 840f, hitR = 23f, capR = 18f, accent = Cd.Cyan,
+        onDown = { feedback.pressDown() },
+        onTap = {
+            val n = mode.next(1)
+            s.setLightMode(n)
+            feedback.knobTick(); feedback.toggle()
+            say("IŞIK MODU: ${n.label}", 966f, 840f)
+        },
+        glow = { Cd.Cyan }, glowStrength = 0.5f,
+    ) { p -> knobPointer(p, mode.ordinal / 3f, Cd.Cyan, rainbow = false) }
+
     // ---- anahtar: ses ----
-    PressZone(g, 911f, 838f, 24f, if (soundOn) Cd.Green else Cd.Red, active = soundOn) {
+    ToggleSwitch(g, img, 916f, 858f, on = soundOn) {
         feedback.toggle()
         s.setSoundOn(!soundOn)
-        say(if (!soundOn) "SES AÇIK" else "SES KAPALI", 911f, 838f)
+        say(if (!soundOn) "UYGULAMA SESLERİ: AÇIK" else "UYGULAMA SESLERİ: KAPALI", 916f, 838f)
     }
-    // ---- dört direk: ışık modu ----
+
+    // ---- dört direk ----
     val posts = listOf(130f to 890f, 173f to 887f, 117f to 955f, 160f to 953f)
     for ((i, p) in posts.withIndex()) {
-        val m = LightMode.entries[i]
-        PressZone(g, p.first, p.second, 21f, Cd.Amber, active = mode == m, tipUp = true) {
-            feedback.toggle()
-            s.setLightMode(m)
-            say("IŞIK: ${m.label}", p.first, p.second)
-        }
+        val idx = ledSel[i]
+        CapControl(
+            g, img, p.first, p.second, hitR = 21f, capR = 14f, accent = LedColors[idx.coerceAtLeast(1)],
+            onDown = { feedback.pressDown() },
+            onTap = {
+                val n = (idx + 1) % 7
+                s.setLedColor(i, n)
+                feedback.postClick()
+                say("LED ${i + 1}: ${LedNames[n]}", p.first, p.second)
+            },
+            glow = { if (idx == 0) null else LedColors[idx] }, glowStrength = 1f,
+            tipUp = true,
+        ) { }
     }
+
     // ---- iz topu ----
-    Trackball(g, 976f, 955f, 36f, running, vm::press) { say("İZ TOPU", 976f, 955f) }
+    Trackball(g, img, 967.5f, 955f, 30f, running, vm::press, LedColors[ledSel[4]], onUse = { say("İZ TOPU", 967.5f, 955f) }, onColor = {
+        val n = (ledSel[4] + 1) % 7
+        s.setLedColor(4, n)
+        feedback.postClick()
+        say("İZ TOPU LED: ${LedNames[n]}", 967.5f, 955f)
+    })
 
     // ---- değer etiketi ----
     readout?.let { r ->
-        val w = 132f
+        val w = 188f
         val x = (r.cx - w / 2f).coerceIn(8f, 1125f - w - 8f)
         Box(
-            Modifier.offset(g.x(x), g.y(r.cy - 78f))
-                .background(Color(0xE60A0F16), RoundedCornerShape(5.dp))
-                .border(1.dp, Cd.Amber.copy(alpha = 0.85f), RoundedCornerShape(5.dp))
+            Modifier.offset(g.x(x), g.y(r.cy - 80f))
+                .background(Color(0xEB0A0F16), RoundedCornerShape(5.dp))
+                .border(1.dp, Cd.Amber.copy(alpha = 0.9f), RoundedCornerShape(5.dp))
                 .padding(horizontal = 7.dp, vertical = 3.dp),
         ) { Text(r.text, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 10.sp, color = Cd.Amber, maxLines = 1) }
     }
 }
 
-/** Döner topuz: dikey/dairesel sürükleme değeri değiştirir; üstte kehribar gösterge, altta ışık. */
-@Composable
-private fun Knob(
-    g: StageGeo, cx: Float, cy: Float, r: Float, value: Int, min: Int, max: Int,
-    onValue: (Int) -> Unit, tick: () -> Unit,
+// -------------------------------------------------------------------------------------------------
+// Çizim yardımcıları
+// -------------------------------------------------------------------------------------------------
+
+private const val KREF = 1296f / ART_W
+
+/** Referans görselden kırpılan parçayı, yuvasına batmış gibi çizer. [s]: ölçek (1 = yerinde), [down]: 0..1 basılma derinliği. */
+private fun DrawScope.drawSunkCap(
+    img: ImageBitmap, cxRef: Float, cyRef: Float, capR: Float, boxR: Float,
+    s: Float, down: Float, accent: Color, shift: Offset = Offset.Zero, flipY: Float = 1f, grow: Float = 1f,
 ) {
-    var active by remember { mutableStateOf(false) }
-    var acc by remember { mutableFloatStateOf(0f) }
-    val v by rememberUpdatedState(value)
-    val set by rememberUpdatedState(onValue)
-    val tk by rememberUpdatedState(tick)
-    val frac = ((value - min).toFloat() / (max - min)).coerceIn(0f, 1f)
-    val rr = r * 1.25f
-    Box(
-        Modifier.disc(g, cx, cy, rr).pointerInput(Unit) {
-            detectDragGestures(
-                onDragStart = { active = true; acc = v.toFloat() },
-                onDragEnd = { active = false },
-                onDragCancel = { active = false },
-            ) { ch, d ->
-                ch.consume()
-                acc = (acc + (d.x - d.y) * 0.35f).coerceIn(min.toFloat(), max.toFloat())
-                val nv = acc.toInt()
-                if (nv != v) { if (abs(nv - v) >= 1) { if (nv % 4 == 0) tk() }; set(nv) }
-            }
-        }.pointerInput(Unit) {
-            detectTapGestures(onPress = { active = true; tryAwaitRelease(); active = false })
-        },
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val c0 = center
-            val k = size.minDimension / 2f / 1.25f
-            // altından ışık
-            val a = (0.16f + 0.34f * frac) + if (active) 0.25f else 0f
-            drawCircle(Brush.radialGradient(listOf(Cd.Amber.copy(alpha = a), Color.Transparent), c0, k * 1.9f), k * 1.9f, c0, blendMode = BlendMode.Plus)
-            // gösterge çizgisi (topuz üstünde)
-            val ang = Math.toRadians((-225.0 + 270.0 * frac))
-            val dir = Offset(cos(ang).toFloat(), -sin(ang).toFloat())
-            drawLine(Cd.Amber.copy(alpha = 0.95f), c0 + dir * (k * 0.25f), c0 + dir * (k * 0.78f), k * 0.12f, StrokeCap.Round)
-            drawLine(Color.White.copy(alpha = 0.35f), c0 + dir * (k * 0.25f), c0 + dir * (k * 0.78f), k * 0.04f, StrokeCap.Round)
-            // değer yayı
-            drawArc(
-                Cd.Amber.copy(alpha = 0.75f), 135f, 270f * frac, false, c0 - Offset(k * 1.12f, k * 1.12f),
-                androidx.compose.ui.geometry.Size(k * 2.24f, k * 2.24f), style = Stroke(k * 0.1f, cap = StrokeCap.Round), blendMode = BlendMode.Plus,
+    val p = size.width / (2f * boxR)          // piksel / referans birimi
+    val c = center
+    val capPx = capR * p
+    val sc = (s * grow)
+    // yuva gölgesi
+    drawCircle(Color(0xFF020305).copy(alpha = 0.82f * down.coerceIn(0f, 1f) + 0.0f), capPx * 1.07f, c)
+    val src = IntOffset(((cxRef - capR) * KREF).toInt(), ((cyRef - capR) * KREF).toInt())
+    val srcSize = IntSize((2f * capR * KREF).toInt(), (2f * capR * KREF).toInt())
+    val r = capPx * sc
+    val clip = Path().apply { addOval(Rect(c.x - r, c.y - r, c.x + r, c.y + r)) }
+    clipPath(clip) {
+        withTransform({
+            translate(shift.x, shift.y)
+            if (flipY != 1f) scale(1f, flipY, pivot = c)
+        }) {
+            drawImage(
+                img, src, srcSize,
+                IntOffset((c.x - r).toInt(), (c.y - r).toInt()), IntSize((2f * r).toInt(), (2f * r).toInt()),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
             )
         }
+        // basılınca yüzey kararır, kenarlarda iç gölge
+        drawCircle(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f * down)), c, r), r, c)
     }
+    // üst-sol iç gölge hilali (ışık sol üstten): çökme derinliği
+    drawArc(Color.Black.copy(alpha = 0.6f * down), 125f, 190f, false, c - Offset(r, r), Size(2 * r, 2 * r), style = Stroke(capPx * 0.12f * down + 0.01f))
+    // alt-sağ ince parlak kenar (kenar ışığı)
+    drawArc(Color.White.copy(alpha = 0.28f * down), -55f, 170f, false, c - Offset(r * 1.04f, r * 1.04f), Size(2.08f * r, 2.08f * r), style = Stroke(capPx * 0.05f))
+    drawCircle(accent.copy(alpha = 0.55f * down), r * 1.03f, c, style = Stroke(capPx * 0.07f), blendMode = BlendMode.Plus)
 }
 
-/** Dokunmayla çalışan düğme/anahtar/direk bölgesi: basılı iken ve etkinken altı ışıklanır. */
+/** Topuz üstündeki gösterge çizgisi (çizilen parça kırpımının üstüne). */
+private fun DrawScope.knobPointer(p: Float, frac: Float, color: Color, rainbow: Boolean) {
+    val c = center
+    val k = size.minDimension / 2f / 1.3f
+    val ang = Math.toRadians(-225.0 + 270.0 * frac)
+    val dir = Offset(cos(ang).toFloat(), -sin(ang).toFloat())
+    drawLine(if (rainbow) Color.White else color.copy(alpha = 0.95f), c + dir * (k * 0.22f), c + dir * (k * 0.78f), k * 0.12f, StrokeCap.Round)
+    drawLine(Color.White.copy(alpha = 0.45f), c + dir * (k * 0.22f), c + dir * (k * 0.78f), k * 0.04f, StrokeCap.Round)
+}
+
+/** Basılabilir kontrol: kırpılmış parça batar, altından renkli ışık yanar. */
 @Composable
-private fun PressZone(g: StageGeo, cx: Float, cy: Float, r: Float, color: Color, active: Boolean, tipUp: Boolean = false, onTap: () -> Unit) {
-    var down by remember { mutableStateOf(false) }
+private fun CapControl(
+    g: StageGeo, img: ImageBitmap, cx: Float, cy: Float, hitR: Float, capR: Float, accent: Color,
+    onDown: () -> Unit = {}, onTap: () -> Unit, onLong: (() -> Unit)? = null,
+    glow: () -> Color?, glowStrength: Float, rainbowGlow: Boolean = false, tipUp: Boolean = false,
+    extra: DrawScope.(Float) -> Unit,
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val down by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 40 else 170), label = "capDown")
+    val sc by animateFloatAsState(
+        if (pressed) 0.88f else 1f,
+        if (pressed) tween(45) else spring(dampingRatio = 0.38f, stiffness = Spring.StiffnessMediumLow), label = "capScale",
+    )
+    val boxR = hitR * 1.3f
+    val upDown by rememberUpdatedState(onDown)
+    val upTap by rememberUpdatedState(onTap)
+    val upLong by rememberUpdatedState(onLong)
+    val feedback = LocalFeedback.current
+    val hue = if (rainbowGlow) {
+        val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "hue")
+        tr.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(3000, easing = androidx.compose.animation.core.LinearEasing)), label = "h").value
+    } else 0f
     Box(
-        Modifier.disc(g, cx, cy, r).pointerInput(Unit) {
-            detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false }, onTap = { onTap() })
+        Modifier.disc(g, cx, cy, boxR).pointerInput(Unit) {
+            detectTapGestures(
+                onPress = {
+                    pressed = true
+                    upDown()
+                    val ok = tryAwaitRelease()
+                    pressed = false
+                    if (ok) feedback.pressUp()
+                },
+                onTap = { upTap() },
+                onLongPress = { upLong?.invoke() },
+            )
         },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val k = size.minDimension / 2f
-            val c0 = if (tipUp) center + Offset(0f, -k * 0.35f) else center
-            val a = (if (active) 0.42f else 0.0f) + (if (down) 0.35f else 0f)
-            if (a > 0f) drawCircle(Brush.radialGradient(listOf(color.copy(alpha = a), Color.Transparent), c0, k * 1.5f), k * 1.5f, c0, blendMode = BlendMode.Plus)
-            if (active) drawCircle(color.copy(alpha = 0.9f), k * 0.16f, c0, blendMode = BlendMode.Plus)
+            val c0 = if (tipUp) center + Offset(0f, -size.width * 0.12f) else center
+            val col = if (rainbowGlow) Color.hsv(hue, 1f, 1f) else glow()
+            val pr = size.width / 2f / 1.3f
+            if (col != null) {
+                val a = (0.12f + 0.38f * glowStrength.coerceIn(0f, 1f)) + 0.35f * down
+                drawCircle(Brush.radialGradient(listOf(col.copy(alpha = a.coerceIn(0f, 1f)), Color.Transparent), c0, pr * 2.0f), pr * 2.0f, c0, blendMode = BlendMode.Plus)
+            }
+            if (down > 0.01f || abs(sc - 1f) > 0.004f) drawSunkCap(img, cx, cy, capR, boxR, sc, down, accent, grow = 1f)
+            extra(1f)
         }
     }
 }
 
-/** İz topu: sürükleme yön tuşu üretir (her ~26 px'te bir adım), dokunma = OK. */
+/**
+ * Çevirmeli anahtar: kol gerçekten yatar. Kolun aynı görselden kırpılan resmi, menteşe noktasında dikey ölçeklenip çevrilir;
+ * eski kolun yerine yanındaki levha dokusu yamanır. Yaylı sıçramayla oturur.
+ */
 @Composable
-private fun Trackball(g: StageGeo, cx: Float, cy: Float, r: Float, running: Boolean, press: (DeckKey) -> Unit, onUse: () -> Unit) {
+private fun ToggleSwitch(g: StageGeo, img: ImageBitmap, cx: Float, pivotY: Float, on: Boolean, onToggle: () -> Unit) {
+    val flip = remember { Animatable(if (on) 1f else -0.55f) }
+    LaunchedEffect(on) { flip.animateTo(if (on) 1f else -0.55f, spring(dampingRatio = 0.4f, stiffness = 650f)) }
+    var pressed by remember { mutableStateOf(false) }
+    val down by animateFloatAsState(if (pressed) 1f else 0f, tween(50), label = "swDown")
+    val tap by rememberUpdatedState(onToggle)
+    val boxR = 56f
+    val cyBox = pivotY - 4f
+    // çizim katmanı (dokunmaya kapalı) + dar dokunma alanı
+    Canvas(Modifier.disc(g, cx, cyBox, boxR)) {
+        val p = size.width / (2f * boxR)
+        val c = center
+        fun px(x: Float, y: Float) = Offset(c.x + (x - cx) * p, c.y + (y - cyBox) * p)
+        val hw = 9f; val top = 814f
+        if (flip.value < 0.985f) {
+            // eski kolun yerine levha dokusu
+            val sx = 931f
+            val srcP = IntOffset((sx * KREF).toInt(), (top * KREF).toInt())
+            val srcS = IntSize((2 * hw * KREF).toInt(), ((pivotY - top) * KREF).toInt())
+            val d0 = px(cx - hw, top)
+            drawImage(img, srcP, srcS, IntOffset(d0.x.toInt(), d0.y.toInt()), IntSize((2 * hw * p).toInt(), ((pivotY - top) * p).toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+            // kol
+            val pv = px(cx, pivotY)
+            withTransform({ scale(1f, flip.value, pivot = pv) }) {
+                val lp = IntOffset(((cx - hw) * KREF).toInt(), (top * KREF).toInt())
+                drawImage(img, lp, srcS, IntOffset(d0.x.toInt(), d0.y.toInt()), IntSize((2 * hw * p).toInt(), ((pivotY - top) * p).toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+            }
+        }
+        // durum LED'i
+        val led = if (on) Cd.Green else Cd.Red
+        val lc = px(cx - 17f, pivotY + 9f)
+        drawCircle(Brush.radialGradient(listOf(led.copy(alpha = 0.75f), Color.Transparent), lc, 11f * p), 11f * p, lc, blendMode = BlendMode.Plus)
+        drawCircle(Color(0xFF0A0C10), 3.4f * p, lc)
+        drawCircle(led, 2.5f * p, lc)
+        drawCircle(Color.White.copy(alpha = 0.6f), 0.9f * p, lc - Offset(0.8f * p, 0.8f * p))
+        if (down > 0f) drawCircle(Cd.Amber.copy(alpha = 0.25f * down), 24f * p, px(cx, pivotY), blendMode = BlendMode.Plus)
+    }
+    Box(
+        Modifier.disc(g, cx, pivotY - 20f, 22f).pointerInput(Unit) {
+            detectTapGestures(onPress = { pressed = true; tryAwaitRelease(); pressed = false }, onTap = { tap() })
+        },
+    )
+}
+
+/** İz topu: sürüklenince top yuvarlanır (parlama/doku kayar), yön tuşu üretir; uzun basışta halka LED rengi. */
+@Composable
+private fun Trackball(
+    g: StageGeo, img: ImageBitmap, cx: Float, cy: Float, r: Float, running: Boolean, press: (DeckKey) -> Unit,
+    ringColor: Color, onUse: () -> Unit, onColor: () -> Unit,
+) {
     val feedback = LocalFeedback.current
     var down by remember { mutableStateOf(false) }
     var off by remember { mutableStateOf(Offset.Zero) }
@@ -193,36 +357,52 @@ private fun Trackball(g: StageGeo, cx: Float, cy: Float, r: Float, running: Bool
     var accY by remember { mutableFloatStateOf(0f) }
     val run by rememberUpdatedState(running)
     val pr by rememberUpdatedState(press)
+    val use by rememberUpdatedState(onUse)
+    val col by rememberUpdatedState(onColor)
+    val dn by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 40 else 170), label = "ballDown")
+    val sc by animateFloatAsState(if (down) 0.95f else 1f, if (down) tween(45) else spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow), label = "ballScale")
+    val boxR = r * 1.25f
     Box(
-        Modifier.disc(g, cx, cy, r * 1.15f)
+        Modifier.disc(g, cx, cy, boxR)
             .pointerInput(Unit) {
-                detectTapGestures(onPress = { down = true; tryAwaitRelease(); down = false; off = Offset.Zero }, onTap = {
-                    feedback.button(); onUse(); if (run) pr(DeckKey.Ok)
-                })
+                detectTapGestures(
+                    onPress = { down = true; feedback.pressDown(); val ok = tryAwaitRelease(); down = false; off = Offset.Zero; if (ok) feedback.pressUp() },
+                    onTap = { use(); if (run) pr(DeckKey.Ok) },
+                    onLongPress = { col() },
+                )
             }
             .pointerInput(Unit) {
-                val step = 26.dp.toPx()
-                detectDragGestures(onDragStart = { down = true; accX = 0f; accY = 0f }, onDragEnd = { down = false; off = Offset.Zero }, onDragCancel = { down = false; off = Offset.Zero }) { ch, d ->
+                val step = 24.dp.toPx()
+                detectDragGestures(
+                    onDragStart = { down = true; accX = 0f; accY = 0f },
+                    onDragEnd = { down = false; off = Offset.Zero },
+                    onDragCancel = { down = false; off = Offset.Zero },
+                ) { ch, d ->
                     ch.consume()
-                    off = (off + d * 0.5f).let { o -> val m = size.width * 0.18f; Offset(o.x.coerceIn(-m, m), o.y.coerceIn(-m, m)) }
+                    val m = size.width * 0.10f
+                    off = (off + d * 0.45f).let { o -> Offset(o.x.coerceIn(-m, m), o.y.coerceIn(-m, m)) }
                     accX += d.x; accY += d.y
                     var key: DeckKey? = null
                     if (abs(accX) >= step && abs(accX) >= abs(accY)) { key = if (accX > 0) DeckKey.Right else DeckKey.Left; accX = 0f; accY = 0f }
                     else if (abs(accY) >= step) { key = if (accY > 0) DeckKey.Down else DeckKey.Up; accX = 0f; accY = 0f }
-                    if (key != null) { feedback.dial(); onUse(); if (run) pr(key) }
+                    if (key != null) { feedback.ballRoll(); use(); if (run) pr(key) }
                 }
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val k = size.minDimension / 2f / 1.15f
-            val c0 = center
-            val a = if (down) 0.55f else 0.14f
-            drawCircle(Brush.radialGradient(listOf(Cd.Cyan.copy(alpha = a), Color.Transparent), c0, k * 1.6f), k * 1.6f, c0, blendMode = BlendMode.Plus)
-            if (down) {
-                // topun üstündeki kayan parlama
-                val hl = c0 + off - Offset(k * 0.28f, k * 0.32f)
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), hl, k * 0.5f), k * 0.5f, hl, blendMode = BlendMode.Plus)
-                drawCircle(Cd.Cyan.copy(alpha = 0.8f), k * 1.02f, c0, style = Stroke(k * 0.05f), blendMode = BlendMode.Plus)
+            val c = center
+            val p = size.width / (2f * boxR)
+            // halka LED
+            if (ringColor.alpha > 0f) {
+                val a = 0.30f + 0.4f * dn
+                drawCircle(Brush.radialGradient(listOf(Color.Transparent, ringColor.copy(alpha = a), Color.Transparent), c, r * 1.35f * p, androidx.compose.ui.graphics.TileMode.Clamp), r * 1.35f * p, c, blendMode = BlendMode.Plus)
+                drawCircle(ringColor.copy(alpha = 0.55f + 0.35f * dn), r * 1.02f * p, c, style = Stroke(1.6f * p), blendMode = BlendMode.Plus)
+            }
+            if (dn > 0.01f || abs(sc - 1f) > 0.004f || off != Offset.Zero) {
+                drawSunkCap(img, cx, cy, r, boxR, sc, dn, ringColor.takeIf { it.alpha > 0f } ?: Cd.Cyan, shift = off, grow = 1.03f)
+                // top üstündeki kayan parlama
+                val hl = c + off * 1.6f - Offset(r * 0.3f * p, r * 0.34f * p)
+                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.5f * dn), Color.Transparent), hl, r * 0.5f * p), r * 0.5f * p, hl, blendMode = BlendMode.Plus)
             }
         }
     }
