@@ -1,0 +1,50 @@
+package com.komuta.merkezi.data.hardware
+
+import android.content.Context
+import android.hardware.ConsumerIrManager
+import com.komuta.merkezi.data.log.LogBus
+
+data class IrPreset(val name: String, val address: Int, val command: Int)
+
+/** Android ConsumerIrManager ile gerçek NEC kızılötesi sinyali gönderir. */
+class InfraredController(context: Context, private val log: LogBus) {
+    private val manager = context.getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
+
+    val available: Boolean get() = manager?.hasIrEmitter() == true
+
+    val presets = listOf(
+        IrPreset("TV Güç (Samsung)", 0x07, 0x02),
+        IrPreset("TV Güç (LG)", 0x04, 0x08),
+        IrPreset("Ses +  (LG)", 0x04, 0x02),
+        IrPreset("Ses -  (LG)", 0x04, 0x03),
+        IrPreset("TV Güç (Sony NEC benzeri)", 0x10, 0x15),
+    )
+
+    /** NEC protokolü: 9ms başlık + 4.5ms boşluk, 32 bit (adres, ~adres, komut, ~komut; LSB önce). */
+    fun necPattern(address: Int, command: Int): IntArray {
+        val pattern = ArrayList<Int>()
+        pattern += 9000
+        pattern += 4500
+        val word = (address and 0xFF) or ((address.inv() and 0xFF) shl 8) or
+            ((command and 0xFF) shl 16) or ((command.inv() and 0xFF) shl 24)
+        for (bit in 0 until 32) {
+            pattern += 560
+            pattern += if ((word shr bit) and 1 == 1) 1690 else 560
+        }
+        pattern += 560
+        return pattern.toIntArray()
+    }
+
+    fun sendNec(address: Int, command: Int): Result<Unit> {
+        val m = manager ?: return Result.failure(IllegalStateException("IR servisi yok"))
+        if (!m.hasIrEmitter()) return Result.failure(IllegalStateException("Cihazda IR vericisi yok"))
+        return try {
+            m.transmit(38000, necPattern(address, command))
+            log.ok("IR", "NEC gönderildi adres=0x%02X komut=0x%02X".format(address, command))
+            Result.success(Unit)
+        } catch (e: Exception) {
+            log.error("IR", "Gönderim hatası: ${e.message}")
+            Result.failure(e)
+        }
+    }
+}

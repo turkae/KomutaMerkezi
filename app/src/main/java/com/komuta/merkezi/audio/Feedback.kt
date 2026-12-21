@@ -1,0 +1,96 @@
+package com.komuta.merkezi.audio
+
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
+import android.view.View
+import com.komuta.merkezi.data.settings.SettingsStore
+
+/** Ses + titreşim geri bildirimini tek noktada toplar. */
+class Feedback(
+    private val context: Context,
+    private val view: View,
+    private val sound: SoundEngine,
+    private val settings: SettingsStore,
+) {
+    private val vibrator: Vibrator? =
+        if (Build.VERSION.SDK_INT >= 31) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+
+    private fun haptic(constant: Int) {
+        if (!settings.hapticOn.value) return
+        view.performHapticFeedback(constant)
+    }
+
+    fun keyTap() {
+        sound.play(Sfx.KEY)
+        haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    fun spaceTap() {
+        sound.play(Sfx.KEY_SPACE)
+        haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    fun dial() {
+        sound.play(Sfx.DIAL)
+        haptic(HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    fun button() {
+        sound.play(Sfx.RELAY, 0.7f)
+        haptic(HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    fun toggle() {
+        sound.play(Sfx.TOGGLE)
+        haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    fun confirm() {
+        sound.play(Sfx.CONFIRM)
+        haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    fun reject() {
+        sound.play(Sfx.ERROR)
+        haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    fun radar() = sound.play(Sfx.RADAR, 0.8f)
+
+    fun relay() = sound.play(Sfx.RELAY)
+
+    fun powerUp() {
+        sound.play(Sfx.POWER_UP)
+        pattern(longArrayOf(0, 40, 60, 25, 50, 90), 160)
+    }
+
+    fun powerDown() {
+        sound.play(Sfx.POWER_DOWN)
+        pattern(longArrayOf(0, 90, 50, 40, 40, 20), 120)
+    }
+
+    fun glitch() {
+        if (!settings.hapticOn.value) return
+        pattern(longArrayOf(0, 12, 20, 8), 90)
+    }
+
+    private fun pattern(timings: LongArray, amplitude: Int) {
+        if (!settings.hapticOn.value) return
+        val v = vibrator ?: return
+        if (!v.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= 26) {
+            val amps = IntArray(timings.size) { if (it % 2 == 1) amplitude.coerceIn(1, 255) else 0 }
+            v.vibrate(VibrationEffect.createWaveform(timings, amps, -1))
+        } else {
+            @Suppress("DEPRECATION") v.vibrate(timings, -1)
+        }
+    }
+}

@@ -1,0 +1,48 @@
+package com.komuta.merkezi.di
+
+import android.app.Application
+import com.komuta.merkezi.audio.SoundEngine
+import com.komuta.merkezi.data.ble.FlipperRepository
+import com.komuta.merkezi.data.hardware.BleRadar
+import com.komuta.merkezi.data.hardware.HardwareCapabilities
+import com.komuta.merkezi.data.hardware.InfraredController
+import com.komuta.merkezi.data.hardware.NfcReaderSource
+import com.komuta.merkezi.data.hardware.PermissionChecker
+import com.komuta.merkezi.data.hardware.SystemStatsSource
+import com.komuta.merkezi.data.hardware.TorchController
+import com.komuta.merkezi.data.hardware.WifiScanner
+import com.komuta.merkezi.data.log.LogBus
+import com.komuta.merkezi.data.settings.SettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+
+/** Temiz, elle yazılmış bağımlılık kapsayıcısı (manuel DI). */
+class AppContainer(app: Application) {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val settings = SettingsStore(app)
+    val log = LogBus()
+    val sound = SoundEngine(app, settings)
+    val permissions = PermissionChecker(app)
+    val capabilities = HardwareCapabilities(app)
+    val stats = SystemStatsSource(app)
+    val wifi = WifiScanner(app, log)
+    val bleRadar = BleRadar(app, log)
+    val nfc = NfcReaderSource(app, log)
+    val torch = TorchController(app, appScope, log, capabilities)
+    val infrared = InfraredController(app, log)
+    val flipper = FlipperRepository(app, appScope, log)
+
+    private val _hexFeed = MutableStateFlow(ByteArray(0))
+    /** Flipper BLE trafiğinden gelen son 512 baytlık ham akış (HEX ekranı). */
+    val hexFeed: StateFlow<ByteArray> = _hexFeed
+
+    init {
+        appScope.launch {
+            flipper.client.traffic.collect { t -> _hexFeed.value = (_hexFeed.value + t.bytes).takeLast(512).toByteArray() }
+        }
+    }
+}

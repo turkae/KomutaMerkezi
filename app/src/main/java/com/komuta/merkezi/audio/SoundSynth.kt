@@ -1,0 +1,157 @@
+package com.komuta.merkezi.audio
+
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlin.random.Random
+
+/** Uygulamada kullanılan tüm ses efektleri. */
+enum class Sfx(val fileName: String) {
+    KEY("key_mx_blue.wav"),
+    KEY_SPACE("key_space.wav"),
+    TOGGLE("toggle_switch.wav"),
+    DIAL("dial_tick.wav"),
+    RADAR("radar_ping.wav"),
+    RELAY("relay_clack.wav"),
+    POWER_UP("power_up.wav"),
+    POWER_DOWN("power_down.wav"),
+    CONFIRM("confirm.wav"),
+    ERROR("error.wav"),
+    BEEP("beep.wav"),
+}
+
+/**
+ * Harici ses dosyası kullanmadan, ses efektlerini matematiksel olarak sentezler.
+ * Mekanik switch (Cherry MX Blue tarzı çift "klik" + gövde "thock"), metal toggle, röle vb.
+ */
+object SoundSynth {
+    const val RATE = 22050
+
+    private class Track(seconds: Float) {
+        val data = FloatArray((seconds * RATE).toInt())
+
+        fun tone(t0: Float, dur: Float, f0: Float, f1: Float, amp: Float, decay: Float) {
+            val start = (t0 * RATE).toInt()
+            val n = (dur * RATE).toInt()
+            var phase = 0.0
+            for (i in 0 until n) {
+                val idx = start + i
+                if (idx >= data.size) break
+                val p = i / n.toFloat()
+                val f = f0 + (f1 - f0) * p
+                phase += 2 * PI * f / RATE
+                data[idx] += (sin(phase) * amp * exp(-decay * i / RATE.toFloat())).toFloat()
+            }
+        }
+
+        fun noise(t0: Float, dur: Float, amp: Float, decay: Float, seed: Int, highPass: Boolean) {
+            val rnd = Random(seed)
+            val start = (t0 * RATE).toInt()
+            val n = (dur * RATE).toInt()
+            var prev = 0f
+            for (i in 0 until n) {
+                val idx = start + i
+                if (idx >= data.size) break
+                val x = rnd.nextFloat() * 2f - 1f
+                val y = if (highPass) x - prev else x
+                prev = x
+                data[idx] += y * amp * exp(-decay * i / RATE.toFloat())
+            }
+        }
+
+        fun hum(t0: Float, dur: Float, base: Float, amp: Float) {
+            val start = (t0 * RATE).toInt()
+            val n = (dur * RATE).toInt()
+            for (i in 0 until n) {
+                val idx = start + i
+                if (idx >= data.size) break
+                val t = i / RATE.toFloat()
+                val env = (minOf(1f, t / 0.25f) * minOf(1f, (dur - t) / 0.35f)).coerceAtLeast(0f)
+                val v = sin(2 * PI * base * t) + 0.5 * sin(2 * PI * base * 2 * t) + 0.25 * sin(2 * PI * base * 3 * t)
+                data[idx] += (v * amp * env).toFloat()
+            }
+        }
+
+        fun toPcm(peak: Float): ShortArray {
+            var max = 0.0001f
+            for (v in data) max = maxOf(max, abs(v))
+            val gain = peak / max
+            return ShortArray(data.size) { (data[it] * gain * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort() }
+        }
+    }
+
+    fun render(sfx: Sfx): ShortArray = when (sfx) {
+        Sfx.KEY -> Track(0.13f).apply {
+            noise(0.000f, 0.004f, 1.0f, 600f, 1, true)         // üst "klik"
+            tone(0.000f, 0.012f, 3200f, 2600f, 0.5f, 220f)
+            noise(0.009f, 0.004f, 0.8f, 600f, 2, true)         // alt "klik" (MX Blue çift tık)
+            tone(0.012f, 0.040f, 210f, 120f, 0.9f, 55f)        // gövde "thock"
+            tone(0.012f, 0.060f, 95f, 70f, 0.6f, 40f)
+        }.toPcm(0.85f)
+        Sfx.KEY_SPACE -> Track(0.16f).apply {
+            noise(0.000f, 0.005f, 1.0f, 500f, 3, true)
+            tone(0.010f, 0.070f, 150f, 80f, 1.0f, 35f)
+            tone(0.010f, 0.090f, 70f, 55f, 0.7f, 30f)
+            noise(0.012f, 0.050f, 0.15f, 90f, 4, false)
+        }.toPcm(0.85f)
+        Sfx.TOGGLE -> Track(0.16f).apply {
+            tone(0.000f, 0.020f, 2800f, 2200f, 0.9f, 140f)
+            noise(0.000f, 0.003f, 1.0f, 800f, 5, true)
+            tone(0.060f, 0.030f, 1900f, 1400f, 0.8f, 110f)
+            noise(0.060f, 0.003f, 0.9f, 800f, 6, true)
+            tone(0.002f, 0.050f, 420f, 300f, 0.5f, 60f)
+        }.toPcm(0.9f)
+        Sfx.DIAL -> Track(0.05f).apply {
+            tone(0f, 0.014f, 1500f, 1200f, 0.9f, 200f)
+            noise(0f, 0.002f, 0.8f, 900f, 7, true)
+            tone(0f, 0.025f, 260f, 200f, 0.5f, 90f)
+        }.toPcm(0.7f)
+        Sfx.RADAR -> Track(0.42f).apply {
+            tone(0f, 0.12f, 1250f, 1250f, 1.0f, 20f)
+            tone(0.16f, 0.2f, 1250f, 1250f, 0.25f, 14f)
+        }.toPcm(0.55f)
+        Sfx.RELAY -> Track(0.2f).apply {
+            noise(0f, 0.006f, 1.0f, 500f, 8, true)
+            tone(0f, 0.06f, 180f, 110f, 1.0f, 45f)
+            noise(0.075f, 0.006f, 0.8f, 500f, 9, true)
+            tone(0.075f, 0.05f, 240f, 140f, 0.7f, 50f)
+        }.toPcm(0.9f)
+        Sfx.POWER_UP -> Track(1.9f).apply {
+            noise(0f, 0.006f, 1.0f, 500f, 10, true)
+            tone(0f, 0.08f, 170f, 100f, 1.0f, 40f)
+            hum(0.10f, 1.6f, 55f, 0.35f)
+            tone(0.2f, 1.2f, 60f, 330f, 0.28f, 1.2f)
+            tone(1.45f, 0.18f, 1320f, 1320f, 0.3f, 12f)
+            tone(1.62f, 0.2f, 1760f, 1760f, 0.3f, 12f)
+        }.toPcm(0.8f)
+        Sfx.POWER_DOWN -> Track(1.6f).apply {
+            tone(0f, 1.3f, 340f, 38f, 0.7f, 2.2f)
+            hum(0f, 1.2f, 55f, 0.25f)
+            noise(1.25f, 0.006f, 1.0f, 500f, 11, true)
+            tone(1.25f, 0.1f, 150f, 80f, 0.9f, 40f)
+        }.toPcm(0.8f)
+        Sfx.CONFIRM -> Track(0.25f).apply {
+            tone(0f, 0.09f, 880f, 880f, 0.7f, 18f)
+            tone(0.09f, 0.14f, 1320f, 1320f, 0.7f, 16f)
+        }.toPcm(0.6f)
+        Sfx.ERROR -> Track(0.3f).apply {
+            tone(0f, 0.12f, 220f, 200f, 0.8f, 8f)
+            tone(0.14f, 0.14f, 165f, 150f, 0.8f, 8f)
+        }.toPcm(0.6f)
+        Sfx.BEEP -> Track(0.12f).apply { tone(0f, 0.08f, 1000f, 1000f, 0.8f, 14f) }.toPcm(0.5f)
+    }
+
+    fun toWav(pcm: ShortArray): ByteArray {
+        val dataLen = pcm.size * 2
+        val buf = ByteBuffer.allocate(44 + dataLen).order(ByteOrder.LITTLE_ENDIAN)
+        buf.put("RIFF".toByteArray()).putInt(36 + dataLen).put("WAVE".toByteArray())
+        buf.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(RATE).putInt(RATE * 2).putShort(2).putShort(16)
+        buf.put("data".toByteArray()).putInt(dataLen)
+        pcm.forEach { buf.putShort(it) }
+        return ByteArrayOutputStream().apply { write(buf.array()) }.toByteArray()
+    }
+}

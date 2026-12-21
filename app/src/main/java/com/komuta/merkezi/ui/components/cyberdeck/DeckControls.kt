@@ -1,0 +1,297 @@
+package com.komuta.merkezi.ui.components.cyberdeck
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.komuta.merkezi.ui.theme.Cd
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Metal kol anahtarı (toggle switch): kol yukarı = açık. */
+@Composable
+fun MetalToggle(label: String, on: Boolean, modifier: Modifier = Modifier, onColor: Color = Cd.Amber, onToggle: () -> Unit) {
+    val feedback = LocalFeedback.current
+    Column(
+        modifier.pointerInput(Unit) { detectTapGestures(onTap = { feedback.toggle(); onToggle() }) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(width = 34.dp, height = 46.dp)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val c = Offset(size.width / 2, size.height / 2)
+                drawRoundRect(
+                    Brush.verticalGradient(listOf(Color(0xFF9AA1A8), Color(0xFF3A3F44))),
+                    topLeft = Offset(2f, 2f), size = androidx.compose.ui.geometry.Size(size.width - 4f, size.height - 4f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f),
+                )
+                drawRoundRect(Color(0xFF0B0E12), Offset(7f, 7f), androidx.compose.ui.geometry.Size(size.width - 14f, size.height - 14f), androidx.compose.ui.geometry.CornerRadius(8f))
+                // gövde deliği ve kol
+                val tipY = if (on) c.y - size.height * 0.30f else c.y + size.height * 0.30f
+                drawLine(Color(0xFF1B1E22), c, Offset(c.x, tipY), 9f, StrokeCap.Round)
+                drawLine(Brush.horizontalGradient(listOf(Color(0xFFE6EAEE), Color(0xFF7D848B))), c, Offset(c.x, tipY), 6f, StrokeCap.Round)
+                drawCircle(Brush.radialGradient(listOf(Color.White, Color(0xFFA7AEB5), Color(0xFF50565C)), Offset(c.x - 2f, tipY - 2f), 9f), 6f, Offset(c.x, tipY))
+                drawCircle(Cd.BrassDark, 5f, c)
+                drawCircle(if (on) onColor else Color(0xFF3A2A0A), 2.4f, Offset(size.width - 7f, 9f))
+            }
+        }
+        Text(label, color = Cd.TextDim, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+    }
+}
+
+/** Dönen pirinç kadran: her dokunuşta bir kademe ilerler (dairesel kadran tıkırtısı). */
+@Composable
+fun BrassKnob(label: String, steps: Int, index: Int, modifier: Modifier = Modifier, onStep: () -> Unit) {
+    val feedback = LocalFeedback.current
+    Column(modifier.pointerInput(Unit) { detectTapGestures(onTap = { feedback.dial(); onStep() }) }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.size(46.dp)) {
+            val c = center
+            val r = size.minDimension / 2
+            // kademe işaretleri
+            for (i in 0 until steps) {
+                val a = Math.toRadians((-135.0 + 270.0 * i / (steps - 1).coerceAtLeast(1)))
+                val on = i <= index
+                drawLine(
+                    if (on) Cd.Amber else Color(0xFF4A3A18),
+                    c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * 0.86f),
+                    c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * 1.0f), 2.2f, StrokeCap.Round,
+                )
+            }
+            drawCircle(Color.Black.copy(alpha = 0.6f), r * 0.78f, c + Offset(0f, 2f))
+            rotate(-135f + 270f * index / (steps - 1).coerceAtLeast(1), c) {
+                drawCircle(Brush.linearGradient(listOf(Cd.BrassLight, Cd.Brass, Cd.BrassDark), Offset.Zero, Offset(size.width, size.height)), r * 0.74f, c)
+                // tırtıklı kenar
+                for (i in 0 until 24) {
+                    val a = Math.toRadians(i * 15.0)
+                    drawLine(Color.Black.copy(alpha = 0.35f), c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * 0.66f), c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * 0.74f), 1.4f)
+                }
+                drawLine(Color(0xFF1B1408), c - Offset(0f, r * 0.2f), c - Offset(0f, r * 0.62f), 3f, StrokeCap.Round)
+            }
+        }
+        Text(label, color = Cd.TextDim, fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+    }
+}
+
+/** Büyük, ışıklı kehribar CİHAZI İNCELE düğmesi. */
+@Composable
+fun InspectButton(modifier: Modifier, glow: Float, active: Boolean, onClick: () -> Unit) {
+    val feedback = LocalFeedback.current
+    var pressed by remember { mutableStateOf(false) }
+    val pulse by rememberInfiniteTransition(label = "inspect").animateFloat(
+        0.55f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse",
+    )
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier
+            .height(62.dp)
+            .drawBehind {
+                drawRoundRect(
+                    Brush.radialGradient(listOf(Cd.Amber.copy(alpha = 0.35f * glow * pulse), Color.Transparent), center, size.maxDimension * 0.7f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(30f),
+                )
+            }
+            .padding(horizontal = 4.dp, vertical = 3.dp)
+            .offset(y = if (pressed) 2.dp else 0.dp)
+            .background(Brush.linearGradient(listOf(Cd.BrassLight, Cd.Brass, Cd.BrassDark)), shape)
+            .padding(4.dp)
+            .background(Color(0xFF241B08), shape)
+            .padding(3.dp)
+            .background(
+                Brush.verticalGradient(
+                    if (pressed || active) listOf(Color(0xFFFFD36B), Color(0xFFFF9500)) else listOf(Color(0xFFFFC233), Color(0xFFFF9500), Color(0xFFD97A00)),
+                ),
+                RoundedCornerShape(7.dp),
+            )
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    pressed = true
+                    feedback.button()
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        pressed = false
+                    }
+                }, onTap = { onClick() })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (active) "NORMAL GÖRÜNÜM" else "CİHAZI İNCELE",
+            color = Color(0xFF3B2300),
+            fontSize = 21.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.5.sp,
+        )
+    }
+}
+
+/** Gövde üzerindeki LED şeridi (gerçek bağlantı durumları). */
+@Composable
+fun LedStrip(items: List<Triple<String, Boolean, Color>>, glow: Float, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        for ((label, on, color) in items) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .drawBehind {
+                            if (on) drawCircle(color.copy(alpha = 0.55f * glow), size.minDimension * 1.6f)
+                        }
+                        .background(if (on) color else Color(0xFF2A2A2A), CircleShape)
+                        .border(0.5.dp, Color.Black, CircleShape),
+                )
+                Text(label, color = Cd.TextDim, fontSize = 5.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** Analog gösterge: ibre 0..1. */
+@Composable
+fun AnalogGauge(level: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val c = Offset(size.width / 2, size.height * 0.62f)
+        val r = size.width / 2
+        drawCircle(Brush.verticalGradient(listOf(Cd.Titanium1, Cd.Titanium3)), r)
+        drawCircle(Color(0xFFE9E0C8), r * 0.84f)
+        drawCircle(Color(0xFFCFC3A5), r * 0.84f, style = Stroke(1.5f))
+        for (i in 0..10) {
+            val a = Math.toRadians(-150.0 + 120.0 * i / 10.0)
+            val inner = if (i % 5 == 0) 0.55f else 0.68f
+            drawLine(
+                if (i >= 8) Color(0xFFB3261E) else Color(0xFF3B3320),
+                c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * inner * 1.1f),
+                c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * 0.78f), 1.4f,
+            )
+        }
+        val a = Math.toRadians(-150.0 + 120.0 * level.coerceIn(0f, 1f))
+        drawLine(Color(0xFFB3261E), c, c + Offset(cos(a).toFloat(), sin(a).toFloat()) * (r * 0.8f), 2f, StrokeCap.Round)
+        drawCircle(Color(0xFF2A2A2A), 3f, c)
+    }
+}
+
+enum class PowerLight { StandbyBreath, BootPulse, OnSteady }
+
+/** Klavye güvertesindeki fiziksel görünümlü güç tuşu: kapalıyken nefes alan kırmızı/kehribar, açıkken sabit cyan. */
+@Composable
+fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, onPress: () -> Unit) {
+    val feedback = LocalFeedback.current
+    var pressed by remember { mutableStateOf(false) }
+    val t = rememberInfiniteTransition(label = "power")
+    val breath by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "breath")
+    val fast by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "fast")
+    val mix by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3400), RepeatMode.Reverse), label = "mix")
+    val color = when (light) {
+        PowerLight.StandbyBreath -> androidx.compose.ui.graphics.lerp(Cd.Red, Cd.Amber, mix)
+        PowerLight.BootPulse -> Cd.Amber
+        PowerLight.OnSteady -> Cd.Cyan
+    }
+    val level = when (light) {
+        PowerLight.StandbyBreath -> breath
+        PowerLight.BootPulse -> fast
+        PowerLight.OnSteady -> 1f
+    }
+    Canvas(
+        modifier.pointerInput(Unit) {
+            detectTapGestures(onPress = {
+                pressed = true
+                feedback.button()
+                try {
+                    tryAwaitRelease()
+                } finally {
+                    pressed = false
+                }
+            }, onTap = { onPress() })
+        },
+    ) {
+        val c = center
+        val r = minOf(size.width, size.height) / 2f
+        drawCircle(Color.Black.copy(alpha = 0.6f), r, c + Offset(0f, 2f))
+        drawCircle(Brush.linearGradient(listOf(Cd.Titanium1, Cd.Titanium4), Offset.Zero, Offset(size.width, size.height)), r)
+        drawCircle(Color(0xFF05080C), r * (if (pressed) 0.70f else 0.76f), c)
+        drawCircle(color.copy(alpha = 0.35f * level * glow.coerceAtLeast(0.4f)), r * 0.9f, c, style = Stroke(r * 0.18f))
+        drawCircle(color.copy(alpha = 0.18f * level), r * 1.25f, c)
+        val ic = r * 0.36f
+        drawArc(
+            color.copy(alpha = 0.35f + 0.65f * level), -60f, 300f, false,
+            c - Offset(ic, ic), androidx.compose.ui.geometry.Size(ic * 2, ic * 2), style = Stroke(r * 0.11f, cap = StrokeCap.Round),
+        )
+        drawLine(color.copy(alpha = 0.35f + 0.65f * level), c - Offset(0f, ic * 1.15f), c + Offset(0f, -ic * 0.1f), r * 0.11f, StrokeCap.Round)
+    }
+}
+
+/** Ayrı, dairesel fırçalanmış titanyum/pirinç düğme (HOME). */
+@Composable
+fun RoundMetalButton(label: String, size: Dp, glow: Float, modifier: Modifier = Modifier, onPress: () -> Unit) {
+    val feedback = LocalFeedback.current
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .size(size)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    pressed = true
+                    feedback.button()
+                    onPress()
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        pressed = false
+                    }
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = this.size.minDimension / 2f
+            drawCircle(Color.Black.copy(alpha = 0.6f), r, center + Offset(0f, r * 0.05f))
+            drawCircle(Brush.linearGradient(listOf(Cd.BrassLight, Cd.Brass, Cd.BrassDark), Offset.Zero, Offset(this.size.width, this.size.height)), r * 0.98f, center)
+            drawCircle(Color(0xFF1B1408), r * 0.84f, center)
+            drawCircle(
+                Brush.linearGradient(
+                    if (pressed) listOf(Color(0xFF8A5A12), Color(0xFF3B2606)) else listOf(Color(0xFFDDE1E5), Color(0xFF8E959C), Color(0xFF50565C)),
+                    Offset(center.x - r, center.y - r), Offset(center.x + r, center.y + r),
+                ),
+                r * 0.78f, center,
+            )
+            if (pressed) drawCircle(Cd.Amber.copy(alpha = 0.3f * (0.4f + glow)), r * 0.78f, center)
+        }
+        Text(label, color = Color(0xFF23262A), fontSize = (size.value * 0.19f).sp, fontWeight = FontWeight.Black)
+    }
+}

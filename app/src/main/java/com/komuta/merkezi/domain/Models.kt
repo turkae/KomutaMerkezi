@@ -1,0 +1,42 @@
+package com.komuta.merkezi.domain
+
+/** Cyberdeck'e gelen tüm girişler: yön tuşları, mekanik klavye, ekrana dokunma. */
+sealed interface DeckKey {
+    data object Up : DeckKey
+    data object Down : DeckKey
+    data object Left : DeckKey
+    data object Right : DeckKey
+    data object Ok : DeckKey
+    data object Back : DeckKey
+    data object Home : DeckKey
+    data object Esc : DeckKey
+    data object Enter : DeckKey
+    data object Backspace : DeckKey
+    data class Text(val value: String) : DeckKey
+}
+
+enum class DeckScreen(val title: String) {
+    Home("ANA MENÜ"),
+    Clock("SAAT / SİSTEM"),
+    WifiMenu("WiFi"),
+    WifiScan("WiFi TARAMA"),
+    WifiChannels("KANAL ANALİZİ"),
+    FlipperWifiFiles("FLIPPER WiFi KAYITLARI"),
+    Bluetooth("BLUETOOTH"),
+    Remote("KUMANDA (FLIPPER)"),
+    Infrared("KIZILÖTESİ"),
+    Rfid("RFID / NFC"),
+    FlipperNfcFiles("FLIPPER NFC / RFID"),
+    Games("OYUNLAR"),
+    Torch("FENER"),
+    SystemMenu("SİSTEM"),
+    Settings("AYARLAR"),
+    FlipperManager("FLIPPER ZERO"),
+    Terminal("TERMİNAL"),
+    Inspect("CİHAZ İNCELEME"),
+    Logs("SİSTEM GÜNLÜĞÜ"),
+    Hex("HEX DUMP"),
+}
+
+/** Standby: tüm ekranlar kapalı. Booting: güç tuşuna basıldı, orta ekranda açılış. */
+enum class Phase { Standby, Booting, Permissions, Running, ShuttingDown }
