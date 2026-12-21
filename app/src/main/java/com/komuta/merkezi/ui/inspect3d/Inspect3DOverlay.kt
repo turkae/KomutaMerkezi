@@ -259,6 +259,9 @@ fun Inspect3DOverlay() {
     var dist by remember { mutableFloatStateOf(58f) }
     var tgt by remember { mutableStateOf(HOME_TGT) }
     var autoSpin by remember { mutableStateOf(false) }
+    var hudVisible by remember { mutableStateOf(true) }
+    // OTO modu açılınca menüler kendiliğinden gizlenir: ekranda yalnızca çanta kalır
+    LaunchedEffect(autoSpin) { if (autoSpin) hudVisible = false }
     val lid = remember { Animatable(100f) }
     val latchL = remember { Animatable(1f) }
     val latchR = remember { Animatable(1f) }
@@ -381,7 +384,7 @@ fun Inspect3DOverlay() {
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onDoubleTap = { reset(); feedback.button() },
+                        onDoubleTap = { hudVisible = !hudVisible; feedback.button() },
                         onTap = { pos ->
                             val hit = anchorPx.minByOrNull { hypot(it.second - pos.x, it.third - pos.y) }
                             if (hit != null && hypot(hit.second - pos.x, hit.third - pos.y) < 44f * density.density) {
@@ -455,7 +458,8 @@ fun Inspect3DOverlay() {
             }
         }
 
-        // ---- HUD ----
+        // ---- HUD (ekrana iki kez dokununca açılır/kapanır) ----
+        androidx.compose.animation.AnimatedVisibility(hudVisible, enter = androidx.compose.animation.fadeIn(tween(220)), exit = androidx.compose.animation.fadeOut(tween(220))) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -471,7 +475,7 @@ fun Inspect3DOverlay() {
                     HudButton("ÜST", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); goTo(0f, 86f, 68f) }
                     HudButton("3/4", Cd.Amber, Modifier.weight(1f), small = true) { feedback.button(); reset() }
                 }
-                Text("tek parmak: döndür · iki parmak: yakınlaş/kaydır · kulp ve mandallara dokun: oynat", style = hudText(9, Cd.TextDim, mono = true), maxLines = 1)
+                Text("tek parmak: döndür · iki parmak: yakınlaş/kaydır · çift dokun: menüleri gizle/göster · kulp ve mandallara dokun: oynat", style = hudText(9, Cd.TextDim, mono = true), maxLines = 1)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 560) Telemetry(caps, stats, ble.scanning, wifi.scanning, nfc.reading, flipper.status.name)
@@ -485,6 +489,7 @@ fun Inspect3DOverlay() {
                     HudButton("+", Cd.Cyan, Modifier.weight(0.55f)) { feedback.button(); zoomBy(0.8f) }
                 }
             }
+        }
         }
     }
 }

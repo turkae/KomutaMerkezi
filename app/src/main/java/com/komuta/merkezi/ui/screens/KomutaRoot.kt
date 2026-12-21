@@ -403,7 +403,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 // kapalıyken veya kilitliyken çanta tüm genişliği kaplar
                 val panelOn = land && caseAnim.lid.value > 0.5f
                 val reserveT by animateFloatAsState(if (panelOn && ctlOpen) 1f else 0f, tween(320), label = "ctlReserve")
-                val availW = maxWidth - (panelW + 30.dp) * reserveT
+                val availW = maxWidth
                 val stretch = if (land) (availW / g.w).coerceIn(0.8f, STRETCH_MAX) else 1f
                 val bagW = g.w * stretch
                 val bagLeft = (availW - bagW) / 2f
@@ -683,10 +683,10 @@ private fun FloatingControls(
     Box(modifier) {
         if (t > 0.01f) Box(
             Modifier
-                .align(Alignment.CenterEnd).padding(end = 14.dp)
+                .align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
                 .size(panelW, g2.y(panelH))
                 .graphicsLayer {
-                    alpha = 0.93f * vis * t
+                    alpha = 0.60f * vis * t
                     scaleX = 0.85f + 0.15f * t; scaleY = 0.85f + 0.15f * t
                     transformOrigin = TransformOrigin(1f, 1f)
                 }
