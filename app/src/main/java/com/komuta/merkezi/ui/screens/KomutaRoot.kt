@@ -362,8 +362,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val my = (a.position.y + b.position.y - a.previousPosition.y - b.previousPosition.y) / 2f
                             val landP = size.width > size.height
                             val splitP = deckSplit(caseAnim.lid.value)
-                            val vw = if (landP) size.height * ART_W / splitP else size.width * 1.08f
-                            val vh = if (landP) size.height * ART_H / splitP else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
+                            val sEff = minOf(size.height / (splitP - TOP_CROP), size.width * 0.62f / ART_W)
+                            val vw = if (landP) sEff * ART_W else size.width * 1.08f
+                            val vh = if (landP) sEff * ART_H else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
                             val cur = manual ?: ZoomSpec(zoomNow, zxNow, zyNow)
                             val ratio = if (d0 > 8f && d1 > 8f) d1 / d0 else 1f
                             val ns = (cur.scale * ratio).coerceIn(1f, 2.8f)
@@ -384,11 +385,12 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 // yatay ekran (telefon yan / tablet): solda cihaz (üst bölüm), sağda kumanda paneli; ekranı doldurur
                 val land = maxWidth > maxHeight
                 val split = deckSplit(caseAnim.lid.value)
-                val s1 = maxHeight / split
+                val s1 = minOf(maxHeight / (split - TOP_CROP), maxWidth * 0.62f / ART_W)
+                val winHdp = s1 * (split - TOP_CROP)
                 val sw = if (land) s1 * ART_W else maxWidth * 1.08f
                 val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
-                Box(if (land) Modifier.align(Alignment.TopStart).size(g.w, maxHeight).clipToBounds() else Modifier.fillMaxSize()) {
-                Box((if (land) Modifier.align(Alignment.TopStart).wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h) else Modifier.requiredSize(g.w, g.h).align(Alignment.Center)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
+                Box(if (land) Modifier.align(Alignment.CenterStart).size(g.w, winHdp).clipToBounds() else Modifier.fillMaxSize()) {
+                Box((if (land) Modifier.align(Alignment.TopStart).wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h).offset(0.dp, -g.y(TOP_CROP)) else Modifier.requiredSize(g.w, g.h).align(Alignment.Center)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0f)
@@ -397,8 +399,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val vw = size.width
                             val vh = size.height
                             translationX = (vw / 2f - zx * vw * zoom).coerceIn(minOf(vw - vw * zoom, 0f), 0f)
-                            val winH = if (land) vh * split / ART_H else vh
-                            val tz = (winH / 2f - zy * vh * zoom).coerceIn(minOf(winH - vh * zoom, 0f), 0f)
+                            val winH = if (land) vh * (split - TOP_CROP) / ART_H else vh
+                            val tcp = if (land) vh * TOP_CROP / ART_H else 0f
+                            val tz = (winH / 2f + tcp - zy * vh * zoom).coerceIn(minOf(winH + tcp - vh * zoom, 0f), 0f)
                             // yatayda sahnenin yalnızca üst 1185 birimi görünür: zoom yokken kaydırma sıfır, yakınlaştıkça hedefe geçer
                             translationY = if (land) tz * ((zoom - 1f) / 0.3f).coerceIn(0f, 1f) else tz
                         },
@@ -645,3 +648,6 @@ private fun deckSplit(lid: Float): Float {
     val sm = t * t * (3f - 2f * t)
     return SPLIT_CASE + (SPLIT_DECK - SPLIT_CASE) * sm
 }
+
+/** Yatayda cihazın üstündeki boş arka plan payı (referans uzayı); kırpılarak çanta daha büyük gösterilir. */
+private const val TOP_CROP = 150f
