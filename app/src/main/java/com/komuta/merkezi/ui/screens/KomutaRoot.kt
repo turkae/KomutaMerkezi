@@ -35,20 +35,38 @@ import com.komuta.merkezi.di.AppContainer
 import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.domain.Phase
 import com.komuta.merkezi.flipper.FlipperStatus
-import com.komuta.merkezi.ui.components.cyberdeck.ControlPanel
-import com.komuta.merkezi.ui.components.cyberdeck.DeckChassis
-import com.komuta.merkezi.ui.components.cyberdeck.KeyboardLight
 import com.komuta.merkezi.ui.components.cyberdeck.LedMode
 import com.komuta.merkezi.ui.components.cyberdeck.LedSpec
+import com.komuta.merkezi.ui.components.cyberdeck.LedStrip
+import com.komuta.merkezi.ui.components.cyberdeck.PowerButton
+import com.komuta.merkezi.ui.components.cyberdeck.LocalGlow
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import com.komuta.merkezi.domain.DeckKey
+import com.komuta.merkezi.R
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
 import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
 import com.komuta.merkezi.ui.components.cyberdeck.LocalFeedback
-import com.komuta.merkezi.ui.components.cyberdeck.LocalGlow
-import com.komuta.merkezi.ui.components.cyberdeck.MechanicalKeyboard
 import com.komuta.merkezi.ui.components.cyberdeck.OledScreen
 import com.komuta.merkezi.ui.components.cyberdeck.PowerLight
-import com.komuta.merkezi.ui.components.cyberdeck.rememberCarbonBrush
 import com.komuta.merkezi.ui.screens.boot.BootContent
 import com.komuta.merkezi.ui.screens.boot.ShutdownContent
 import com.komuta.merkezi.ui.screens.permissions.PermissionScreen
@@ -191,16 +209,6 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val on = phase != Phase.Standby && phase != Phase.Locked && phase != Phase.Unlocking && phase != Phase.Locking
     val glow = if (on) ledGlow / 100f else 0.06f
     val current = stack.last()
-    val zoomSpec = when {
-        keyboardFocus || manualZoom -> ZoomSpec(1.72f, 0.5f, 0.655f)
-        current == DeckScreen.Inspect -> ZoomSpec(1.55f, 0.5f, 0.30f)
-        else -> ZoomSpec(1f, 0.5f, 0.5f)
-    }
-    val springSpec = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
-    val zoom by animateFloatAsState(zoomSpec.scale, springSpec, label = "zoom")
-    val zx by animateFloatAsState(zoomSpec.cx, springSpec, label = "zx")
-    val zy by animateFloatAsState(zoomSpec.cy, springSpec, label = "zy")
-
     val flipperReady = flipper.status == FlipperStatus.READY
     val flipperBusy = flipper.status == FlipperStatus.BONDING || flipper.status == FlipperStatus.CONNECTING || flipper.status == FlipperStatus.DISCOVERING
     val flipperError = flipper.status == FlipperStatus.ERROR
@@ -235,7 +243,21 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
         Phase.Booting, Phase.ShuttingDown -> PowerLight.BootPulse
         else -> PowerLight.OnSteady
     }
-    val carbon = rememberCarbonBrush()
+    // ---- Zoom -------------------------------------------------------------------------------
+    var pinZoom by remember { mutableStateOf(false) }
+    LaunchedEffect(phase) { if (phase != Phase.Locked) pinZoom = false }
+    val zoomSpec = when {
+        phase == Phase.Locked && pinZoom -> ZoomSpec(2.6f, 560f / ART_W, 1040f / ART_H)
+        keyboardFocus || manualZoom -> ZoomSpec(1.7f, 0.5f, 0.34f)
+        current == DeckScreen.Inspect -> ZoomSpec(1.8f, 0.5f, 0.205f)
+        else -> ZoomSpec(1f, 0.5f, 0.5f)
+    }
+    val springSpec = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
+    val zoom by animateFloatAsState(zoomSpec.scale, springSpec, label = "zoom")
+    val zx by animateFloatAsState(zoomSpec.cx, springSpec, label = "zx")
+    val zy by animateFloatAsState(zoomSpec.cy, springSpec, label = "zy")
+
+    val caseState by vm.case.collectAsState()
 
     CompositionLocalProvider(
         LocalFeedback provides feedback,
@@ -244,67 +266,130 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
         LocalGlow provides glow,
     ) {
         Box(Modifier.fillMaxSize().background(Cd.Obsidian)) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clipToBounds()) {
-                    DeckChassis(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                transformOrigin = TransformOrigin(0f, 0f)
-                                scaleX = zoom
-                                scaleY = zoom
-                                val vw = size.width
-                                val vh = size.height
-                                translationX = (vw / 2f - zx * vw * zoom).coerceIn(vw - vw * zoom, 0f)
-                                translationY = (vh / 2f - zy * vh * zoom).coerceIn(vh - vh * zoom, 0f)
-                            },
-                        leds = leds,
-                        glow = glow,
-                        powerLight = powerLight,
-                        onPower = { vm.powerPressed() },
-                        left = {
-                            OledScreen(Modifier.fillMaxSize(), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { LeftShortcutPanel() }
+            BoxWithConstraints(
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val ratio = ART_H / ART_W
+                val sw = minOf(maxWidth, maxHeight / ratio)
+                val g = StageGeo(sw, sw * ratio)
+                Box(Modifier.size(g.w, g.h).clipToBounds().background(Color.Black)) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = zoom
+                            scaleY = zoom
+                            val vw = size.width
+                            val vh = size.height
+                            translationX = (vw / 2f - zx * vw * zoom).coerceIn(vw - vw * zoom, 0f)
+                            translationY = (vh / 2f - zy * vh * zoom).coerceIn(vh - vh * zoom, 0f)
                         },
-                        center = {
-                            OledScreen(Modifier.fillMaxSize(), 320.dp, Cd.Cyan, brightness, scanlines, cx.value, cy.value) {
-                                when (phase) {
-                                    Phase.Booting -> BootContent(onFinished = { vm.finishBoot() })
-                                    Phase.ShuttingDown -> ShutdownContent(
-                                        onShutdownWork = { vm.releaseHardware() },
-                                        onFinished = {
-                                            scope.launch {
-                                                coroutineScope {
-                                                    launch { crtClose(cx, cy) }
-                                                    launch { crtClose(sx, sy) }
-                                                }
-                                                vm.enterStandby()
-                                            }
-                                        },
+                    ) {
+                        val lid = caseAnim.lid.value
+
+                        // ---- Kasa görselleri: kilitli -> kapak açık -> cihaz (çapraz geçiş) -------------------
+                        if (lid < 0.5f) {
+                            Image(painterResource(R.drawable.art_locked), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                        }
+                        if (lid < 0.999f) {
+                            Image(
+                                painterResource(R.drawable.art_open), null,
+                                Modifier.fillMaxSize().graphicsLayer { alpha = if (lid < 0.5f) lid * 2f else 1f },
+                                contentScale = ContentScale.FillBounds,
+                            )
+                            // kapak aralığından sızan amber/cyan ışık
+                            Canvas(Modifier.fillMaxSize()) {
+                                val k = sin(lid * PI.toFloat()).coerceAtLeast(0f)
+                                if (k > 0f) {
+                                    val s = size.width / ART_W
+                                    drawRect(
+                                        Brush.horizontalGradient(listOf(Color.Transparent, Cd.Amber.copy(alpha = 0.7f * k), Cd.Cyan.copy(alpha = 0.7f * k), Color.Transparent), 80f * s, 1045f * s),
+                                        Offset(0f, 700f * s), Size(size.width, 150f * s), blendMode = BlendMode.Plus,
                                     )
-                                    Phase.Running -> CenterRouter(current)
-                                    else -> Box(Modifier.fillMaxSize().background(Color.Black))
                                 }
                             }
-                        },
-                        right = {
-                            OledScreen(Modifier.fillMaxSize(), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
-                        },
-                        keyboard = {
-                            MechanicalKeyboard(Modifier.fillMaxSize(), glow, kbLight) { vm.press(it) }
-                        },
-                    )
-                    if (phase == Phase.Locked || phase == Phase.Unlocking || phase == Phase.Locking) {
-                        CaseLayer(vm, caseAnim, feedbackFingerprint = { vm.caseFingerprint() })
+                        }
+
+                        // ---- Cihaz (standby / çalışıyor) ----------------------------------------------------
+                        if (lid > 0.5f) {
+                            val deckAlpha = if (lid >= 1f) 1f else ((lid - 0.5f) * 2f).coerceIn(0f, 1f)
+                            Box(
+                                Modifier.fillMaxSize().graphicsLayer {
+                                    alpha = deckAlpha
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                },
+                            ) {
+                                Image(painterResource(R.drawable.art_deck), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+
+                                // üç OLED ekran (gerçek içerik)
+                                OledScreen(Modifier.rect(g, 66f, 210f, 190f, 620f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { LeftShortcutPanel() }
+                                OledScreen(Modifier.rect(g, 268f, 218f, 857f, 602f), 320.dp, Cd.Cyan, brightness, scanlines, cx.value, cy.value) {
+                                    when (phase) {
+                                        Phase.Booting -> BootContent(onFinished = { vm.finishBoot() })
+                                        Phase.ShuttingDown -> ShutdownContent(
+                                            onShutdownWork = { vm.releaseHardware() },
+                                            onFinished = {
+                                                scope.launch {
+                                                    coroutineScope {
+                                                        launch { crtClose(cx, cy) }
+                                                        launch { crtClose(sx, sy) }
+                                                    }
+                                                    vm.enterStandby()
+                                                }
+                                            },
+                                        )
+                                        Phase.Running -> CenterRouter(current)
+                                        else -> Box(Modifier.fillMaxSize().background(Color.Black))
+                                    }
+                                }
+                                OledScreen(Modifier.rect(g, 933f, 210f, 1062f, 620f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
+
+                                // klavye ışıkları + gerçek tuş bölgeleri
+                                KeyboardLightOverlay(Modifier.rect(g, KB_L - 12f, 806f, KB_R + 14f, 1004f), kbLight)
+                                Box(Modifier.rect(g, KB_L, KB_T, KB_R, KB_B)) { ArtKeyboard(Modifier.fillMaxSize(), kbLight) { vm.press(it) } }
+                                ArtHit(Modifier.disc(g, 266f, 826f, 24f), round = true) { vm.press(DeckKey.Esc) }
+
+                                // mikro durum LED'leri
+                                LedStrip(leds, glow.coerceAtLeast(0.7f), Modifier.rect(g, 450f, 693f, 690f, 722f))
+
+                                // güç tuşu (referanstaki tuşun üstünde canlı ışık)
+                                PowerButton(powerLight, glow, Modifier.disc(g, 915f, 745f, 56f)) { vm.powerPressed() }
+
+                                // alt kontrol paneli
+                                ArtDPad(g) { vm.press(it) }
+                                ArtHit(Modifier.disc(g, 692f, 1452f, 80f), round = true) { vm.press(DeckKey.Home) }
+                                ArtHit(Modifier.disc(g, 912f, 1452f, 80f), round = true) { vm.lockCase() }
+                                // CİHAZI İNCELE: sistem kapalıyken sönük
+                                if (phase != Phase.Running) {
+                                    Box(Modifier.rect(g, 300f, 1745f, 830f, 1890f).background(Color(0xCC07090D), RoundedCornerShape(6.dp)))
+                                } else if (current == DeckScreen.Inspect) {
+                                    Canvas(Modifier.rect(g, 300f, 1745f, 830f, 1890f)) { drawRect(Cd.Amber.copy(alpha = 0.35f), blendMode = BlendMode.Plus) }
+                                }
+                                ArtHit(Modifier.rect(g, 300f, 1745f, 830f, 1890f), round = false) {
+                                    if (phase == Phase.Running) vm.toggleInspect() else feedback.reject()
+                                }
+                            }
+                        }
+
+                        // ---- Kilit katmanı (kapalı kasa) ---------------------------------------------------
+                        if (lid < 0.5f) {
+                            Box(
+                                Modifier.fillMaxSize().graphicsLayer {
+                                    alpha = (1f - lid * 2f).coerceIn(0f, 1f)
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                },
+                            ) {
+                                LockedOverlay(
+                                    g, caseState, caseAnim, pinZoom, { pinZoom = it },
+                                    onFingerprint = { vm.caseFingerprint() },
+                                    onDigit = { vm.caseDigit(it) },
+                                    onBackspace = { vm.caseBackspace() },
+                                    onEnter = { vm.caseEnter() },
+                                )
+                            }
+                        }
                     }
                 }
-                ControlPanel(
-                    modifier = Modifier.weight(1f),
-                    glow = glow,
-                    inspectActive = current == DeckScreen.Inspect,
-                    onKey = { vm.press(it) },
-                    onInspect = { if (phase == Phase.Running) vm.toggleInspect() else feedback.reject() },
-                    onLock = { vm.lockCase() },
-                )
             }
             if (phase == Phase.Permissions) PermissionScreen(vm)
         }
