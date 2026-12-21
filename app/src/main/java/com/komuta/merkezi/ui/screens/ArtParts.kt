@@ -496,19 +496,22 @@ fun ArtDPad(g: StageGeo, onKey: (DeckKey) -> Unit) {
             val z = pressed ?: return@Canvas
             val r = size.width / 2f
             val hot = Cd.Amber
+            // basılan bölge belirgin olsun: diğer bölgeler kararır, basılan parlar
+            drawCircle(Color.Black.copy(alpha = 0.42f), r * 0.98f, center)
             if (z == Zone.Ok) {
-                drawCircle(hot.copy(alpha = 0.35f), r * 0.34f, center)
-                drawCircle(Cd.Cyan.copy(alpha = 0.9f), r * 0.34f, center, style = Stroke(r * 0.03f))
+                drawCircle(hot.copy(alpha = 0.75f), r * 0.34f, center, blendMode = BlendMode.Plus)
+                drawCircle(Color.White.copy(alpha = 0.55f), r * 0.34f, center, style = Stroke(r * 0.05f))
+                drawCircle(Cd.Cyan.copy(alpha = 0.95f), r * 0.36f, center, style = Stroke(r * 0.045f))
             } else {
                 val start = when (z) { Zone.Right -> -45f; Zone.Down -> 45f; Zone.Left -> 135f; else -> -135f }
                 val mid = r * 0.70f
                 drawArc(
-                    hot.copy(alpha = 0.33f), start + 3f, 84f, false,
-                    Offset(center.x - mid, center.y - mid), Size(mid * 2, mid * 2), style = Stroke(r * 0.56f),
+                    hot.copy(alpha = 0.80f), start + 3f, 84f, false,
+                    Offset(center.x - mid, center.y - mid), Size(mid * 2, mid * 2), style = Stroke(r * 0.56f), blendMode = BlendMode.Plus,
                 )
                 drawArc(
-                    Cd.Cyan.copy(alpha = 0.85f), start + 6f, 78f, false,
-                    Offset(center.x - r * 0.97f, center.y - r * 0.97f), Size(r * 1.94f, r * 1.94f), style = Stroke(r * 0.03f),
+                    Cd.Cyan.copy(alpha = 1f), start + 4f, 82f, false,
+                    Offset(center.x - r * 0.95f, center.y - r * 0.95f), Size(r * 1.90f, r * 1.90f), style = Stroke(r * 0.07f),
                 )
             }
         }

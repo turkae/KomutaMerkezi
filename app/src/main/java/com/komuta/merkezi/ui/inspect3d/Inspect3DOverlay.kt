@@ -400,7 +400,9 @@ fun Inspect3DOverlay() {
                 }
                 .pointerInput(Unit) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        val first = awaitFirstDown(requireUnconsumed = false)
+                        // küçük parmak titremesi dokunmayı "sürükleme" yapıp çift dokunuşu bozmasın: eşik aşılana kadar olay tüketilmez
+                        var slopPassed = false
                         interacting = true
                         spinVel = 0f; pitchVel = 0f; autoSpin = false
                         var vx = 0f; var vy = 0f
@@ -410,6 +412,7 @@ fun Inspect3DOverlay() {
                             val ev = awaitPointerEvent()
                             lastUp = ev.changes.firstOrNull()?.uptimeMillis ?: lastUp
                             val down = ev.changes.filter { it.pressed }
+                            if (down.size >= 2 || (down.size == 1 && (down[0].position - first.position).getDistance() > viewConfiguration.touchSlop)) slopPassed = true
                             if (down.size == 1) {
                                 val ch = down[0]
                                 val d = ch.position - ch.previousPosition
@@ -438,7 +441,7 @@ fun Inspect3DOverlay() {
                                 )
                                 vx = 0f; vy = 0f
                             }
-                            ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                            if (slopPassed) ev.changes.forEach { if (it.positionChanged()) it.consume() }
                         } while (ev.changes.any { it.pressed })
                         interacting = false
                         val fresh = lastUp - lastMoveMs < 90L

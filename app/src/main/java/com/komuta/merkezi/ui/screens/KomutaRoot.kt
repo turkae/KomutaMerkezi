@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.sp
@@ -699,7 +701,7 @@ private fun ControlKeys(
     val vis = (((lid - 0.5f) * 2f).coerceIn(0f, 1f)) * panelProgress.coerceIn(0f, 1f)
     if (vis <= 0.01f) return
     // ölçüler: çanta tüm genişliği kapladığı için konumlar ekran oranıdır
-    val dpad = minOf(sh * 0.205f, sw * 0.100f)
+    val dpad = minOf(sh * 0.165f, sw * 0.072f)
     val b = minOf(sh * 0.085f, sw * 0.040f)
     val rowCx = sw * 0.5025f
     val rowCy = sh * 0.50f
@@ -709,7 +711,7 @@ private fun ControlKeys(
     var x = rowCx - rowW / 2f
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = vis }) {
         // ---- sol: yön tuşları ----
-        ArtPiece(135f, 1247f, 545f, 1657f, dpad, deckImage, CircleShape, Modifier.offset(sw * 0.004f, sh * 0.655f - dpad / 2f), art = true) { g ->
+        ArtPiece(135f, 1247f, 545f, 1657f, dpad, deckImage, CircleShape, Modifier.offset(sw * 0.010f, sh * 0.655f - dpad / 2f), art = true) { g ->
             ArtDPad(g) { vm.press(it) }
         }
         // ---- orta şerit ----
@@ -740,7 +742,11 @@ private fun ControlKeys(
     }
 }
 
-/** Cihaz resminden (referans uzayı: l,t,r,b) kesilen, yuvarlak/köşeli kırpılmış, boyutu [w] olan bağımsız tuş parçası. */
+/**
+ * Cihaz resminden (referans uzayı: l,t,r,b) kesilen, boyutu [w] olan gerçek bir tuş gibi görünen parça:
+ * dipte oyuk yuva, kabartma kenar ışığı, gölge; basılınca tuş yuvaya çöker (küçülür, aşağı kayar, gölge söner, kenar amber yanar).
+ * Basma durumu dokunmayı tüketmeden izlenir, içerideki gerçek tuş mantığı etkilenmez.
+ */
 @Composable
 private fun ArtPiece(
     l: Float, t: Float, r: Float, b: Float, w: androidx.compose.ui.unit.Dp, img: androidx.compose.ui.graphics.ImageBitmap,
@@ -748,18 +754,74 @@ private fun ArtPiece(
 ) {
     val scale = w / (r - l)
     val g = StageGeo(scale * ART_W, scale * ART_H)
-    Box(modifier.size(w, g.y(b - t)).shadow(5.dp, shape).clip(shape)) {
-        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h).offset(-g.x(l), -g.y(t))) {
-            if (art) Canvas(Modifier.rect(g, l, t, r, b)) {
-                val k = img.width / ART_W
-                drawImage(
-                    img, androidx.compose.ui.unit.IntOffset((l * k).toInt(), (t * k).toInt()),
-                    androidx.compose.ui.unit.IntSize(((r - l) * k).toInt(), ((b - t) * k).toInt()),
-                    androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-                )
+    val h = g.y(b - t)
+    val pad = w * 0.07f
+    var down by remember { mutableStateOf(false) }
+    val p by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 45 else 130), label = "keyPress")
+    val round = shape == CircleShape
+    Box(
+        modifier
+            .offset(-pad, -pad)
+            .size(w + pad * 2, h + pad * 2)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    down = true
+                    waitForUpOrCancellation(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    down = false
+                }
             }
-            content(g)
+            .drawBehind {
+                // oyuk yuva: koyu zemin, üst kenarda iç gölge, alt kenarda ince ışık
+                val rr = size.width / 2f
+                val rh = size.height / 2f
+                if (round) {
+                    drawCircle(Color(0xFF020304), rr, center)
+                    drawCircle(Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF3A3F47)), 0f, size.height), rr, center, style = Stroke(rr * 0.10f))
+                } else {
+                    drawRoundRect(Color(0xFF020304), Offset.Zero, size, androidx.compose.ui.geometry.CornerRadius(rh * 0.25f))
+                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF3A3F47)), 0f, size.height), Offset.Zero, size, androidx.compose.ui.geometry.CornerRadius(rh * 0.25f), style = Stroke(rh * 0.12f))
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(w, h)
+                .graphicsLayer {
+                    val sc = 1f - 0.07f * p
+                    scaleX = sc; scaleY = sc
+                    translationY = 1.6.dp.toPx() * p
+                }
+                .shadow(7.dp * (1f - p) + 1.dp, shape)
+                .clip(shape),
+        ) {
+            Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h).offset(-g.x(l), -g.y(t))) {
+                if (art) Canvas(Modifier.rect(g, l, t, r, b)) {
+                    val k = img.width / ART_W
+                    drawImage(
+                        img, androidx.compose.ui.unit.IntOffset((l * k).toInt(), (t * k).toInt()),
+                        androidx.compose.ui.unit.IntSize(((r - l) * k).toInt(), ((b - t) * k).toInt()),
+                        androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                    )
+                }
+                content(g)
+            }
+            // kabartma: üstte parlak, altta koyu kenar; basılınca kararır ve amber yanar
+            Canvas(Modifier.fillMaxSize()) {
+                val sw = size.minDimension * 0.045f
+                val br = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.40f * (1f - p)), Color.Transparent, Color.Black.copy(alpha = 0.50f)), 0f, size.height,
+                )
+                if (round) drawCircle(br, size.minDimension / 2f - sw / 2f, center, style = Stroke(sw))
+                else drawRoundRect(br, Offset(sw / 2f, sw / 2f), Size(size.width - sw, size.height - sw), androidx.compose.ui.geometry.CornerRadius(size.height * 0.12f), style = Stroke(sw))
+                if (p > 0f) {
+                    drawRect(Color.Black.copy(alpha = 0.22f * p))
+                    if (round) drawCircle(Cd.Amber.copy(alpha = 0.9f * p), size.minDimension / 2f - sw, center, style = Stroke(sw * 1.6f), blendMode = BlendMode.Plus)
+                    else drawRoundRect(Cd.Amber.copy(alpha = 0.9f * p), Offset(sw, sw), Size(size.width - sw * 2, size.height - sw * 2), androidx.compose.ui.geometry.CornerRadius(size.height * 0.12f), style = Stroke(sw * 1.6f), blendMode = BlendMode.Plus)
+                }
+            }
         }
     }
 }
