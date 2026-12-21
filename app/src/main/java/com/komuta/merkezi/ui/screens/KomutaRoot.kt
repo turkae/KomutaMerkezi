@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -358,8 +360,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val mx = (a.position.x + b.position.x - a.previousPosition.x - b.previousPosition.x) / 2f
                             val my = (a.position.y + b.position.y - a.previousPosition.y - b.previousPosition.y) / 2f
                             val landP = size.width > size.height
-                            val vw = if (landP) size.height * ART_W / ART_H else size.width * 1.08f
-                            val vh = if (landP) size.height.toFloat() else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
+                            val vw = if (landP) size.height * ART_W / 1185f else size.width * 1.08f
+                            val vh = if (landP) size.height * ART_H / 1185f else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
                             val cur = manual ?: ZoomSpec(zoomNow, zxNow, zyNow)
                             val ratio = if (d0 > 8f && d1 > 8f) d1 / d0 else 1f
                             val ns = (cur.scale * ratio).coerceIn(1f, 2.8f)
@@ -377,11 +379,13 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
             ) {
                 // tam ekran: sahne ekranı boşluksuz doldurur (yanlardan hafif kırpılır, dikeyde esner)
                 val ratio = ART_H / ART_W
-                // yatay ekran (telefon yan / tablet): cihaz oranı bozulmadan ekran yüksekliğine sığar, ortalanır
+                // yatay ekran (telefon yan / tablet): solda cihaz (üst bölüm), sağda kumanda paneli; ekranı doldurur
                 val land = maxWidth > maxHeight
-                val sw = if (land) maxHeight / ratio else maxWidth * 1.08f
-                val g = StageGeo(sw, if (land) maxHeight else maxOf(maxHeight, sw * ratio))
-                Box(Modifier.requiredSize(g.w, g.h).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
+                val s1 = maxHeight / 1185f
+                val sw = if (land) s1 * ART_W else maxWidth * 1.08f
+                val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
+                Box(if (land) Modifier.align(Alignment.TopStart).size(g.w, maxHeight).clipToBounds() else Modifier.fillMaxSize()) {
+                Box(Modifier.requiredSize(g.w, g.h).align(if (land) Alignment.TopStart else Alignment.Center).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0f)
@@ -390,7 +394,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val vw = size.width
                             val vh = size.height
                             translationX = (vw / 2f - zx * vw * zoom).coerceIn(minOf(vw - vw * zoom, 0f), 0f)
-                            translationY = (vh / 2f - zy * vh * zoom).coerceIn(minOf(vh - vh * zoom, 0f), 0f)
+                            val winH = if (land) vh * 1185f / ART_H else vh
+                            translationY = (winH / 2f - zy * vh * zoom).coerceIn(minOf(winH - vh * zoom, 0f), 0f)
                         },
                     ) {
                         val lid = caseAnim.lid.value
@@ -467,34 +472,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 // güç tuşu (referanstaki tuşun üstünde canlı ışık)
                                 PowerButton(powerLight, glow, Modifier.disc(g, 918f, 748f, 38f)) { vm.powerPressed() }
 
-                                // alt kontrol paneli
-                                ArtDPad(g) { vm.press(it) }
-                                ArtHit(Modifier.disc(g, 692f, 1452f, 80f), round = true) { vm.press(DeckKey.Home) }
-                                ArtHit(Modifier.disc(g, 912f, 1452f, 80f), round = true) { vm.lockCase() }
-                                ArtBackButton(g) { vm.press(DeckKey.Back) }
-                                // CİHAZI İNCELE: sistem kapalıyken sönük
-                                if (phase != Phase.Running) {
-                                    Box(Modifier.rect(g, 372f, 1755f, 755f, 1883f).background(Color(0xCC07090D), RoundedCornerShape(6.dp)))
-                                } else if (current == DeckScreen.Inspect) {
-                                    Canvas(Modifier.rect(g, 372f, 1755f, 755f, 1883f)) { drawRect(Cd.Amber.copy(alpha = 0.35f), blendMode = BlendMode.Plus) }
-                                }
-                                ArtHit(Modifier.rect(g, 372f, 1755f, 755f, 1883f), round = false) {
-                                    if (phase == Phase.Running) vm.toggleInspect() else feedback.reject()
-                                }
-
-                                // kumanda paneli: kapak açılana kadar kapalı, sonra yukarıdan aşağı tarama ile devreye girer
-                                if (panel.value < 0.999f) {
-                                    Canvas(Modifier.rect(g, 0f, 1185f, 1125f, 2000f)) {
-                                        val y = size.height * panel.value
-                                        drawRect(Color(0xFF080B10), Offset(0f, y), Size(size.width, size.height - y))
-                                        val lineH = size.height * 0.05f
-                                        drawRect(
-                                            Brush.verticalGradient(listOf(Color.Transparent, Cd.Cyan.copy(alpha = 0.85f), Cd.Amber.copy(alpha = 0.55f), Color.Transparent), y - lineH, y + lineH * 0.2f),
-                                            Offset(0f, y - lineH), Size(size.width, lineH * 1.2f), blendMode = BlendMode.Plus,
-                                        )
-                                    }
-                                    Box(Modifier.rect(g, 0f, 1185f, 1125f, 2000f).pointerInput(Unit) { detectTapGestures { } })
-                                }
+                                if (!land) PanelOverlays(g, phase, current, panel.value, vm, feedback)
                             }
                         }
 
@@ -522,11 +500,33 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                         }
                     }
                 }
+                }
+                if (land) {
+                    val avW = maxWidth - g.w
+                    val s2 = minOf(avW.value / ART_W, maxHeight.value / 815f)
+                    val g2 = StageGeo((ART_W * s2).dp, (ART_H * s2).dp)
+                    val lidL = caseAnim.lid.value
+                    Box(
+                        Modifier.align(Alignment.CenterEnd).width(avW).fillMaxHeight().background(Color(0xFF05080C)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.size(g2.w, g2.y(815f)).clipToBounds()) {
+                            PanelBackdrop(lidL, Modifier.fillMaxSize())
+                            if (lidL > 0.5f) {
+                                Box(
+                                    Modifier.requiredSize(g2.w, g2.h).offset(0.dp, -g2.y(1185f)).graphicsLayer {
+                                        alpha = if (lidL >= 1f) 1f else ((lidL - 0.5f) * 2f).coerceIn(0f, 1f)
+                                        compositingStrategy = CompositingStrategy.Offscreen
+                                    },
+                                ) { CompositionLocalProvider(LocalDeckImage provides deckImage) { PanelOverlays(g2, phase, current, panel.value, vm, feedback) } }
+                            }
+                        }
+                    }
+                }
             }
-            if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f) {
-                val landBar = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
+            if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f && LocalConfiguration.current.screenWidthDp <= LocalConfiguration.current.screenHeightDp) {
                 ZoomControlBar(
-                    Modifier.align(if (landBar) Alignment.BottomEnd else Alignment.BottomCenter).let { if (landBar) it.width(380.dp) else it }.graphicsLayer { alpha = ((zoom - 1.08f) / 0.25f).coerceIn(0f, 1f) },
+                    Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = ((zoom - 1.08f) / 0.25f).coerceIn(0f, 1f) },
                     onKey = { k ->
                         when (k) {
                             DeckKey.Back -> { val atRoot = vm.stack.value.size <= 1; vm.backFromZoom(); if (atRoot) { manual = null; vm.resetZoom() } }
@@ -574,5 +574,55 @@ private fun Modifier.quadWarp(tl: Float, tr: Float, bl: Float, br: Float): Modif
                 }) { drawLayer(layer) }
             }
         }
+    }
+}
+
+/** Alt kumanda paneli: D-Pad, HOME, KİLİTLE, GERİ, CİHAZI İNCELE ve açılışta panel kapağı. Dikeyde ART_H uzayında, g'ye göre yerleşir. */
+@Composable
+private fun PanelOverlays(g: StageGeo, phase: Phase, current: DeckScreen, panelProgress: Float, vm: DeckViewModel, feedback: Feedback) {
+                                ArtDPad(g) { vm.press(it) }
+                                ArtHit(Modifier.disc(g, 692f, 1452f, 80f), round = true) { vm.press(DeckKey.Home) }
+                                ArtHit(Modifier.disc(g, 912f, 1452f, 80f), round = true) { vm.lockCase() }
+                                ArtBackButton(g) { vm.press(DeckKey.Back) }
+                                // CİHAZI İNCELE: sistem kapalıyken sönük
+                                if (phase != Phase.Running) {
+                                    Box(Modifier.rect(g, 372f, 1755f, 755f, 1883f).background(Color(0xCC07090D), RoundedCornerShape(6.dp)))
+                                } else if (current == DeckScreen.Inspect) {
+                                    Canvas(Modifier.rect(g, 372f, 1755f, 755f, 1883f)) { drawRect(Cd.Amber.copy(alpha = 0.35f), blendMode = BlendMode.Plus) }
+                                }
+                                ArtHit(Modifier.rect(g, 372f, 1755f, 755f, 1883f), round = false) {
+                                    if (phase == Phase.Running) vm.toggleInspect() else feedback.reject()
+                                }
+
+                                // kumanda paneli: kapak açılana kadar kapalı, sonra yukarıdan aşağı tarama ile devreye girer
+                                if (panelProgress < 0.999f) {
+                                    Canvas(Modifier.rect(g, 0f, 1185f, 1125f, 2000f)) {
+                                        val y = size.height * panelProgress
+                                        drawRect(Color(0xFF080B10), Offset(0f, y), Size(size.width, size.height - y))
+                                        val lineH = size.height * 0.05f
+                                        drawRect(
+                                            Brush.verticalGradient(listOf(Color.Transparent, Cd.Cyan.copy(alpha = 0.85f), Cd.Amber.copy(alpha = 0.55f), Color.Transparent), y - lineH, y + lineH * 0.2f),
+                                            Offset(0f, y - lineH), Size(size.width, lineH * 1.2f), blendMode = BlendMode.Plus,
+                                        )
+                                    }
+                                    Box(Modifier.rect(g, 0f, 1185f, 1125f, 2000f).pointerInput(Unit) { detectTapGestures { } })
+                                }
+}
+
+/** Yatay görünümde sağdaki panel arka planı: aynı üç resmin alt kısmı (kasa kilitli / kapak açık / cihaz). */
+@Composable
+private fun PanelBackdrop(lid: Float, modifier: Modifier) {
+    val locked = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_locked)
+    val open = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_open)
+    val deck = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_deck)
+    Canvas(modifier) {
+        val y0 = (locked.height * 1185f / ART_H).toInt()
+        val srcS = androidx.compose.ui.unit.IntSize(locked.width, locked.height - y0)
+        val dst = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())
+        fun draw(img: androidx.compose.ui.graphics.ImageBitmap, a: Float) =
+            drawImage(img, androidx.compose.ui.unit.IntOffset(0, y0), srcS, androidx.compose.ui.unit.IntOffset.Zero, dst, alpha = a, filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
+        if (lid < 0.5f) draw(locked, 1f)
+        if (lid < 0.999f) draw(open, if (lid < 0.5f) lid * 2f else 1f)
+        if (lid > 0.5f) draw(deck, if (lid >= 1f) 1f else ((lid - 0.5f) * 2f).coerceIn(0f, 1f))
     }
 }
