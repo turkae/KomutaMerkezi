@@ -338,6 +338,13 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
         _keyboardFocus.value = false
     }
 
+    /** Zoomsuz ilk görünüme dön. */
+    fun resetZoom() {
+        _zoomLevel.value = 0
+        _manualZoom.value = false
+        _keyboardFocus.value = false
+    }
+
     fun toggleInspect() {
         if (current == DeckScreen.Inspect) back() else navigate(DeckScreen.Inspect)
     }

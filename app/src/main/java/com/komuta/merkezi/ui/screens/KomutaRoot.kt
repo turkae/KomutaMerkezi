@@ -24,7 +24,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -64,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import com.komuta.merkezi.domain.DeckKey
 import com.komuta.merkezi.R
 import kotlin.math.PI
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
@@ -118,6 +129,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val lightMode by container.settings.lightMode.collectAsState()
     val caseAnim = remember { CaseAnim(initiallyOpen = phase != Phase.Locked) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
+    // alt kumanda paneli: kapak açılırken kapalı, açıldıktan sonra tarama efektiyle devreye girer
+    val panel = remember { Animatable(if (phase == Phase.Locked || phase == Phase.Unlocking) 0f else 1f) }
     // 3B doku önbelleğini arka planda hazırla (kapak animasyonu takılmasın)
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runCatching { DeckTextures.get(appContext) } } }
     // klavye ışık motoru
@@ -159,6 +172,19 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                     }
                 }
                 CaseEvent.Key -> {}
+            }
+        }
+    }
+
+    LaunchedEffect(phase) {
+        when (phase) {
+            Phase.Locked, Phase.Unlocking -> panel.snapTo(0f)
+            Phase.Locking -> panel.animateTo(0f, tween(300))
+            else -> if (panel.value < 1f) {
+                snapshotFlow { caseAnim.lid.value }.first { it >= 0.995f }
+                delay(200)
+                feedback.relay()
+                panel.animateTo(1f, tween(1000, easing = FastOutSlowInEasing))
             }
         }
     }
@@ -276,14 +302,18 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     // ---- Zoom -------------------------------------------------------------------------------
     var pinZoom by remember { mutableStateOf(false) }
     LaunchedEffect(phase) { if (phase != Phase.Locked) pinZoom = false }
-    val zoomSpec = when {
+    var manual by remember { mutableStateOf<ZoomSpec?>(null) }
+    LaunchedEffect(zoomLevel, keyboardFocus, phase) { manual = null }
+    val baseSpec = when {
         phase == Phase.Locked && pinZoom -> ZoomSpec(2.6f, 560f / ART_W, 1040f / ART_H)
         keyboardFocus -> ZoomSpec(1.65f, 0.5f, 0.43f)
         manualZoom && zoomLevel == 2 -> ZoomSpec(1.9f, 0.5f, 0.26f)
         manualZoom -> ZoomSpec(1.5f, 0.5f, 0.37f)
         else -> ZoomSpec(1f, 0.5f, 0.5f)
     }
-    val springSpec = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
+    val zoomSpec = manual ?: baseSpec
+    val springSpec = if (manual != null) spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+        else spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
     val zoom by animateFloatAsState(zoomSpec.scale, springSpec, label = "zoom")
     val zx by animateFloatAsState(zoomSpec.cx, springSpec, label = "zx")
     val zy by animateFloatAsState(zoomSpec.cy, springSpec, label = "zy")
@@ -298,7 +328,37 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
         LocalDeck provides vm,
         LocalGlow provides glow,
     ) {
-        Box(Modifier.fillMaxSize().background(Cd.Obsidian)) {
+        val zoomNow by rememberUpdatedState(zoom)
+        val zxNow by rememberUpdatedState(zx)
+        val zyNow by rememberUpdatedState(zy)
+        val canPinch = phase == Phase.Standby || phase == Phase.Booting || phase == Phase.Permissions || phase == Phase.Running
+        Box(
+            Modifier.fillMaxSize().background(Cd.Obsidian).pointerInput(canPinch) {
+                if (!canPinch) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    do {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = ev.changes.filter { it.pressed }
+                        if (down.size >= 2) {
+                            val a = down[0]; val b = down[1]
+                            val d0 = hypot(a.previousPosition.x - b.previousPosition.x, a.previousPosition.y - b.previousPosition.y)
+                            val d1 = hypot(a.position.x - b.position.x, a.position.y - b.position.y)
+                            val mx = (a.position.x + b.position.x - a.previousPosition.x - b.previousPosition.x) / 2f
+                            val my = (a.position.y + b.position.y - a.previousPosition.y - b.previousPosition.y) / 2f
+                            val vw = size.width * 1.08f
+                            val vh = maxOf(size.height.toFloat(), vw * ART_H / ART_W)
+                            val cur = manual ?: ZoomSpec(zoomNow, zxNow, zyNow)
+                            val ratio = if (d0 > 8f && d1 > 8f) d1 / d0 else 1f
+                            val ns = (cur.scale * ratio).coerceIn(1f, 2.8f)
+                            manual = if (ns <= 1.02f) ZoomSpec(1f, 0.5f, 0.5f)
+                            else ZoomSpec(ns, (cur.cx - mx / (vw * cur.scale)).coerceIn(0.05f, 0.95f), (cur.cy - my / (vh * cur.scale)).coerceIn(0.05f, 0.95f))
+                            ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    } while (ev.changes.any { it.pressed })
+                }
+            },
+        ) {
             BoxWithConstraints(
                 Modifier.fillMaxSize().clipToBounds(),
                 contentAlignment = Alignment.Center,
@@ -382,14 +442,15 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 TorchLamp(g, torchGlow)
 
                                 // klavye ışıkları + gerçek tuş bölgeleri
-                                KeyboardLightOverlay(Modifier.rect(g, KB_L - 12f, 806f, KB_R + 14f, 1004f), kbLight)
+                                KeyboardLightOverlay(Modifier.rect(g, 207f, 811f, 887f, 1009f).clip(RoundedCornerShape(g.x(10f))), kbLight)
+                                ArtControls(g, phase == Phase.Running) { vm.toggleZoom(); listOf("ZOOM: NORMAL", "ZOOM: KONTROL", "ZOOM: EKRAN")[vm.zoomLevel.value] }
                                 ArtKeyboard(g, kbLight) { vm.press(it) }
 
                                 // mikro durum LED'leri
                                 LedStrip(leds, glow.coerceAtLeast(0.7f), Modifier.rect(g, 450f, 693f, 690f, 722f))
 
                                 // güç tuşu (referanstaki tuşun üstünde canlı ışık)
-                                PowerButton(powerLight, glow, Modifier.disc(g, 915f, 745f, 56f)) { vm.powerPressed() }
+                                PowerButton(powerLight, glow, Modifier.disc(g, 923f, 747f, 42f)) { vm.powerPressed() }
 
                                 // alt kontrol paneli
                                 ArtDPad(g) { vm.press(it) }
@@ -404,6 +465,20 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 }
                                 ArtHit(Modifier.rect(g, 300f, 1745f, 830f, 1890f), round = false) {
                                     if (phase == Phase.Running) vm.toggleInspect() else feedback.reject()
+                                }
+
+                                // kumanda paneli: kapak açılana kadar kapalı, sonra yukarıdan aşağı tarama ile devreye girer
+                                if (panel.value < 0.999f) {
+                                    Canvas(Modifier.rect(g, 0f, 1185f, 1125f, 2000f)) {
+                                        val y = size.height * panel.value
+                                        drawRect(Color(0xFF080B10), Offset(0f, y), Size(size.width, size.height - y))
+                                        val lineH = size.height * 0.05f
+                                        drawRect(
+                                            Brush.verticalGradient(listOf(Color.Transparent, Cd.Cyan.copy(alpha = 0.85f), Cd.Amber.copy(alpha = 0.55f), Color.Transparent), y - lineH, y + lineH * 0.2f),
+                                            Offset(0f, y - lineH), Size(size.width, lineH * 1.2f), blendMode = BlendMode.Plus,
+                                        )
+                                    }
+                                    Box(Modifier.rect(g, 0f, 1185f, 1125f, 2000f).pointerInput(Unit) { detectTapGestures { } })
                                 }
                             }
                         }
@@ -432,6 +507,19 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                         }
                     }
                 }
+            }
+            if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f) {
+                ZoomControlBar(
+                    Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = ((zoom - 1.08f) / 0.25f).coerceIn(0f, 1f) },
+                    onKey = { vm.press(it) },
+                    onZoomIn = { val c = manual ?: ZoomSpec(zoom, zx, zy); manual = c.copy(scale = (c.scale * 1.25f).coerceIn(1f, 2.8f)) },
+                    onZoomOut = {
+                        val c = manual ?: ZoomSpec(zoom, zx, zy)
+                        val ns = c.scale / 1.25f
+                        manual = if (ns <= 1.05f) null.also { vm.resetZoom() } else c.copy(scale = ns)
+                    },
+                    onReset = { manual = null; vm.resetZoom() },
+                )
             }
             if (phase == Phase.Running && current == DeckScreen.Inspect) Inspect3DOverlay()
             if (phase == Phase.Permissions) PermissionScreen(vm)

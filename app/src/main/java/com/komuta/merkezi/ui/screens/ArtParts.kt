@@ -269,7 +269,7 @@ fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
     }
     Canvas(modifier) {
         fun gray(d: Float): Color { val g = (1f - d).coerceIn(0.06f, 1f); return Color(g, g, g, 1f) }
-        val out = gray(0.88f)
+        val out = gray(0.72f)
         val lit = gray(darkness)
         if (light.darkFrom >= light.litUpTo || light.litUpTo <= 0f) {
             drawRect(out, blendMode = BlendMode.Multiply)
@@ -655,15 +655,19 @@ fun TorchLamp(g: StageGeo, glow: Float) {
 }
 
 
-/** D-Pad'in yanındaki GERİ tuşu: pirinç halkalı, basılınca çöken yuvarlak tuş. */
+/** GERİ tuşu: HOME ve KİLİTLE'nin üstünde, aynı hizada; diğer tuşlar gibi altında etiketi var. */
 @Composable
 fun ArtBackButton(g: StageGeo, onClick: () -> Unit) {
+    Text(
+        "GERİ", color = Color(0xFFE8ECEF), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, fontSize = g.x(24f).value.sp,
+        modifier = Modifier.rect(g, 722f, 1305f, 882f, 1350f),
+    )
     val feedback = LocalFeedback.current
     var down by remember { mutableStateOf(false) }
     val press by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 40 else 140), label = "backPress")
     Box(
         Modifier
-            .disc(g, 528f, 1262f, 46f)
+            .disc(g, 802f, 1255f, 44f)
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     down = true

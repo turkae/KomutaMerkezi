@@ -279,7 +279,7 @@ fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, o
         val r = minOf(size.width, size.height) / 2f
         drawCircle(Color.Black.copy(alpha = 0.6f), r, c + Offset(0f, 2f))
         drawCircle(Brush.linearGradient(listOf(Cd.Titanium1, Cd.Titanium4), Offset.Zero, Offset(size.width, size.height)), r)
-        drawCircle(Color(0xFF05080C), r * (if (pressed) 0.70f else 0.76f), c)
+        drawCircle(Color(0xFF05080C), r * (if (pressed) 0.74f else 0.82f), c)
         drawCircle(color.copy(alpha = 0.35f * level * glow.coerceAtLeast(0.4f)), r * 0.9f, c, style = Stroke(r * 0.18f))
         drawCircle(color.copy(alpha = 0.18f * level), r * 1.25f, c)
         val ic = r * 0.36f

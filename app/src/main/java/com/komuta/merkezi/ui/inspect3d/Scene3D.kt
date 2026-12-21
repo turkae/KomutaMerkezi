@@ -27,7 +27,7 @@ data class V3(val x: Float, val y: Float, val z: Float) {
 }
 
 /** Dokular. CARBON_* karbon fiber parçası (döşenir), diğerleri referans görsellerden kırpılır. */
-enum class Tex { NONE, CARBON, LID_TOP, LID_INNER_SCREENS, LID_FRONT, BASE_FRONT, KEYDECK, CONSOLE }
+enum class Tex { NONE, CARBON, LID_TOP, LID_INNER_SCREENS, LID_FRONT, BASE_FRONT, KEYDECK }
 
 class Face(
     val p: List<V3>,
@@ -49,10 +49,11 @@ data class SceneState(
     val lidAngleDeg: Float = 0f,
     /** Beyaz fener LED'i 0..1 */
     val lamp: Float = 0f,
-    /** Mandal 0 = kilitli, 1 = açık */
-    val latchOpen: Float = 0f,
-    /** Kapalı kilidin kırmızı LED'i / açıkken yeşil */
-    val lockedLedOn: Boolean = true,
+    /** Sol / sağ mandal: 0 = kilitli, 1 = açık (ileri doğru sallanmış) */
+    val latchL: Float = 0f,
+    val latchR: Float = 0f,
+    /** Taşıma kulpu: 0 = aşağı sarkıyor, 1 = yukarı kalkmış */
+    val handle: Float = 0f,
 )
 
 object Palette {
@@ -76,9 +77,6 @@ object Dim {
     const val HL = 5f
     const val HINGE_Y = HB
     const val HINGE_Z = -D / 2f
-    const val CON_Z0 = 13.8f
-    const val CON_Z1 = 32.9f
-    const val CON_H = 2.0f
 }
 
 /** İnşa yardımcıları. */
@@ -103,12 +101,12 @@ private class Builder {
     fun box(
         x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float, color: Int,
         emissive: Float = 0f, shine: Float = 0.2f, skip: Set<String> = emptySet(), xf: (V3) -> V3 = { it }, outXf: (V3) -> V3 = { it },
-        tag: String? = null,
+        tag: String? = null, parent: Int = -1,
     ) {
         fun v(x: Float, y: Float, z: Float) = xf(V3(x, y, z))
         fun f(name: String, out: V3, vararg q: V3) {
             if (name in skip) return
-            quad(q.toList(), outXf(out), color, emissive = emissive, shine = shine, tag = tag)
+            quad(q.toList(), outXf(out), color, emissive = emissive, shine = shine, tag = tag, parent = parent)
         }
         f("+x", V3(1f, 0f, 0f), v(x1, y0, z0), v(x1, y0, z1), v(x1, y1, z1), v(x1, y1, z0))
         f("-x", V3(-1f, 0f, 0f), v(x0, y0, z0), v(x0, y0, z1), v(x0, y1, z1), v(x0, y1, z0))
@@ -168,7 +166,7 @@ object CyberdeckModel {
         val base = Palette.STEEL_DARK
         b.box(-W2, 0f, -D2, W2, HB, D2, base, shine = 0.15f, skip = setOf("+z", "+x", "-x", "-z", "+y"))
         // ön yüz: kilit paneli, kulp, parmak izi, tuş takımı (referans görsel)
-        b.quad(
+        val frontFace = b.quad(
             listOf(V3(-W2, 0f, D2), V3(W2, 0f, D2), V3(W2, HB, D2), V3(-W2, HB, D2)), V3(0f, 0f, 1f), base, Tex.BASE_FRONT,
             listOf(0f to 1f, 1f to 1f, 1f to 0f, 0f to 0f), shine = 0.2f, tag = "front",
         )
@@ -181,7 +179,7 @@ object CyberdeckModel {
             listOf(V3(-W2, HB, -D2), V3(-W2, HB, D2), V3(W2, HB, D2), V3(W2, HB, -D2)), V3(0f, 1f, 0f), 0xFF181C22.toInt(), shine = 0.2f, tag = "baseTop",
         ).let { top ->
             // klavye güvertesi: referans görsel (boru, topuz, klavye, güç tuşu, iz topu)
-            val deckD = Dim.W / 2.78f
+            val deckD = 23.0f
             val z1 = D2 - 0.3f; val z0 = z1 - deckD
             b.quad(
                 listOf(V3(-W2 + 0.4f, HB + 0.02f, z0), V3(-W2 + 0.4f, HB + 0.02f, z1), V3(W2 - 0.4f, HB + 0.02f, z1), V3(W2 - 0.4f, HB + 0.02f, z0)),
@@ -228,16 +226,6 @@ object CyberdeckModel {
         b.box(15.8f, HB, -D2 + 2.8f, 16.4f, HB + 10f, -D2 + 3.4f, Palette.STEEL_DARK, shine = 0.4f, tag = "antenna")
         b.box(18.1f, HB, -D2 + 2.8f, 18.7f, HB + 9f, -D2 + 3.4f, Palette.STEEL_DARK, shine = 0.4f, tag = "antenna")
         @Suppress("UNUSED_VARIABLE") val unused = aTip1 to aTip2
-
-        // ön: mandal LED'leri (referans dokudaki mandalların üstünde; kilitliyken kırmızı, açıkken yeşil)
-        val open = s.latchOpen
-        for (lx in listOf(-12.6f, 12.2f)) {
-            val led = if (s.lockedLedOn) Palette.RED else Palette.GREEN
-            b.quad(
-                listOf(V3(lx - 0.5f, 10.9f, D2 + 0.05f), V3(lx + 0.5f, 10.9f, D2 + 0.05f), V3(lx + 0.5f, 11.8f, D2 + 0.05f), V3(lx - 0.5f, 11.8f, D2 + 0.05f)),
-                V3(0f, 0f, 1f), led, emissive = if (s.lockedLedOn || open > 0.5f) 1f else 0.25f, shine = 0.1f, tag = "lockLed",
-            )
-        }
 
         // ---------------------------------------------------------------- Menteşeler (kapakla birlikte)
         for (sx in listOf(-12f, 12f)) {
@@ -339,22 +327,45 @@ object CyberdeckModel {
         for (kx in listOf(-17.5f, -4.5f, 4.5f, 17.5f)) b.cylX(kx - 1.6f, kx + 1.6f, Dim.HINGE_Y, Dim.HINGE_Z - 0.2f, 1.0f, Palette.STEEL)
         // lastik kapak tamponlari (kapak ust kenar)
         for (sx in listOf(-1f, 1f)) b.box(sx * (W2 - 6f) - 1.5f, HL, 3f, sx * (W2 - 6f) + 1.5f, HL + 0.35f, 4.5f, Palette.RUBBER, shine = 0f, xf = ::lid, outXf = ::lidDir)
-        // ---------------------------------------------------------------- Konsol (D-Pad, HOME, KİLİTLE)
-        val cz0 = Dim.CON_Z0; val cz1 = Dim.CON_Z1; val ch = Dim.CON_H
-        b.box(-W2, 0f, cz0, W2, ch, cz1, Palette.STEEL_DARK, shine = 0.3f, skip = setOf("+y"))
-        b.quad(
-            listOf(V3(-W2, ch, cz0), V3(-W2, ch, cz1), V3(W2, ch, cz1), V3(W2, ch, cz0)), V3(0f, 1f, 0f), Palette.CARBON, Tex.CONSOLE,
-            listOf(0f to 0f, 0f to 1f, 1f to 1f, 1f to 0f), shine = 0.4f, tag = "console",
-        )
-        // konsol cerceve raylari + lastik ayaklar
-        b.box(-W2, ch, cz1 - 0.5f, W2, ch + 0.35f, cz1, Palette.STEEL, shine = 0.5f)
-        b.box(-W2, ch, cz0, -W2 + 0.5f, ch + 0.35f, cz1, Palette.STEEL, shine = 0.5f)
-        b.box(W2 - 0.5f, ch, cz0, W2, ch + 0.35f, cz1, Palette.STEEL, shine = 0.5f)
-        // konsol kablosu
-        for (i in 0 until 4) {
-            val t = i / 3f
-            val cz = cz0 - 0.2f + t * 0f
-            b.box(-1.2f + (i - 1.5f) * 0.5f, 1.6f, cz - 0.8f, -0.8f + (i - 1.5f) * 0.5f, 2.2f, cz + 0.3f, Palette.RUBBER, shine = 0.2f)
+        // ---------------------------------------------------------------- Ön: mandallar ve taşıma kulpu (elle oynar)
+        fun rot(p: V3, piv: V3, ang: Float): V3 {
+            val dy = p.y - piv.y; val dz = p.z - piv.z
+            val c = cos(ang); val sn = sin(ang)
+            return V3(p.x, piv.y + dy * c + dz * sn, piv.z + dz * c - dy * sn)
+        }
+        fun rotD(d: V3, ang: Float): V3 { val c = cos(ang); val sn = sin(ang); return V3(d.x, d.y * c + d.z * sn, d.z * c - d.y * sn) }
+        val zf = D2
+        for ((cx, open) in listOf(-12.6f to s.latchL, 12.2f to s.latchR)) {
+            val piv = V3(cx, 7.9f, zf + 0.3f)
+            val ang = -(open * 62f) * PI.toFloat() / 180f
+            val xf = { p: V3 -> rot(p, piv, ang) }; val oxf = { d: V3 -> rotD(d, ang) }
+            // sabit taban plakası + mafsal
+            b.box(cx - 2.0f, 7.0f, zf, cx + 2.0f, 8.6f, zf + 0.22f, Palette.STEEL_DARK, shine = 0.5f, parent = frontFace)
+            b.cylX(cx - 1.7f, cx + 1.7f, 7.9f, zf + 0.3f, 0.34f, Palette.STEEL)
+            // kol: gövde + üst halka + kırmızı/yeşil LED
+            b.box(cx - 1.5f, 7.9f, zf + 0.06f, cx + 1.5f, 12.5f, zf + 0.5f, Palette.STEEL, shine = 0.55f, xf = xf, outXf = oxf, parent = frontFace)
+            b.box(cx - 1.1f, 8.4f, zf + 0.5f, cx + 1.1f, 10.0f, zf + 0.62f, Palette.STEEL_DARK, shine = 0.4f, xf = xf, outXf = oxf, parent = frontFace)
+            b.box(cx - 1.25f, 11.7f, zf + 0.5f, cx + 1.25f, 12.3f, zf + 0.7f, Palette.STEEL_DARK, shine = 0.6f, xf = xf, outXf = oxf, parent = frontFace)
+            val led = if (open > 0.5f) Palette.GREEN else Palette.RED
+            b.quad(
+                listOf(xf(V3(cx - 0.5f, 10.4f, zf + 0.63f)), xf(V3(cx + 0.5f, 10.4f, zf + 0.63f)), xf(V3(cx + 0.5f, 11.3f, zf + 0.63f)), xf(V3(cx - 0.5f, 11.3f, zf + 0.63f))),
+                oxf(V3(0f, 0f, 1f)), led, emissive = 1f, shine = 0.1f, parent = frontFace, tag = "lockLed",
+            )
+        }
+        run {
+            val piv = V3(0f, 7.3f, zf + 0.5f)
+            val ang = s.handle * 80f * PI.toFloat() / 180f
+            val xf = { p: V3 -> rot(p, piv, ang) }; val oxf = { d: V3 -> rotD(d, ang) }
+            val leather = 0xFF111316.toInt()
+            for (cx in listOf(-8.1f, 8.1f)) {
+                b.box(cx - 1.35f, 6.0f, zf, cx + 1.35f, 8.6f, zf + 0.7f, 0xFF8A6B30.toInt(), shine = 0.7f, parent = frontFace)
+                b.cylX(cx - 1.5f, cx + 1.5f, 7.3f, zf + 0.5f, 0.55f, Palette.STEEL)
+                b.box(cx - 0.85f, 2.2f, zf + 0.12f, cx + 0.85f, 7.3f, zf + 0.95f, leather, shine = 0.3f, xf = xf, outXf = oxf, parent = frontFace)
+                b.box(cx - 0.95f, 6.2f, zf + 0.05f, cx + 0.95f, 7.5f, zf + 1.05f, Palette.STEEL, shine = 0.6f, xf = xf, outXf = oxf, parent = frontFace)
+            }
+            b.box(-8.95f, 0.8f, zf + 0.1f, 8.95f, 3.3f, zf + 1.25f, leather, shine = 0.3f, xf = xf, outXf = oxf, parent = frontFace)
+            // dikiş çizgisi
+            b.box(-7.8f, 2.0f, zf + 1.25f, 7.8f, 2.22f, zf + 1.3f, 0xFF3A3F47.toInt(), shine = 0.2f, xf = xf, outXf = oxf, parent = frontFace)
         }
         return b.faces
     }
@@ -365,22 +376,25 @@ object CyberdeckModel {
         return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
-    /** Dünya koordinatında ilgi noktası (hotspot) konumları. */
+    /** Dünya koordinatında önemli noktalar (fener LED'i, elle oynayan parçalar). */
     fun anchors(s: SceneState): List<Anchor> {
         val a = (s.lidAngleDeg * PI / 180.0).toFloat()
         val ca = cos(a); val sa = sin(a)
         fun lid(p: V3) = V3(p.x, Dim.HINGE_Y + p.y * ca + p.z * sa, Dim.HINGE_Z + p.z * ca - p.y * sa)
         val sh = Dim.W / 2.2f
         val lampZ = (3f + sh + Dim.D) / 2f
+        fun rot(p: V3, piv: V3, ang: Float): V3 {
+            val dy = p.y - piv.y; val dz = p.z - piv.z
+            return V3(p.x, piv.y + dy * cos(ang) + dz * sin(ang), piv.z + dz * cos(ang) - dy * sin(ang))
+        }
+        val zf = Dim.D / 2f
+        val hp = rot(V3(0f, 2.05f, zf + 0.5f), V3(0f, 7.3f, zf + 0.5f), s.handle * 80f * PI.toFloat() / 180f)
+        fun lp(cx: Float, open: Float) = rot(V3(cx, 10.2f, zf + 0.3f), V3(cx, 7.9f, zf + 0.3f), -(open * 62f) * PI.toFloat() / 180f)
         return listOf(
-            Anchor("EKRANLAR", lid(V3(0f, 0f, 3f + sh / 2f))),
-            Anchor("KLAVYE", V3(0f, Dim.HB, 3.5f)),
             Anchor("FENER LED", lid(V3(0f, -0.1f, lampZ))),
-            Anchor("MENTEŞE", V3(12f, Dim.HB + 0.8f, Dim.HINGE_Z)),
-            Anchor("PORT", V3(Dim.W / 2f, 7.8f, 0f)),
-            Anchor("ANTEN", V3(16.1f, Dim.HB + 10f, -Dim.D / 2f + 3f)),
-            Anchor("KONSOL", V3(-8.5f, Dim.CON_H, 21.0f)),
-            Anchor("KİLİT", V3(0f, 6.5f, Dim.D / 2f + 0.3f)),
+            Anchor("KULP", hp),
+            Anchor("MANDAL_SOL", lp(-12.6f, s.latchL)),
+            Anchor("MANDAL_SAG", lp(12.2f, s.latchR)),
         )
     }
 }

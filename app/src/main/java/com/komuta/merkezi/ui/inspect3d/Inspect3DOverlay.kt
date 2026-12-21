@@ -8,6 +8,7 @@ import android.graphics.Path
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -86,7 +87,7 @@ internal class TextureSet(context: android.content.Context) {
         val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
         val sources = HashMap<String, Bitmap?>()
         fun src(name: String): Bitmap? = sources.getOrPut(name) {
-            val id = when (name) { TexRects.ART_LOCKED -> R.drawable.art_locked; else -> R.drawable.art_deck }
+            val id = when (name) { TexRects.ART_LOCKED -> R.drawable.art_locked; TexRects.ART_FRONT -> R.drawable.art_front; else -> R.drawable.art_deck }
             BitmapFactory.decodeResource(context.resources, id, opts)
         }
         for (t in Tex.entries) {
@@ -198,7 +199,7 @@ private class ViewAnim(
     val yaw1: Float, val pitch1: Float, val dist1: Float, val tgt1: V3, val dur: Float,
 ) { var t = 0f }
 
-private val HOME_TGT = V3(0f, 6f, 9f)
+private val HOME_TGT = V3(0f, 8f, 0f)
 
 /**
  * CİHAZI İNCELE: cihazın tam 3B modeli.
@@ -218,9 +219,10 @@ fun Inspect3DOverlay() {
     var dist by remember { mutableFloatStateOf(58f) }
     var tgt by remember { mutableStateOf(HOME_TGT) }
     var autoSpin by remember { mutableStateOf(false) }
-    var selected by remember { mutableIntStateOf(-1) }
     val lid = remember { Animatable(100f) }
-    val latch = remember { Animatable(1f) }
+    val latchL = remember { Animatable(1f) }
+    val latchR = remember { Animatable(1f) }
+    val handle = remember { Animatable(0f) }
     var busy by remember { mutableStateOf(false) }
     var spinVel by remember { mutableFloatStateOf(0f) }
     var pitchVel by remember { mutableFloatStateOf(0f) }
@@ -248,7 +250,7 @@ fun Inspect3DOverlay() {
         while (target - yaw < -180f) target += 360f
         anim = ViewAnim(yaw, pitch, dist, tgt, target, p, d, t, dur)
     }
-    fun reset() { selected = -1; goTo(28f, 24f, 58f) }
+    fun reset() { goTo(28f, 24f, 58f) }
 
     // kare döngüsü: hazır görünüm animasyonu, süzülme (inertia), otomatik dönüş
     LaunchedEffect(Unit) {
@@ -287,16 +289,28 @@ fun Inspect3DOverlay() {
                 feedback.lidMotor()
                 lid.animateTo(0f, tween(1300, easing = FastOutSlowInEasing))
                 feedback.latchClose()
-                latch.animateTo(0f, tween(260))
+                launch { latchL.animateTo(0f, spring(0.55f, 600f)) }
+                latchR.animateTo(0f, spring(0.55f, 600f))
             } else {
                 feedback.latchOpen()
-                latch.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
-                delay(120)
+                launch { latchL.animateTo(1f, spring(0.5f, 500f)) }
+                launch { delay(70); latchR.animateTo(1f, spring(0.5f, 500f)) }
+                delay(420)
                 feedback.lidMotor()
                 lid.animateTo(100f, tween(1400, easing = FastOutSlowInEasing))
             }
             busy = false
         }
+    }
+    fun flipLatch(a: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>) {
+        val open = a.targetValue < 0.5f
+        if (open) feedback.latchOpen() else feedback.latchClose()
+        scope.launch { a.animateTo(if (open) 1f else 0f, spring(0.45f, 520f)) }
+    }
+    fun flipHandle() {
+        val up = handle.targetValue < 0.5f
+        feedback.button()
+        scope.launch { handle.animateTo(if (up) 1f else 0f, spring(0.38f, 90f)) }
     }
     fun zoomBy(f: Float) { anim = null; dist = (dist * f).coerceIn(24f, 120f); feedback.dial() }
 
@@ -329,14 +343,14 @@ fun Inspect3DOverlay() {
                         onDoubleTap = { reset(); feedback.button() },
                         onTap = { pos ->
                             val hit = anchorPx.minByOrNull { hypot(it.second - pos.x, it.third - pos.y) }
-                            if (hit != null && hypot(hit.second - pos.x, hit.third - pos.y) < 48f * density.density) {
-                                if (selected == hit.first) selected = -1 else {
-                                    selected = hit.first
-                                    val an = CyberdeckModel.anchors(SceneState(lid.value, lamp, latch.value, latch.value < 0.5f))[hit.first]
-                                    goTo(yaw, pitch.coerceIn(14f, 60f), 34f, V3(an.p.x * 0.6f, an.p.y * 0.8f + 2f, an.p.z * 0.6f), 0.5f)
+                            if (hit != null && hypot(hit.second - pos.x, hit.third - pos.y) < 44f * density.density) {
+                                when (hit.first) {
+                                    1 -> flipHandle()
+                                    2 -> flipLatch(latchL)
+                                    3 -> flipLatch(latchR)
+                                    else -> {}
                                 }
-                                feedback.dial()
-                            } else selected = -1
+                            }
                         },
                     )
                 }
@@ -389,20 +403,14 @@ fun Inspect3DOverlay() {
                 },
         ) {
             val w = size.width; val h = size.height
-            val state = SceneState(lid.value, lamp, latch.value.coerceIn(0f, 1f), latch.value < 0.5f)
+            val state = SceneState(lid.value, lamp, latchL.value, latchR.value, handle.value)
             val cam = Camera(yaw, pitch, dist, tgt)
             val proj = renderDeck(textures, state, cam, grid = true)
-            // ilgi noktaları
+            // dokunma noktaları (görünmez): kulp ve mandallar
             anchorPx.clear()
             for ((i, an) in CyberdeckModel.anchors(state).withIndex()) {
                 val p = proj.project(an.p) ?: continue
                 anchorPx += Triple(i, p.first, p.second)
-                val sel = i == selected
-                val col = if (sel) Cd.Amber else Cd.Cyan
-                val r = 8.dp.toPx()
-                drawCircle(col.copy(alpha = 0.16f), r * 1.8f, Offset(p.first, p.second))
-                drawCircle(col, r, Offset(p.first, p.second), style = Stroke(2f))
-                drawCircle(col, r * 0.28f, Offset(p.first, p.second))
             }
         }
 
@@ -415,28 +423,17 @@ fun Inspect3DOverlay() {
                     HudButton("⌂ ANA", Cd.Cyan, Modifier.width(96.dp)) { feedback.button(); deck.home() }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HudButton("ÖN", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); selected = -1; goTo(0f, 20f, 56f) }
-                    HudButton("ARKA", Cd.Cyan, Modifier.weight(1.2f), small = true) { feedback.button(); selected = -1; goTo(180f, 20f, 64f) }
-                    HudButton("SOL", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); selected = -1; goTo(-90f, 18f, 66f) }
-                    HudButton("SAĞ", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); selected = -1; goTo(90f, 18f, 66f) }
-                    HudButton("ÜST", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); selected = -1; goTo(0f, 86f, 68f) }
+                    HudButton("ÖN", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); goTo(0f, 20f, 56f) }
+                    HudButton("ARKA", Cd.Cyan, Modifier.weight(1.2f), small = true) { feedback.button(); goTo(180f, 20f, 64f) }
+                    HudButton("SOL", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); goTo(-90f, 18f, 66f) }
+                    HudButton("SAĞ", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); goTo(90f, 18f, 66f) }
+                    HudButton("ÜST", Cd.Cyan, Modifier.weight(1f), small = true) { feedback.button(); goTo(0f, 86f, 68f) }
                     HudButton("3/4", Cd.Amber, Modifier.weight(1f), small = true) { feedback.button(); reset() }
                 }
-                Text("tek parmak: döndür · iki parmak: yakınlaş/kaydır · çift dokun: sıfırla", style = hudText(9, Cd.TextDim, mono = true), maxLines = 1)
+                Text("tek parmak: döndür · iki parmak: yakınlaş/kaydır · kulp ve mandallara dokun: oynat", style = hudText(9, Cd.TextDim, mono = true), maxLines = 1)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val info = infoFor(selected, caps, stats, ble.scanning, wifi.scanning, nfc.reading, flipper.status.name, lightMode.name, glowPct, torch.lit, lid.value, if (bioOn) "ETKİN (parmak izi + PIN)" else "KAPALI (yalnız PIN)")
-                if (info != null) {
-                    Column(
-                        Modifier.fillMaxWidth().background(Color(0xE6070D14), RoundedCornerShape(8.dp)).border(1.dp, Cd.Amber.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(info.first, style = hudText(13, Cd.Amber, FontWeight.Bold, mono = true))
-                        for (line in info.second) Text(line, style = hudText(11, Cd.Text, mono = true))
-                    }
-                } else {
-                    Telemetry(caps, stats, ble.scanning, wifi.scanning, nfc.reading, flipper.status.name)
-                }
+                Telemetry(caps, stats, ble.scanning, wifi.scanning, nfc.reading, flipper.status.name)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HudButton(if (lid.value > 50f) "KAPAĞI KAPAT" else "KAPAĞI AÇ", Cd.Cyan, Modifier.weight(1.4f), enabled = !busy) { toggleLid() }
                     HudButton(if (torch.lit) "FENER ●" else "FENER ○", if (torch.lit) Cd.Green else Cd.Amber, Modifier.weight(1f)) {
@@ -511,7 +508,6 @@ private fun Telemetry(
             "CPU %${"%.0f".format(stats?.appCpuPercent ?: 0f)} · RAM %${stats?.ramUsedPercent ?: 0} · PİL %${stats?.batteryPercent ?: 0}${if (stats?.charging == true) " ⚡" else ""} · ${"%.1f".format(stats?.batteryTempC ?: 0f)}°C",
             style = hudText(10, Cd.Cyan, mono = true), maxLines = 1,
         )
-        Text("Noktalara dokunarak parçaların gerçek durumunu gör", style = hudText(9, Cd.TextDim, mono = true))
     }
 }
 
@@ -527,39 +523,10 @@ private fun Dot(label: String, st: Int) {
     }
 }
 
-private fun infoFor(
-    idx: Int, caps: com.komuta.merkezi.data.hardware.Capabilities, stats: com.komuta.merkezi.data.hardware.SystemStats?,
-    bleScan: Boolean, wifiScan: Boolean, nfcRead: Boolean, flipper: String, light: String, glow: Int, torchLit: Boolean, lid: Float, bio: String,
-): Pair<String, List<String>>? {
-    val names = CyberdeckModel.anchors(SceneState())
-    if (idx !in names.indices) return null
-    fun onoff(b: Boolean) = if (b) "AÇIK" else "KAPALI"
-    return when (names[idx].name) {
-        "EKRANLAR" -> "EKRANLAR" to listOf("3 OLED panel: orta ana ekran + iki yan kısayol paneli", "Ekran parlaklığı ve tarama çizgileri Ayarlar'dan değişir")
-        "KLAVYE" -> "MEKANİK KLAVYE" to listOf("84 tuşlu, her tuş gerçek ve işlevsel (Türkçe Q)", "Arka ışık modu: $light · parlaklık %$glow")
-        "FENER LED" -> "BEYAZ FENER LED" to listOf(
-            "Durum: ${if (torchLit) "YANIYOR" else "SÖNÜK"}",
-            if (caps.hasFlash) "Telefonun gerçek kamera flaşına bağlı (açık/strobe/SOS)" else "Bu telefonda flaş donanımı yok",
-        )
-        "MENTEŞE" -> "KAPAK MENTEŞESİ" to listOf("Kapak açıklığı: ${lid.toInt()}°", "Kapak açılırken mandallar önce serbest kalır")
-        "PORT" -> "YAN PANEL" to listOf(
-            "USB-C ve 3,5 mm bağlantı yuvaları",
-            "Pil: %${stats?.batteryPercent ?: 0} ${if (stats?.charging == true) "(şarj oluyor)" else "(şarjda değil)"} · ${"%.1f".format(stats?.batteryTempC ?: 0f)}°C · ${"%.2f".format(stats?.batteryVoltageV ?: 0f)} V",
-        )
-        "ANTEN" -> "ANTENLER" to listOf(
-            "Bluetooth LE: ${if (!caps.hasBle) "YOK" else if (bleScan) "TARIYOR" else onoff(caps.bluetoothOn)}",
-            "WiFi: ${if (!caps.hasWifi) "YOK" else if (wifiScan) "TARIYOR" else if (stats?.wifiRssi != null) "${stats?.wifiRssi} dBm" else onoff(caps.wifiOn)}",
-            "NFC: ${if (!caps.hasNfc) "YOK" else if (nfcRead) "OKUYOR" else onoff(caps.nfcOn)} · Flipper: $flipper",
-        )
-        "KONSOL" -> "KONTROL KONSOLU" to listOf("D-Pad, OK, HOME ve KİLİTLE: gerçek kumandalar", "Kızılötesi vericisi: ${if (caps.hasIr) "VAR" else "YOK"}")
-        else -> "KİLİT SİSTEMİ" to listOf("Parmak izi + PIN (Android Keystore AES-256-GCM)", "Biyometri: $bio")
-    }
-}
-
-
 /**
- * Kilit açılırken/kapanırken kapağın gerçek menteşe hareketi: kasa 3B modelle çizilir, kapak arka menteşeden
- * ön tarafa doğru kalkar. Uçlarda referans görsellere yumuşak geçiş yapılır.
+ * Kilit açılırken/kapanırken kapağın gerçek menteşe hareketi: yalnızca çanta 3B modelle çizilir
+ * (kumanda tablası yok), mandallar önce bırakır, kapak arka menteşeden ön tarafa doğru kalkar.
+ * Uçlarda referans görsellere yumuşak geçiş yapılır.
  */
 @Composable
 fun CaseOpening3D(lid: Float, latch: Float, modifier: Modifier = Modifier) {
@@ -570,7 +537,8 @@ fun CaseOpening3D(lid: Float, latch: Float, modifier: Modifier = Modifier) {
         drawRect(Brush.verticalGradient(listOf(Color(0xFF070B11), Color(0xFF0E1621), Color(0xFF070B11))))
         val ang = (lid * 100f).coerceIn(0f, 100f)
         val e = lid.coerceIn(0f, 1f)
-        val cam = Camera(0f, 27f - 6f * e, 58f, V3(0f, 9f + 3f * e, 12f))
-        renderDeck(textures, SceneState(ang, 0f, latch.coerceIn(0f, 1f), latch < 0.5f), cam, grid = false)
+        val lt = latch.coerceIn(0f, 1f)
+        val cam = Camera(0f, 24f - 4f * e, 56f, V3(0f, 8f + 4f * e, 0f))
+        renderDeck(textures, SceneState(ang, 0f, lt, lt, 0f), cam, grid = false)
     }
 }
