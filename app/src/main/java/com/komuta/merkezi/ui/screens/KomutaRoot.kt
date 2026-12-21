@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -355,8 +357,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val d1 = hypot(a.position.x - b.position.x, a.position.y - b.position.y)
                             val mx = (a.position.x + b.position.x - a.previousPosition.x - b.previousPosition.x) / 2f
                             val my = (a.position.y + b.position.y - a.previousPosition.y - b.previousPosition.y) / 2f
-                            val vw = size.width * 1.08f
-                            val vh = maxOf(size.height.toFloat(), vw * ART_H / ART_W)
+                            val landP = size.width > size.height
+                            val vw = if (landP) size.height * ART_W / ART_H else size.width * 1.08f
+                            val vh = if (landP) size.height.toFloat() else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
                             val cur = manual ?: ZoomSpec(zoomNow, zxNow, zyNow)
                             val ratio = if (d0 > 8f && d1 > 8f) d1 / d0 else 1f
                             val ns = (cur.scale * ratio).coerceIn(1f, 2.8f)
@@ -374,9 +377,11 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
             ) {
                 // tam ekran: sahne ekranı boşluksuz doldurur (yanlardan hafif kırpılır, dikeyde esner)
                 val ratio = ART_H / ART_W
-                val sw = maxWidth * 1.08f
-                val g = StageGeo(sw, maxOf(maxHeight, sw * ratio))
-                Box(Modifier.requiredSize(g.w, g.h).clipToBounds().background(Color.Black)) {
+                // yatay ekran (telefon yan / tablet): cihaz oranı bozulmadan ekran yüksekliğine sığar, ortalanır
+                val land = maxWidth > maxHeight
+                val sw = if (land) maxHeight / ratio else maxWidth * 1.08f
+                val g = StageGeo(sw, if (land) maxHeight else maxOf(maxHeight, sw * ratio))
+                Box(Modifier.requiredSize(g.w, g.h).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0f)
@@ -519,8 +524,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 }
             }
             if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f) {
+                val landBar = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
                 ZoomControlBar(
-                    Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = ((zoom - 1.08f) / 0.25f).coerceIn(0f, 1f) },
+                    Modifier.align(if (landBar) Alignment.BottomEnd else Alignment.BottomCenter).let { if (landBar) it.width(380.dp) else it }.graphicsLayer { alpha = ((zoom - 1.08f) / 0.25f).coerceIn(0f, 1f) },
                     onKey = { k ->
                         when (k) {
                             DeckKey.Back -> { val atRoot = vm.stack.value.size <= 1; vm.backFromZoom(); if (atRoot) { manual = null; vm.resetZoom() } }

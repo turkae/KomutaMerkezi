@@ -474,7 +474,7 @@ fun Inspect3DOverlay() {
                 Text("tek parmak: döndür · iki parmak: yakınlaş/kaydır · kulp ve mandallara dokun: oynat", style = hudText(9, Cd.TextDim, mono = true), maxLines = 1)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Telemetry(caps, stats, ble.scanning, wifi.scanning, nfc.reading, flipper.status.name)
+                if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 560) Telemetry(caps, stats, ble.scanning, wifi.scanning, nfc.reading, flipper.status.name)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HudButton(if (lid.value > 50f) "KAPAĞI KAPAT" else "KAPAĞI AÇ", Cd.Cyan, Modifier.weight(1.4f), enabled = !busy) { toggleLid() }
                     HudButton(if (lampOn) "FENER ●" else "FENER ○", if (lampOn) Cd.Green else Cd.Amber, Modifier.weight(1f)) {
