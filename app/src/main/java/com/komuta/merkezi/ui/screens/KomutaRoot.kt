@@ -282,7 +282,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
 
     val caseState by vm.case.collectAsState()
     val torchState by container.torch.state.collectAsState()
-    val torchGlow by animateFloatAsState(if (torchState.lit) 1f else 0f, tween(if (torchState.lit) 80 else 300), label = "torchGlowRoot")
+    val torchGlow by animateFloatAsState(if (torchState.lit) 1f else 0f, tween(if (torchState.lit) 50 else 260), label = "torchGlowRoot")
 
     CompositionLocalProvider(
         LocalFeedback provides feedback,
@@ -370,25 +370,12 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 }
                                 OledScreen(Modifier.rect(g, 933f, 210f, 1062f, 620f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
 
-                                // fener açıkken kasanın üstüne taşan sıcak beyaz parlama
-                                if (torchGlow > 0.01f) {
-                                    Canvas(Modifier.fillMaxSize()) {
-                                        val k = size.width / ART_W
-                                        val ctr = Offset(560f * k, 400f * k)
-                                        drawRect(
-                                            Brush.radialGradient(
-                                                listOf(Color.White.copy(alpha = 0.55f * torchGlow), Color(0xFFFFE6A0).copy(alpha = 0.28f * torchGlow), Color.Transparent),
-                                                ctr, 1100f * k,
-                                            ),
-                                            blendMode = BlendMode.Plus,
-                                        )
-                                    }
-                                }
+                                // gövdeye gömülü beyaz fener LED'i (gerçek flaşla senkron)
+                                TorchLamp(g, torchGlow)
 
                                 // klavye ışıkları + gerçek tuş bölgeleri
                                 KeyboardLightOverlay(Modifier.rect(g, KB_L - 12f, 806f, KB_R + 14f, 1004f), kbLight)
-                                Box(Modifier.rect(g, KB_L, KB_T, KB_R, KB_B)) { ArtKeyboard(Modifier.fillMaxSize(), kbLight) { vm.press(it) } }
-                                ArtHit(Modifier.disc(g, 266f, 826f, 24f), round = true) { vm.press(DeckKey.Esc) }
+                                ArtKeyboard(g, kbLight) { vm.press(it) }
 
                                 // mikro durum LED'leri
                                 LedStrip(leds, glow.coerceAtLeast(0.7f), Modifier.rect(g, 450f, 693f, 690f, 722f))

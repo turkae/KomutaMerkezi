@@ -13,6 +13,12 @@ sealed interface DeckKey {
     data object Enter : DeckKey
     data object Backspace : DeckKey
     data class Text(val value: String) : DeckKey
+    /** F1..F12 */
+    data class Fn(val n: Int) : DeckKey
+    /** Tab, Del, Home, End, PgUp, PgDn, AltTab, AltF4 */
+    data class Special(val name: String) : DeckKey
+    /** Ctrl+harf */
+    data class Chord(val letter: String) : DeckKey
 }
 
 enum class DeckScreen(val title: String) {

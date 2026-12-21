@@ -358,8 +358,40 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
                     else -> _keys.tryEmit(key)
                 }
             is DeckKey.Text -> if (!_keyboardFocus.value && !hotkey(key.value)) _keys.tryEmit(key)
+            is DeckKey.Fn -> functionKey(key.n)
+            is DeckKey.Special -> when (key.name) {
+                "ALTTAB" -> back()
+                "ALTF4" -> shutdown()
+                "PGUP" -> repeat(5) { _keys.tryEmit(DeckKey.Up) }
+                "PGDN" -> repeat(5) { _keys.tryEmit(DeckKey.Down) }
+                else -> _keys.tryEmit(key)
+            }
             else -> _keys.tryEmit(key)
         }
+    }
+
+    /** F1..F12: her zaman aynı işi yapan gerçek işlev tuşları. */
+    private fun functionKey(n: Int) {
+        val target = when (n) {
+            1 -> { home(); return }
+            2 -> DeckScreen.Terminal
+            3 -> DeckScreen.Notepad
+            4 -> DeckScreen.Calculator
+            5 -> DeckScreen.Apps
+            6 -> {
+                val t = c.torch
+                t.apply(if (t.state.value.lit) com.komuta.merkezi.data.hardware.TorchMode.OFF else com.komuta.merkezi.data.hardware.TorchMode.ON)
+                return
+            }
+            7 -> DeckScreen.WifiMenu
+            8 -> DeckScreen.Bluetooth
+            9 -> DeckScreen.Errors
+            10 -> DeckScreen.Inspect
+            11 -> { toggleZoom(); return }
+            12 -> DeckScreen.Settings
+            else -> return
+        }
+        if (current != target) navigate(target)
     }
 
     /** Metin girişi beklemeyen ekranlarda klavye harfleri kısayoldur. true = tüketildi. */

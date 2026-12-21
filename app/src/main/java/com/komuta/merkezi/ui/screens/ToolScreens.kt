@@ -100,6 +100,24 @@ fun NotepadScreen() {
                 } else cursor = text.length
             }
             DeckKey.Esc -> deck.back()
+            is DeckKey.Special -> when (key.name) {
+                "DEL" -> if (cursor < text.length) { deck.setKeyboardFocus(true); text = text.removeRange(cursor, cursor + 1) }
+                "TAB" -> { deck.setKeyboardFocus(true); insert("    ") }
+                "HOME" -> cursor = text.lastIndexOf('\n', (cursor - 1).coerceAtLeast(0)).let { if (cursor == 0 || it < 0) 0 else it + 1 }
+                "END" -> cursor = text.indexOf('\n', cursor).let { if (it < 0) text.length else it }
+                else -> {}
+            }
+            is DeckKey.Chord -> when (key.letter) {
+                "c" -> { copyText(context, "Not", text); feedback.confirm(); info = "KOPYALANDI" }
+                "x" -> { copyText(context, "Not", text); text = ""; cursor = 0; feedback.confirm(); info = "KESİLDİ" }
+                "a" -> { cursor = text.length; info = "SON SATIRA GİDİLDİ" }
+                "v" -> {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    val clip = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                    if (clip.isNotEmpty()) { deck.setKeyboardFocus(true); insert(clip); info = "YAPIŞTIRILDI" }
+                }
+                else -> {}
+            }
             else -> {}
         }
     }
@@ -118,7 +136,7 @@ fun NotepadScreen() {
             ToolChip("TEMİZLE", Cd.Red) { text = ""; cursor = 0; feedback.toggle(); info = "TEMİZLENDİ" }
             Text(info ?: "OTOMATİK KAYIT ✓", style = hudText(8, Cd.Green, mono = true), modifier = Modifier.weight(1f), maxLines = 1)
         }
-        KeyHint("klavyeyle yaz · ←→↑↓ imleç · ESC çık")
+        KeyHint("yaz · ←→↑↓ imleç · DEL/HOME/END · CTRL+C/V/X · ESC çık")
     }
 }
 
@@ -238,10 +256,10 @@ fun CalculatorScreen() {
                     in "0123456789".map { it.toString() } -> append(v)
                     ".", "," -> append(".")
                     "-" -> append("-")
-                    "a" -> append("+")
-                    "x" -> append("×")
-                    "b" -> append("÷")
-                    "p" -> press("%")
+                    "+" -> append("+")
+                    "*", "x" -> append("×")
+                    "/" -> append("÷")
+                    "%" -> press("%")
                     "c" -> clear()
                     else -> {}
                 }
@@ -265,7 +283,7 @@ fun CalculatorScreen() {
                     style = hudText(10, if (error) Cd.Red else Cd.Cyan, mono = true), maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(),
                 )
             }
-            KeyHint("0-9 . - yaz · A:+ X:× B:÷ P:% · C sil · ENTER =")
+            KeyHint("0-9 · - · Shift+4 + · * × · Shift+7 ÷ · Shift+5 % · C sil · ENTER =")
         }
         val rows = listOf(
             listOf("C", "⌫", "%", "÷"), listOf("7", "8", "9", "×"), listOf("4", "5", "6", "-"),

@@ -103,89 +103,146 @@ private val KeyDark = Color(0xFF05070A)
 // Klavye: görsel referanstaki klavyenin üstünde şeffaf, gerçek tuş bölgeleri + reaktif ışık
 // ---------------------------------------------------------------------------------------------
 
-private enum class Kind { Char, Esc, Backspace, Enter, Shift, Space, Up, Down, Left, Right, Gap }
-private data class KeyDef(val label: String, val kind: Kind = Kind.Char, val weight: Float = 1f)
-
 private val TR = Locale("tr", "TR")
 
-private val keyRows: List<List<KeyDef>> = listOf(
-    listOf(KeyDef("ESC", Kind.Esc)) + "1234567890".map { KeyDef(it.toString()) } + KeyDef("⌫", Kind.Backspace),
-    "QWERTYUIOPĞÜ".map { KeyDef(it.toString()) },
-    "ASDFGHJKLŞİ".map { KeyDef(it.toString()) } + KeyDef("⏎", Kind.Enter),
-    listOf(KeyDef("⇧", Kind.Shift)) + "ZXCVBNMÖÇ".map { KeyDef(it.toString()) } + listOf(KeyDef("."), KeyDef("-")),
-    listOf(
-        KeyDef("", Kind.Gap, 0.218f * 12f), KeyDef("", Kind.Space, 0.404f * 12f), KeyDef("", Kind.Gap, 0.15f * 12f),
-        KeyDef("←", Kind.Left, 0.057f * 12f), KeyDef("↑", Kind.Up, 0.057f * 12f),
-        KeyDef("↓", Kind.Down, 0.057f * 12f), KeyDef("→", Kind.Right, 0.057f * 12f),
-    ),
+/** Işık katmanının kapsadığı klavye bölgesi (referans uzayı). */
+const val KB_L = 232f
+const val KB_R = 890f
+
+// Referans klavyedeki her tuş: (kimlik, merkez-x, satır, genişlik). Piksel değerleri klavye kırpımında ölçüldü (1.728x).
+private data class KeyHit(val id: String, val px: Float, val row: Int, val pw: Float = 60f)
+
+private val KB_ROW_Y = floatArrayOf(62f, 118f, 172f, 225f, 276f, 335f)
+private val KB_ROW_H = floatArrayOf(52f, 52f, 52f, 52f, 52f, 58f)
+
+private val keyHits: List<KeyHit> = buildList {
+    fun row(r: Int, vararg k: Triple<String, Float, Float>) = k.forEach { add(KeyHit(it.first, it.second, r, it.third)) }
+    row(0, Triple("ESC", 112f, 70f), Triple("F1", 232f, 60f), Triple("F2", 297f, 60f), Triple("F3", 362f, 60f), Triple("F4", 427f, 60f),
+        Triple("F5", 519f, 60f), Triple("F6", 585f, 60f), Triple("F7", 650f, 60f), Triple("F8", 716f, 60f),
+        Triple("F9", 820f, 60f), Triple("F10", 887f, 60f), Triple("F11", 952f, 60f), Triple("F12", 1017f, 60f), Triple("DEL", 1085f, 60f))
+    row(1, Triple("`", 92f, 60f), Triple("1", 160f, 60f), Triple("2", 225f, 60f), Triple("3", 292f, 60f), Triple("4", 358f, 60f),
+        Triple("5", 425f, 60f), Triple("6", 492f, 60f), Triple("7", 560f, 60f), Triple("8", 627f, 60f), Triple("9", 693f, 60f),
+        Triple("0", 760f, 60f), Triple("-", 828f, 60f), Triple("=", 893f, 60f), Triple("BKSP", 998f, 120f), Triple("HOME", 1100f, 60f))
+    row(2, Triple("TAB", 100f, 90f), Triple("q", 185f, 60f), Triple("w", 253f, 60f), Triple("e", 320f, 60f), Triple("r", 388f, 60f),
+        Triple("t", 457f, 60f), Triple("y", 525f, 60f), Triple("u", 593f, 60f), Triple("i", 662f, 60f), Triple("o", 730f, 60f),
+        Triple("p", 800f, 60f), Triple("[", 868f, 60f), Triple("]", 937f, 60f), Triple("\\", 1035f, 100f), Triple("PGUP", 1112f, 60f))
+    row(3, Triple("CAPS", 98f, 100f), Triple("a", 192f, 60f), Triple("s", 262f, 60f), Triple("d", 332f, 60f), Triple("f", 402f, 60f),
+        Triple("g", 472f, 60f), Triple("h", 542f, 60f), Triple("j", 612f, 60f), Triple("k", 682f, 60f), Triple("l", 752f, 60f),
+        Triple(";", 822f, 60f), Triple("'", 892f, 60f), Triple("ENTER", 1010f, 140f), Triple("PGDN", 1112f, 60f))
+    row(4, Triple("SHIFT", 105f, 140f), Triple("z", 222f, 60f), Triple("x", 293f, 60f), Triple("c", 365f, 60f), Triple("v", 437f, 60f),
+        Triple("b", 508f, 60f), Triple("n", 578f, 60f), Triple("m", 648f, 60f), Triple(",", 720f, 60f), Triple(".", 790f, 60f),
+        Triple("/", 862f, 60f), Triple("SHIFT", 960f, 110f), Triple("UP", 1057f, 60f), Triple("END", 1130f, 60f))
+    row(5, Triple("CTRL", 58f, 70f), Triple("WIN", 152f, 70f), Triple("ALT", 242f, 70f), Triple("SPACE", 515f, 430f), Triple("ALT", 778f, 70f),
+        Triple("FN", 850f, 60f), Triple("CTRL", 922f, 66f), Triple("LEFT", 998f, 60f), Triple("DOWN", 1070f, 60f), Triple("RIGHT", 1143f, 60f))
+}
+
+/** Türkçe Q yerleşimi: (normal, shift). Tuş kapakları İngilizce basılı olsa da yazılan karakter Türkçe Q'dur. */
+private val trMap: Map<String, Pair<String, String>> = mapOf(
+    "`" to ("\"" to "é"), "1" to ("1" to "!"), "2" to ("2" to "'"), "3" to ("3" to "^"), "4" to ("4" to "+"), "5" to ("5" to "%"),
+    "6" to ("6" to "&"), "7" to ("7" to "/"), "8" to ("8" to "("), "9" to ("9" to ")"), "0" to ("0" to "="),
+    "-" to ("*" to "?"), "=" to ("-" to "_"),
+    "[" to ("ğ" to "Ğ"), "]" to ("ü" to "Ü"), ";" to ("ş" to "Ş"), "'" to ("i" to "İ"), "," to ("ö" to "Ö"), "." to ("ç" to "Ç"),
+    "/" to ("." to ":"), "\\" to ("," to ";"), "i" to ("ı" to "I"),
 )
 
-/** Görsel klavyenin tuş bölgesi: x 232..890, y 842..998 (referans uzayı). */
-const val KB_L = 232f
-const val KB_T = 842f
-const val KB_R = 890f
-const val KB_B = 998f
+/** Klavye yerleşiminin ekran koordinatı (referans uzayı). */
+private fun kbX(px: Float) = 200f + px / 1.728f
+private fun kbY(py: Float) = 790f + py / 1.728f
 
+/**
+ * Referans klavyenin her tuşunun üzerinde gerçek tuş bölgesi. Basılan tuş neyse o çalışır:
+ * harfler/rakamlar (Türkçe Q), Shift/Caps/Ctrl/Alt değiştiriciler, F1-F12, ok tuşları, Enter, Backspace,
+ * Del, Tab, Home/End/PgUp/PgDn, Win (ana menü), Esc.
+ */
 @Composable
-fun ArtKeyboard(modifier: Modifier, light: KeyboardLight, onKey: (DeckKey) -> Unit) {
+fun ArtKeyboard(g: StageGeo, light: KeyboardLight, onKey: (DeckKey) -> Unit) {
     val feedback = LocalFeedback.current
     var shift by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxSize()) {
-        for (row in keyRows) {
-            Row(Modifier.weight(1f).fillMaxSize()) {
-                for (key in row) {
-                    if (key.kind == Kind.Gap) {
-                        Spacer(Modifier.weight(key.weight))
-                        continue
-                    }
-                    GlassKey(
-                        key, shift, light, Modifier.weight(key.weight),
-                    ) {
-                        if (key.kind == Kind.Space) feedback.spaceTap() else feedback.keyTap()
-                        when (key.kind) {
-                            Kind.Char -> {
-                                onKey(DeckKey.Text(if (shift) key.label.uppercase(TR) else key.label.lowercase(TR)))
-                                shift = false
-                            }
-                            Kind.Esc -> onKey(DeckKey.Esc)
-                            Kind.Backspace -> onKey(DeckKey.Backspace)
-                            Kind.Enter -> onKey(DeckKey.Enter)
-                            Kind.Shift -> shift = !shift
-                            Kind.Space -> onKey(DeckKey.Text(" "))
-                            Kind.Up -> onKey(DeckKey.Up)
-                            Kind.Down -> onKey(DeckKey.Down)
-                            Kind.Left -> onKey(DeckKey.Left)
-                            Kind.Right -> onKey(DeckKey.Right)
-                            Kind.Gap -> {}
-                        }
-                    }
-                }
+    var caps by remember { mutableStateOf(false) }
+    var ctrl by remember { mutableStateOf(false) }
+    var alt by remember { mutableStateOf(false) }
+
+    fun clearMods() { shift = false; ctrl = false; alt = false }
+
+    fun emitChar(id: String) {
+        val isLetter = id.length == 1 && id[0].isLetter()
+        val tr = trMap[id]
+        if (ctrl && id.length == 1 && id[0].isLetter()) { onKey(DeckKey.Chord(id)); clearMods(); return }
+        val text = when {
+            tr != null -> {
+                val upper = if (id == "i") (shift xor caps) else shift
+                if (upper) tr.second else tr.first
             }
+            isLetter -> if (shift xor caps) id.uppercase(TR) else id
+            else -> id
         }
+        onKey(DeckKey.Text(text)); clearMods()
+    }
+
+    fun press(id: String) {
+        when {
+            id == "SPACE" -> feedback.spaceTap()
+            id in setOf("SHIFT", "CAPS", "CTRL", "ALT", "FN") -> feedback.button()
+            else -> feedback.keyTap()
+        }
+        when (id) {
+            "SHIFT" -> shift = !shift
+            "CAPS" -> caps = !caps
+            "CTRL" -> ctrl = !ctrl
+            "ALT" -> alt = !alt
+            "FN" -> {}
+            "ESC" -> { onKey(DeckKey.Esc); clearMods() }
+            "ENTER" -> { onKey(DeckKey.Enter); clearMods() }
+            "BKSP" -> { onKey(DeckKey.Backspace); clearMods() }
+            "SPACE" -> { onKey(DeckKey.Text(" ")); clearMods() }
+            "UP" -> { onKey(DeckKey.Up); clearMods() }
+            "DOWN" -> { onKey(DeckKey.Down); clearMods() }
+            "LEFT" -> { onKey(DeckKey.Left); clearMods() }
+            "RIGHT" -> { onKey(DeckKey.Right); clearMods() }
+            "WIN" -> { onKey(DeckKey.Home); clearMods() }
+            "TAB" -> { onKey(if (alt) DeckKey.Special("ALTTAB") else DeckKey.Special("TAB")); clearMods() }
+            "DEL", "HOME", "END", "PGUP", "PGDN" -> { onKey(DeckKey.Special(id)); clearMods() }
+            else -> if (id.length >= 2 && id[0] == 'F' && id.drop(1).all { it.isDigit() }) {
+                onKey(if (alt && id == "F4") DeckKey.Special("ALTF4") else DeckKey.Fn(id.drop(1).toInt())); clearMods()
+            } else emitChar(id)
+        }
+    }
+
+    for (k in keyHits) {
+        val cy = KB_ROW_Y[k.row]
+        val hh = KB_ROW_H[k.row]
+        val l = kbX(k.px - k.pw / 2f + 2f); val r = kbX(k.px + k.pw / 2f - 2f)
+        val t = kbY(cy - hh / 2f + 2f); val b = kbY(cy + hh / 2f - 2f)
+        val held = when (k.id) {
+            "SHIFT" -> shift
+            "CAPS" -> caps
+            "CTRL" -> ctrl
+            "ALT" -> alt
+            else -> false
+        }
+        GlassKey(held, light, Modifier.rect(g, l, t, r, b)) { press(k.id) }
     }
 }
 
 @Composable
-private fun GlassKey(def: KeyDef, shift: Boolean, light: KeyboardLight, modifier: Modifier, onPress: () -> Unit) {
+private fun GlassKey(held: Boolean, light: KeyboardLight, modifier: Modifier, onPress: () -> Unit) {
     val scope = rememberCoroutineScope()
     val flash = remember { Animatable(0f) }
     var pressed by remember { mutableStateOf(false) }
     val scale = when (light.mode) { LightMode.Reactive -> 1f; LightMode.Stealth -> 0f; else -> 0.7f }
     val f = flash.value * scale
-    val shiftOn = def.kind == Kind.Shift && shift
     Box(
         modifier
-            .fillMaxSize()
-            .padding(1.dp)
             .background(
                 when {
-                    shiftOn -> Cd.Cyan.copy(alpha = 0.55f)
-                    f > 0.01f || pressed -> lerp(Cd.Amber, WhiteCyan, f.coerceIn(0f, 1f)).copy(alpha = (0.15f + 0.8f * f).coerceIn(0f, 0.95f))
+                    held -> Cd.Cyan.copy(alpha = 0.50f)
+                    pressed -> Color.Black.copy(alpha = 0.35f)
+                    f > 0.01f -> lerp(Cd.Amber, WhiteCyan, f.coerceIn(0f, 1f)).copy(alpha = (0.15f + 0.8f * f).coerceIn(0f, 0.95f))
                     else -> Color.Transparent
                 },
                 RoundedCornerShape(3.dp),
             )
-            .pointerInput(def) {
+            .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     pressed = true
                     scope.launch { flash.snapTo(1f); flash.animateTo(0f, tween(650)) }
@@ -534,5 +591,64 @@ private fun PadKey(label: String, cyan: Boolean, modifier: Modifier, onPress: ()
                 ),
             ),
         )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gövdeye gömülü beyaz LED lamba (fener): kapak üst çerçevesinde, gerçek flaşla birlikte yanar
+// ---------------------------------------------------------------------------------------------
+
+/** [glow] 0..1: lambanın anlık parlaklığı (gerçek flaş durumundan, hızlı yükselen yavaş sönen). */
+@Composable
+fun TorchLamp(g: StageGeo, glow: Float) {
+    val l = 528f; val t = 181f; val r = 596f; val b = 205f
+    Box(Modifier.rect(g, l, t, r, b)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            // gövdeye gömülü metal yuva
+            drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF6C737C), Color(0xFF1B2027), Color(0xFF3A414A))), Offset.Zero, size, CornerRadius(h * 0.28f))
+            drawRoundRect(Color(0xFF05070A), Offset(w * 0.04f, h * 0.10f), Size(w * 0.92f, h * 0.80f), CornerRadius(h * 0.22f))
+            // perçinler
+            for (x in listOf(0.065f, 0.935f)) drawCircle(Color(0xFF8A8F96), h * 0.07f, Offset(w * x, h * 0.5f))
+            // mercek (cam) — kapalıyken koyu, dumanlı
+            val lensTL = Offset(w * 0.11f, h * 0.20f)
+            val lensSize = Size(w * 0.78f, h * 0.60f)
+            val off = Brush.verticalGradient(listOf(Color(0xFF39414B), Color(0xFF12171D), Color(0xFF222A33)))
+            drawRoundRect(off, lensTL, lensSize, CornerRadius(h * 0.14f))
+            if (glow > 0.01f) {
+                val a = glow.coerceIn(0f, 1f)
+                drawRoundRect(Color(0xFFF2F8FF).copy(alpha = a), lensTL, lensSize, CornerRadius(h * 0.14f))
+                drawRoundRect(Color.White.copy(alpha = a), Offset(w * 0.20f, h * 0.30f), Size(w * 0.60f, h * 0.40f), CornerRadius(h * 0.1f))
+            }
+            // cam yansıması
+            drawRoundRect(Color.White.copy(alpha = 0.16f * (1f - glow)), Offset(w * 0.14f, h * 0.24f), Size(w * 0.36f, h * 0.14f), CornerRadius(h * 0.07f))
+        }
+    }
+    if (glow > 0.01f) {
+        Canvas(Modifier.fillMaxSize()) {
+            val k = size.width / ART_W
+            val c = Offset(562f * k, 193f * k)
+            val a = glow.coerceIn(0f, 1f)
+            // yakın hale
+            drawCircle(
+                Brush.radialGradient(listOf(Color.White.copy(alpha = 0.9f * a), Color(0xFFCFE8FF).copy(alpha = 0.40f * a), Color.Transparent), c, 190f * k),
+                190f * k, c, blendMode = BlendMode.Plus,
+            )
+            // geniş yumuşak ışıma
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFFBFDFFF).copy(alpha = 0.30f * a), Color.Transparent), c, 520f * k),
+                520f * k, c, blendMode = BlendMode.Plus,
+            )
+            // yatay mercek ışıması
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.55f * a), Color.Transparent), c.x - 330f * k, c.x + 330f * k),
+                Offset(c.x - 330f * k, c.y - 3f * k), Size(660f * k, 6f * k), blendMode = BlendMode.Plus,
+            )
+            // yukarı doğru ışık huzmesi
+            val beam = androidx.compose.ui.graphics.Path().apply {
+                moveTo(c.x - 22f * k, c.y); lineTo(c.x - 210f * k, 0f); lineTo(c.x + 210f * k, 0f); lineTo(c.x + 22f * k, c.y); close()
+            }
+            drawPath(beam, Brush.verticalGradient(listOf(Color.Transparent, Color(0xFFDDEEFF).copy(alpha = 0.35f * a)), 0f, c.y), blendMode = BlendMode.Plus)
+        }
     }
 }
