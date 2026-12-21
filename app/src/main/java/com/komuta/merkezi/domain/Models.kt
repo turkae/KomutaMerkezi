@@ -37,6 +37,7 @@ enum class DeckScreen(val title: String) {
     Logs("SİSTEM GÜNLÜĞÜ"),
     Hex("HEX DUMP"),
     Security("GÜVENLİK"),
+    Apps("UYGULAMALAR"),
 }
 
 /** Standby: tüm ekranlar kapalı. Booting: güç tuşuna basıldı, orta ekranda açılış. */

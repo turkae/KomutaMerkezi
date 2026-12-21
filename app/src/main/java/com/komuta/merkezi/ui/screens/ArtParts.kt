@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -488,11 +489,26 @@ private fun PadKey(label: String, cyan: Boolean, modifier: Modifier, onPress: ()
     val feedback = LocalFeedback.current
     var pressed by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(2.dp)
-    val lit = if (cyan) Cd.Cyan else Cd.Amber
+    val isEnter = label == "↵"
+    val isBack = label == "⌫"
+    val lit = when {
+        isEnter -> Cd.Green
+        isBack -> Cd.Red
+        cyan -> Cd.Cyan
+        else -> Cd.Amber
+    }
     Box(
         modifier
-            .background(if (pressed) Color(0xFF3A2600) else Color(0xFF0E1013), shape)
-            .border(0.5.dp, if (pressed) Cd.Cyan else lit.copy(alpha = 0.35f), shape)
+            .background(
+                when {
+                    pressed -> Color(0xFF3A2600)
+                    isEnter -> Cd.Green.copy(alpha = 0.30f).compositeOver(Color(0xFF0A140E))
+                    isBack -> Cd.Red.copy(alpha = 0.16f).compositeOver(Color(0xFF14090B))
+                    else -> Color(0xFF0E1013)
+                },
+                shape,
+            )
+            .border(if (isEnter) 1.dp else 0.5.dp, if (pressed) Cd.Cyan else lit.copy(alpha = if (isEnter) 0.95f else 0.35f), shape)
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     pressed = true
@@ -503,7 +519,7 @@ private fun PadKey(label: String, cyan: Boolean, modifier: Modifier, onPress: ()
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (pressed) Cd.Cyan else lit, fontSize = 7.sp, fontWeight = FontWeight.Bold, fontFamily = Mono,
+        Text(label, color = if (pressed) Cd.Cyan else lit, fontSize = if (isEnter) 9.sp else 7.sp, fontWeight = FontWeight.Bold, fontFamily = Mono,
             style = androidx.compose.ui.text.TextStyle(
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(

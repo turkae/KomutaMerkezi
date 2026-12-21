@@ -28,6 +28,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -50,10 +58,11 @@ import com.komuta.merkezi.ui.components.cyberdeck.moveSelection
 import com.komuta.merkezi.ui.theme.Cd
 import com.komuta.merkezi.ui.theme.hudText
 
-/** Gerçek kamera flaşı: AÇIK / STROBE / SOS. */
+/** Gerçek kamera flaşı: AÇIK / STROBE / SOS. Gerçekçi el feneri çizimi + açma/kapama düğmesi. */
 @Composable
 fun TorchScreen() {
     val c = LocalContainer.current
+    val feedback = LocalFeedback.current
     val state by c.torch.state.collectAsState()
     val modes = TorchMode.entries
     var selected by remember { mutableIntStateOf(modes.indexOf(state.mode).coerceAtLeast(0)) }
@@ -62,31 +71,116 @@ fun TorchScreen() {
         selected = i
         c.torch.apply(modes[i])
     }
+    fun toggle() {
+        if (!state.available) { feedback.reject(); return }
+        feedback.toggle()
+        activate(if (state.mode == TorchMode.OFF) modes.indexOf(TorchMode.ON) else 0)
+    }
     OnDeckKey { key ->
         when (key) {
             DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, modes.size)
             DeckKey.Ok, DeckKey.Enter -> activate(selected)
+            is DeckKey.Text -> if (key.value == " ") toggle()
             else -> {}
         }
     }
-    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        ScreenHeader("FENER", if (state.lit) "IŞIK AÇIK" else "KAPALI")
-        Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                if (state.lit) drawCircle(Brush.radialGradient(listOf(Cd.Amber.copy(alpha = 0.55f), Color.Transparent), center, size.height), size.height)
-            }
-            Icon(
-                if (state.lit) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff, null,
-                tint = if (state.lit) Cd.Amber else Cd.TextDim, modifier = Modifier.size(52.dp),
+    Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Flashlight(state.lit, state.available, Modifier.weight(0.9f).fillMaxSize()) { toggle() }
+        Column(Modifier.weight(1.1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            ScreenHeader("FENER", if (state.lit) "IŞIK AÇIK" else "KAPALI")
+            if (!state.available) Notice("Bu cihazda kamera flaşı bulunamadı", Cd.Red)
+            state.message?.let { Notice(it, Cd.Amber) }
+            MenuList(
+                modes.map { MenuEntry(it.label + if (it == state.mode) "  ●" else "", enabled = state.available) },
+                selected, Modifier.weight(1f), { selected = it }, ::activate,
             )
+            KeyHint("↑↓ seç · OK uygula · BOŞLUK aç/kapa")
         }
-        if (!state.available) Notice("Bu cihazda kamera flaşı bulunamadı", Cd.Red)
-        state.message?.let { Notice(it, Cd.Amber) }
-        MenuList(
-            modes.map { MenuEntry(it.label + if (it == state.mode) "  ●" else "", enabled = state.available) },
-            selected, Modifier.weight(1f), { selected = it }, ::activate,
+    }
+}
+
+/** Metal gövdeli el feneri: düğmeye basınca lens parlar, ışık huzmesi ve toz parçacıkları belirir. */
+@Composable
+private fun Flashlight(lit: Boolean, available: Boolean, modifier: Modifier, onToggle: () -> Unit) {
+    val glow by androidx.compose.animation.core.animateFloatAsState(
+        if (lit) 1f else 0f, androidx.compose.animation.core.tween(if (lit) 90 else 260), label = "torchGlow",
+    )
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "torchDust")
+    val phase by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(5000, easing = androidx.compose.animation.core.LinearEasing)), label = "p")
+    Box(modifier.border(1.dp, Cd.Amber.copy(alpha = 0.35f)).background(Color(0xFF05080C)), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            // ışık huzmesi (yukarı doğru koni)
+            if (glow > 0f) {
+                val headY = h * 0.30f
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(cx - w * 0.14f, headY)
+                    lineTo(cx - w * 0.62f, 0f)
+                    lineTo(cx + w * 0.62f, 0f)
+                    lineTo(cx + w * 0.14f, headY)
+                    close()
+                }
+                drawPath(
+                    path,
+                    Brush.verticalGradient(
+                        listOf(Color(0x00FFF6D8), Color(0x66FFF3CC).copy(alpha = 0.40f * glow), Color(0xFFFFFFFF).copy(alpha = 0.92f * glow)),
+                        startY = 0f, endY = headY,
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.Plus,
+                )
+                drawCircle(
+                    Brush.radialGradient(listOf(Color.White.copy(alpha = 0.85f * glow), Color(0xFFFFE9A8).copy(alpha = 0.35f * glow), Color.Transparent), Offset(cx, headY), w * 0.55f),
+                    w * 0.55f, Offset(cx, headY), blendMode = androidx.compose.ui.graphics.BlendMode.Plus,
+                )
+                // havada süzülen toz
+                for (i in 0 until 14) {
+                    val f = (phase + i * 0.0713f) % 1f
+                    val px = cx + (kotlin.math.sin(i * 12.9898f) * 0.5f) * w * 0.7f * (1f - f * 0.3f)
+                    val py = headY * (1f - f)
+                    drawCircle(Color.White.copy(alpha = 0.55f * glow * (1f - f)), 1.6f + (i % 3), Offset(px, py))
+                }
+            }
+            // gövde
+            val bodyW = w * 0.34f
+            val headW = w * 0.52f
+            val headTop = h * 0.30f
+            val headH = h * 0.14f
+            val metal = Brush.horizontalGradient(listOf(Color(0xFF1B1F26), Color(0xFF8C939C), Color(0xFFD7DCE2), Color(0xFF6B727B), Color(0xFF1B1F26)))
+            // tutamak
+            drawRoundRect(metal, Offset(cx - bodyW / 2, headTop + headH - 2f), Size(bodyW, h * 0.64f - headH), CornerRadius(14f))
+            // tırtıklı bantlar
+            for (i in 0 until 7) {
+                val y = h * 0.58f + i * h * 0.04f
+                drawLine(Color.Black.copy(alpha = 0.55f), Offset(cx - bodyW / 2 + 3f, y), Offset(cx + bodyW / 2 - 3f, y), 2f)
+            }
+            // baş
+            drawRoundRect(metal, Offset(cx - headW / 2, headTop), Size(headW, headH), CornerRadius(10f))
+            // lens / reflektör
+            val lensC = Offset(cx, headTop + 2f)
+            drawOval(
+                Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.25f + 0.75f * glow), Color(0xFFFFE08A).copy(alpha = 0.20f + 0.6f * glow), Color(0xFF2A2F36)),
+                    lensC, headW * 0.5f,
+                ),
+                Offset(cx - headW * 0.42f, headTop - headH * 0.30f), Size(headW * 0.84f, headH * 0.6f),
+            )
+            drawOval(Color.Black.copy(alpha = 0.5f), Offset(cx - headW * 0.42f, headTop - headH * 0.30f), Size(headW * 0.84f, headH * 0.6f), style = Stroke(2f))
+            // düğme yuvası
+            val bc = Offset(cx, h * 0.52f)
+            drawCircle(Color(0xFF0B0D10), 15f, bc)
+            drawCircle(if (available) (if (lit) Cd.Green else Cd.Red).copy(alpha = if (lit) 0.45f + 0.55f * glow else 0.55f) else Cd.TextDim, 10f, bc)
+            drawCircle(Color.White.copy(alpha = 0.35f), 10f, bc, style = Stroke(1.5f))
+        }
+        // düğme dokunuş bölgesi
+        Box(
+            Modifier.align(Alignment.Center).padding(top = 6.dp).size(46.dp).clickable(remember { MutableInteractionSource() }, null) { onToggle() },
         )
-        KeyHint("↑↓ seç · OK uygula · sol panelden tek dokunuş")
+        Text(
+            if (lit) "AÇIK" else "KAPALI", style = hudText(9, if (lit) Cd.Green else Cd.TextDim, FontWeight.Bold, mono = true),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp),
+        )
     }
 }
 

@@ -341,7 +341,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
     private val leftConsumers = setOf(
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared,
-        DeckScreen.Remote, DeckScreen.Security, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.Hex, DeckScreen.Logs,
+        DeckScreen.Remote, DeckScreen.Security, DeckScreen.Apps, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.Hex, DeckScreen.Logs,
     )
 
     fun press(key: DeckKey) {
@@ -357,9 +357,47 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
                     _manualZoom.value -> _manualZoom.value = false
                     else -> _keys.tryEmit(key)
                 }
+            is DeckKey.Text -> if (!_keyboardFocus.value && !hotkey(key.value)) _keys.tryEmit(key)
             else -> _keys.tryEmit(key)
         }
     }
+
+    /** Metin girişi beklemeyen ekranlarda klavye harfleri kısayoldur. true = tüketildi. */
+    private fun hotkey(v: String): Boolean {
+        if (current !in hotkeyScreens) return false
+        val target = when (v.lowercase(java.util.Locale("tr", "TR"))) {
+            "t" -> DeckScreen.Terminal
+            "l" -> DeckScreen.Logs
+            "h" -> DeckScreen.Hex
+            "f" -> DeckScreen.Torch
+            "a" -> DeckScreen.Apps
+            "s" -> DeckScreen.Settings
+            "b" -> DeckScreen.Bluetooth
+            "w" -> DeckScreen.WifiMenu
+            "n" -> DeckScreen.Rfid
+            "o" -> DeckScreen.Games
+            "k" -> DeckScreen.Clock
+            "g" -> DeckScreen.Security
+            "i" -> DeckScreen.Infrared
+            "ş" -> DeckScreen.SystemMenu
+            "u" -> DeckScreen.FlipperManager
+            "r" -> DeckScreen.Remote
+            "c" -> DeckScreen.Inspect
+            "z" -> { toggleZoom(); return true }
+            "q" -> { c.torch.apply(if (c.torch.state.value.lit) com.komuta.merkezi.data.hardware.TorchMode.OFF else com.komuta.merkezi.data.hardware.TorchMode.ON); return true }
+            "p" -> { shutdown(); return true }
+            "x" -> { home(); return true }
+            else -> return false
+        }
+        if (current != target) navigate(target)
+        return true
+    }
+
+    private val hotkeyScreens = setOf(
+        DeckScreen.Home, DeckScreen.Clock, DeckScreen.Logs, DeckScreen.Hex, DeckScreen.Bluetooth, DeckScreen.WifiMenu,
+        DeckScreen.Rfid, DeckScreen.SystemMenu, DeckScreen.Settings, DeckScreen.FlipperManager, DeckScreen.Inspect,
+        DeckScreen.WifiChannels, DeckScreen.Remote,
+    )
 
     private companion object { const val HISTORY = 60; const val MIN_PIN = 4; const val MAX_PIN = 8 }
 }

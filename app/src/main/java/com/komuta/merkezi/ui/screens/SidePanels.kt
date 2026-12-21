@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
@@ -185,8 +186,8 @@ fun RightShortcutPanel() {
         ShortcutButton("HEX", Icons.Filled.Code, Cd.Cyan, top == DeckScreen.Hex, Modifier.weight(1f)) {
             if (enabled) open(DeckScreen.Hex)
         }
-        ShortcutButton("SİSTEM", Icons.Filled.Settings, Cd.Amber, top == DeckScreen.SystemMenu, Modifier.weight(1f)) {
-            if (enabled) open(DeckScreen.SystemMenu)
+        ShortcutButton("UYGULAMA", Icons.Filled.Apps, Cd.Amber, top == DeckScreen.Apps, Modifier.weight(1f), sub = "YANSIT") {
+            if (enabled) open(DeckScreen.Apps)
         }
     }
 }

@@ -37,6 +37,7 @@ class AppContainer(app: Application) {
     val torch = TorchController(app, appScope, log, capabilities)
     val infrared = InfraredController(app, log)
     val flipper = FlipperRepository(app, appScope, log)
+    val apps = com.komuta.merkezi.data.apps.AppLauncher(app, log)
 
     private val _hexFeed = MutableStateFlow(ByteArray(0))
     /** Flipper BLE trafiğinden gelen son 512 baytlık ham akış (HEX ekranı). */

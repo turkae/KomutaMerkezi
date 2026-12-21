@@ -31,6 +31,7 @@ fun CenterRouter(screen: DeckScreen) {
             DeckScreen.Logs -> LogsScreen()
             DeckScreen.Hex -> HexScreen()
             DeckScreen.Security -> SecurityScreen()
+            DeckScreen.Apps -> AppsScreen()
         }
     }
 }

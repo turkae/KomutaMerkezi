@@ -25,7 +25,7 @@ class Feedback(
 
     private fun haptic(constant: Int) {
         if (!settings.hapticOn.value) return
-        view.performHapticFeedback(constant)
+        try { view.performHapticFeedback(constant) } catch (_: Exception) {}
     }
 
     fun keyTap() {
@@ -121,9 +121,9 @@ class Feedback(
         if (!v.hasVibrator()) return
         if (Build.VERSION.SDK_INT >= 26) {
             val amps = IntArray(timings.size) { if (it % 2 == 1) amplitude.coerceIn(1, 255) else 0 }
-            v.vibrate(VibrationEffect.createWaveform(timings, amps, -1))
+            try { v.vibrate(VibrationEffect.createWaveform(timings, amps, -1)) } catch (_: Exception) {}
         } else {
-            @Suppress("DEPRECATION") v.vibrate(timings, -1)
+            @Suppress("DEPRECATION") try { v.vibrate(timings, -1) } catch (_: Exception) {}
         }
     }
 }

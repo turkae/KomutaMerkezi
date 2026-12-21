@@ -42,6 +42,7 @@ import com.komuta.merkezi.ui.components.cyberdeck.PowerButton
 import com.komuta.merkezi.ui.components.cyberdeck.LocalGlow
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -258,6 +259,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val zy by animateFloatAsState(zoomSpec.cy, springSpec, label = "zy")
 
     val caseState by vm.case.collectAsState()
+    val torchState by container.torch.state.collectAsState()
+    val torchGlow by animateFloatAsState(if (torchState.lit) 1f else 0f, tween(if (torchState.lit) 80 else 300), label = "torchGlowRoot")
 
     CompositionLocalProvider(
         LocalFeedback provides feedback,
@@ -267,13 +270,14 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     ) {
         Box(Modifier.fillMaxSize().background(Cd.Obsidian)) {
             BoxWithConstraints(
-                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                Modifier.fillMaxSize().clipToBounds(),
                 contentAlignment = Alignment.Center,
             ) {
+                // tam ekran: sahne ekranı boşluksuz doldurur (yanlardan hafif kırpılır, dikeyde esner)
                 val ratio = ART_H / ART_W
-                val sw = minOf(maxWidth, maxHeight / ratio)
-                val g = StageGeo(sw, sw * ratio)
-                Box(Modifier.size(g.w, g.h).clipToBounds().background(Color.Black)) {
+                val sw = maxWidth * 1.08f
+                val g = StageGeo(sw, maxOf(maxHeight, sw * ratio))
+                Box(Modifier.requiredSize(g.w, g.h).clipToBounds().background(Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0f)
@@ -343,6 +347,21 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                     }
                                 }
                                 OledScreen(Modifier.rect(g, 933f, 210f, 1062f, 620f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
+
+                                // fener açıkken kasanın üstüne taşan sıcak beyaz parlama
+                                if (torchGlow > 0.01f) {
+                                    Canvas(Modifier.fillMaxSize()) {
+                                        val k = size.width / ART_W
+                                        val ctr = Offset(560f * k, 400f * k)
+                                        drawRect(
+                                            Brush.radialGradient(
+                                                listOf(Color.White.copy(alpha = 0.55f * torchGlow), Color(0xFFFFE6A0).copy(alpha = 0.28f * torchGlow), Color.Transparent),
+                                                ctr, 1100f * k,
+                                            ),
+                                            blendMode = BlendMode.Plus,
+                                        )
+                                    }
+                                }
 
                                 // klavye ışıkları + gerçek tuş bölgeleri
                                 KeyboardLightOverlay(Modifier.rect(g, KB_L - 12f, 806f, KB_R + 14f, 1004f), kbLight)

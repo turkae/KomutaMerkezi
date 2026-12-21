@@ -61,7 +61,7 @@ class SoundEngine(private val context: Context, private val settings: SettingsSt
 
     private fun playId(id: Int, volume: Float) {
         val v = volume.coerceIn(0f, 1f)
-        pool.play(id, v, v, 1, 0, 1f)
+        try { pool.play(id, v, v, 1, 0, 1f) } catch (_: Exception) {}
     }
 
     fun release() = pool.release()
