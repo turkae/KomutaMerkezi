@@ -146,6 +146,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val lightMode by container.settings.lightMode.collectAsState()
     val kbLevel by container.settings.kbLevel.collectAsState()
     val caseAnim = remember { CaseAnim(initiallyOpen = phase != Phase.Locked) }
+    var ctlOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     val deckImage = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_deck)
     // alt kumanda paneli: kapak açılırken kapalı, açıldıktan sonra tarama efektiyle devreye girer
@@ -398,13 +399,21 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 val winHdp = s1 * (split - TOP_CROP - BOT_CROP)
                 val sw = if (land) s1 * ART_W else maxWidth * 1.08f
                 val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
-                val stretch = if (land) (maxWidth / g.w).coerceIn(1f, STRETCH_MAX) else 1f
+                // yatay: kumanda paneli açıkken çanta, panelin yanındaki boşluğu bırakacak kadar uzatılır (panel çantayı örtmez);
+                // kapalıyken veya kilitliyken çanta tüm genişliği kaplar
+                val panelOn = land && caseAnim.lid.value > 0.5f
+                val reserveT by animateFloatAsState(if (panelOn && ctlOpen) 1f else 0f, tween(320), label = "ctlReserve")
+                val availW = maxWidth - (panelW + 30.dp) * reserveT
+                val stretch = if (land) (availW / g.w).coerceIn(0.8f, STRETCH_MAX) else 1f
                 val bagW = g.w * stretch
-                val marginX = (maxWidth - bagW) / 2f
-                if (land) LandscapeBackdrop(caseAnim.lid.value, split, marginX - minOf(maxOf(panelW + 16.dp - marginX, 0.dp), maxOf(marginX, 0.dp)), bagW, winHdp)
-                val shiftX = if (land) minOf(maxOf(panelW + 16.dp - marginX, 0.dp), maxOf(marginX, 0.dp)) else 0.dp
-                Box(if (land) Modifier.align(Alignment.CenterStart).offset(marginX - shiftX, 0.dp).size(bagW, winHdp).clipToBounds()  else Modifier.fillMaxSize()) {
-                Box((if (land) Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).size(g.w, g.h).offset(0.dp, -g.y(TOP_CROP)).graphicsLayer { scaleX = stretch } else Modifier.requiredSize(g.w, g.h).align(Alignment.Center)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
+                val bagLeft = (availW - bagW) / 2f
+                if (land) LandscapeBackdrop(caseAnim.lid.value, split, bagLeft, bagW, winHdp)
+                // dikey: kilit ekranında çanta ekranın tam ortasında durur; kasa açılırken yerine oturur
+                val lockT = if (land) 0f else { val x = (caseAnim.lid.value / 0.6f).coerceIn(0f, 1f); 1f - x * x * (3f - 2f * x) }
+                val dyCenter = maxHeight * 0.134f * lockT
+                if (!land && lockT > 0f) PortraitTopFill(lockT, dyCenter)
+                Box(if (land) Modifier.align(Alignment.CenterStart).offset(bagLeft, 0.dp).size(bagW, winHdp).clipToBounds()  else Modifier.fillMaxSize()) {
+                Box((if (land) Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).size(g.w, g.h).offset(0.dp, -g.y(TOP_CROP)).graphicsLayer { scaleX = stretch } else Modifier.requiredSize(g.w, g.h).align(Alignment.Center).offset(0.dp, dyCenter)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0f)
@@ -533,7 +542,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                     }
                 }
                 }
-                if (land) FloatingControls(panelW, caseAnim.lid.value, phase, current, panel.value, vm, feedback, deckImage, Modifier.align(Alignment.BottomEnd))
+                if (land) FloatingControls(panelW, caseAnim.lid.value, ctlOpen, { ctlOpen = it }, phase, current, panel.value, vm, feedback, deckImage, Modifier.fillMaxSize())
             }
             if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f && LocalConfiguration.current.screenWidthDp <= LocalConfiguration.current.screenHeightDp) {
                 ZoomControlBar(
@@ -656,25 +665,25 @@ private const val TOP_CROP = 150f
 private const val BOT_CROP = 25f
 private const val BAG_MAX = 0.96f
 /** Yatayda çanta yatay uzatma üst sınırı (orantı bozulmasın diye); kalan boşluk kenar uzatmasıyla dolar. */
-private const val STRETCH_MAX = 1.8f
+private const val STRETCH_MAX = 2.1f
 private const val PANEL_FRAC = 0.28f
 
 /** Yatayda çantanın üzerinde yüzen, açılıp kapanabilen kompakt kumanda paneli (sağ alt). Kilitliyken görünmez. */
 @Composable
 private fun FloatingControls(
-    panelW: androidx.compose.ui.unit.Dp, lid: Float, phase: Phase, current: DeckScreen, panelProgress: Float,
+    panelW: androidx.compose.ui.unit.Dp, lid: Float, open: Boolean, onOpen: (Boolean) -> Unit, phase: Phase, current: DeckScreen, panelProgress: Float,
     vm: DeckViewModel, feedback: Feedback, deckImage: androidx.compose.ui.graphics.ImageBitmap, modifier: Modifier,
 ) {
     if (lid <= 0.5f) return
-    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val t by animateFloatAsState(if (open) 1f else 0f, tween(260), label = "ctlOpen")
     val vis = ((lid - 0.5f) * 2f).coerceIn(0f, 1f)
     val panelH = ART_H - SPLIT_DECK
     val g2 = StageGeo(panelW, panelW * (ART_H / ART_W))
     val shape = RoundedCornerShape(14.dp)
-    Box(modifier.padding(end = 14.dp, bottom = 14.dp), contentAlignment = Alignment.BottomEnd) {
+    Box(modifier) {
         if (t > 0.01f) Box(
             Modifier
+                .align(Alignment.CenterEnd).padding(end = 14.dp)
                 .size(panelW, g2.y(panelH))
                 .graphicsLayer {
                     alpha = 0.93f * vis * t
@@ -693,17 +702,18 @@ private fun FloatingControls(
             Box(
                 Modifier.align(Alignment.TopEnd).padding(5.dp).size(26.dp)
                     .background(Color(0xCC070B10), CircleShape).border(1.dp, Cd.Amber.copy(alpha = 0.6f), CircleShape)
-                    .pointerInput(Unit) { detectTapGestures { feedback.button(); open = false } },
+                    .pointerInput(Unit) { detectTapGestures { feedback.button(); onOpen(false) } },
                 contentAlignment = Alignment.Center,
             ) { Text("▾", color = Cd.Amber, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
         }
         if (t < 0.99f) Box(
             Modifier
+                .align(Alignment.BottomEnd).padding(14.dp)
                 .graphicsLayer { alpha = vis * (1f - t) }
                 .shadow(8.dp, RoundedCornerShape(22.dp))
                 .background(Color(0xE60B1016), RoundedCornerShape(22.dp))
                 .border(1.dp, Cd.Amber.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
-                .pointerInput(Unit) { detectTapGestures { feedback.button(); open = true } }
+                .pointerInput(Unit) { detectTapGestures { feedback.button(); onOpen(true) } }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) { Text("▣ KUMANDA", color = Cd.Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = com.komuta.merkezi.ui.theme.Mono) }
@@ -735,5 +745,19 @@ private fun LandscapeBackdrop(lid: Float, split: Float, bagLeft: androidx.compos
         if (lid < 0.5f) strip(locked, 1f)
         if (lid < 0.999f) strip(open, if (lid < 0.5f) lid * 2f else 1f)
         if (lid > 0.5f) strip(deck, if (lid >= 1f) 1f else ((lid - 0.5f) * 2f).coerceIn(0f, 1f))
+    }
+}
+
+/** Dikey kilit ekranında çanta aşağı ortalandığında üstte açılan şeridi resmin üst satırlarıyla doldurur. */
+@Composable
+private fun PortraitTopFill(lockT: Float, dy: androidx.compose.ui.unit.Dp) {
+    val locked = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_locked)
+    Canvas(Modifier.fillMaxSize()) {
+        val h = dy.toPx() + 2f
+        drawRect(Color(0xFF0E1218), Offset.Zero, Size(size.width, h))
+        drawImage(
+            locked, androidx.compose.ui.unit.IntOffset(0, 0), androidx.compose.ui.unit.IntSize(locked.width, 6),
+            androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(size.width.toInt(), h.toInt()), alpha = lockT.coerceIn(0f, 1f),
+        )
     }
 }
