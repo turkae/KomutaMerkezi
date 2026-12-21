@@ -183,8 +183,8 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     fun caseFingerprint() {
         val s = _case.value
         if (_phase.value != Phase.Locked || s.scanning) return
-        if (s.setupStage != 0) return reject(true, "ÖNCE ŞİFRE BELİRLEYİN")
-        if (!c.lock.biometricEnabled.value) return reject(true, "PARMAK İZİ KAPALI // ŞİFRE GİRİN")
+        // ilk kurulumda parmak izi de geçerli bir giriş: PIN sonradan Ayarlar > Güvenlik'ten belirlenebilir
+        if (s.setupStage == 0 && !c.lock.biometricEnabled.value) return reject(true, "PARMAK İZİ KAPALI // ŞİFRE GİRİN")
         if (!c.lock.biometricAvailable) return reject(true, c.lock.biometricStatusText() + " // ŞİFRE GİRİN")
         val launcher = biometricLauncher ?: return
         _case.value = s.copy(scanning = true, error = false, message = "PARMAK İZİ TARANIYOR...")
@@ -192,7 +192,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
             when (r) {
                 LockManager.BioResult.Success -> accept(true)
                 LockManager.BioResult.Mismatch -> reject(true, "PARMAK İZİ EŞLEŞMEDİ")
-                LockManager.BioResult.Cancelled -> _case.value = _case.value.copy(scanning = false, message = CaseState.MSG_LOCKED)
+                LockManager.BioResult.Cancelled -> _case.value = _case.value.copy(scanning = false, message = baseMessage(_case.value))
                 is LockManager.BioResult.Error -> reject(true, "SENSÖR HATASI // ŞİFRE GİRİN")
             }
         }

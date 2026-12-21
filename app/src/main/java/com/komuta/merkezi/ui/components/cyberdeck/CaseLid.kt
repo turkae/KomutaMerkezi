@@ -104,11 +104,11 @@ fun CaseBase(
 
         // OLED durum şeridi (kapak ile taban arasındaki dikişte)
         Box(Modifier.align(Alignment.TopCenter).padding(top = s * 0.012f)) {
-            OledStrip(state, light, Modifier.width(s * 0.66f).height(s * 0.105f))
+            OledStrip(state, light, Modifier.width(s * 0.70f).height(s * 0.135f))
         }
         // PIN + parmak izi paneli
         Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = s * 0.045f).width(s * 0.60f).height(s * 0.335f),
+            Modifier.align(Alignment.BottomCenter).padding(bottom = s * 0.035f).width(s * 0.60f).height(s * 0.31f),
             horizontalArrangement = Arrangement.spacedBy(s * 0.02f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -255,10 +255,11 @@ private fun OledStrip(state: CaseState, light: LidLight, modifier: Modifier) {
             state.message, color = color, fontFamily = Mono, fontSize = 9.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, softWrap = false,
         )
-        val dots = buildString {
-            for (i in 0 until 8) append(if (i < state.entry.length) "●" else "·").also { append(' ') }
-        }
-        Text(dots.trim(), color = color.copy(alpha = 0.85f), fontFamily = Mono, fontSize = 12.sp, maxLines = 1)
+        // girilen hane sayısı: dolu ● / boş ○ (büyük, okunur)
+        Text(
+            (0 until 8).joinToString(" ") { if (it < state.entry.length) "●" else "○" },
+            color = color, fontFamily = Mono, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+        )
     }
 }
 
