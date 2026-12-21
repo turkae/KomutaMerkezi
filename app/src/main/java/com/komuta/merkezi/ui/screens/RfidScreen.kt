@@ -157,9 +157,3 @@ private fun NfcWaves(modifier: Modifier) {
     }
 }
 
-@Suppress("unused")
-private val keepTrig = cos(0.0) + sin(0.0)
-@Suppress("unused")
-private val keepSrc = MutableInteractionSource()
-@Suppress("unused")
-private val keepClick = Modifier.clickable { }

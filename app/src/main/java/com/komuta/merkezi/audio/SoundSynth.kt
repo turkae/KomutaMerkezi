@@ -22,6 +22,13 @@ enum class Sfx(val fileName: String) {
     CONFIRM("confirm.wav"),
     ERROR("error.wav"),
     BEEP("beep.wav"),
+    LATCH_OPEN("latch_open.wav"),
+    LATCH_CLOSE("latch_close.wav"),
+    LID_MOTOR("lid_motor.wav"),
+    LOCK_ERROR("lock_error.wav"),
+    BIO_OK("bio_ok.wav"),
+    BIO_FAIL("bio_fail.wav"),
+    PIN_BEEP("pin_beep.wav"),
 }
 
 /**
@@ -142,6 +149,47 @@ object SoundSynth {
             tone(0f, 0.12f, 220f, 200f, 0.8f, 8f)
             tone(0.14f, 0.14f, 165f, 150f, 0.8f, 8f)
         }.toPcm(0.6f)
+        Sfx.LATCH_OPEN -> Track(0.45f).apply {
+            noise(0f, 0.005f, 1.0f, 450f, 21, true)             // mandal "tık"
+            tone(0f, 0.03f, 2400f, 1800f, 0.8f, 120f)
+            tone(0.01f, 0.08f, 140f, 70f, 1.0f, 38f)            // yay boşalması
+            noise(0.09f, 0.006f, 0.9f, 450f, 22, true)         // metal "klank"
+            tone(0.09f, 0.22f, 520f, 380f, 0.6f, 14f)
+            tone(0.09f, 0.28f, 1130f, 980f, 0.35f, 12f)
+        }.toPcm(0.9f)
+        Sfx.LATCH_CLOSE -> Track(0.4f).apply {
+            tone(0f, 0.05f, 300f, 200f, 0.6f, 40f)
+            noise(0.07f, 0.007f, 1.0f, 400f, 23, true)
+            tone(0.07f, 0.12f, 95f, 55f, 1.0f, 30f)             // ağır kilit "klank"
+            tone(0.07f, 0.25f, 610f, 450f, 0.55f, 13f)
+            tone(0.07f, 0.3f, 1330f, 1100f, 0.3f, 11f)
+        }.toPcm(0.9f)
+        Sfx.LID_MOTOR -> Track(1.2f).apply {
+            hum(0f, 1.1f, 90f, 0.35f)
+            tone(0f, 1.1f, 160f, 420f, 0.25f, 1.6f)
+            noise(0f, 1.1f, 0.05f, 2f, 24, false)
+        }.toPcm(0.55f)
+        Sfx.LOCK_ERROR -> Track(0.6f).apply {
+            noise(0f, 0.006f, 1.0f, 450f, 25, true)
+            tone(0f, 0.10f, 180f, 150f, 0.9f, 9f)
+            tone(0f, 0.30f, 740f, 700f, 0.5f, 10f)              // metalik tınlama
+            noise(0.16f, 0.006f, 0.9f, 450f, 26, true)
+            tone(0.16f, 0.10f, 150f, 120f, 0.9f, 9f)
+            tone(0.16f, 0.35f, 690f, 650f, 0.5f, 9f)
+        }.toPcm(0.85f)
+        Sfx.BIO_OK -> Track(0.32f).apply {
+            tone(0f, 0.08f, 1175f, 1175f, 0.7f, 20f)
+            tone(0.09f, 0.08f, 1568f, 1568f, 0.7f, 20f)
+            tone(0.18f, 0.14f, 2093f, 2093f, 0.7f, 14f)
+        }.toPcm(0.6f)
+        Sfx.BIO_FAIL -> Track(0.4f).apply {
+            tone(0f, 0.14f, 392f, 392f, 0.8f, 9f)
+            tone(0.17f, 0.2f, 247f, 247f, 0.8f, 7f)
+        }.toPcm(0.6f)
+        Sfx.PIN_BEEP -> Track(0.09f).apply {
+            tone(0f, 0.06f, 1900f, 1900f, 0.7f, 30f)
+            noise(0f, 0.003f, 0.6f, 700f, 27, true)
+        }.toPcm(0.5f)
         Sfx.BEEP -> Track(0.12f).apply { tone(0f, 0.08f, 1000f, 1000f, 0.8f, 14f) }.toPcm(0.5f)
     }
 

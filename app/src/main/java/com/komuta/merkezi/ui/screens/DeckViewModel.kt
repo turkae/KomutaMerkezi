@@ -10,6 +10,7 @@ import com.komuta.merkezi.data.hardware.SystemStats
 import com.komuta.merkezi.domain.DeckKey
 import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.domain.Phase
+import com.komuta.merkezi.security.LockManager
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,13 +27,36 @@ data class Telemetry(
     val rssi: List<Float> = emptyList(),
 )
 
+/** Kilitli kasa ekranının durumu (OLED şeridi + PIN girişi). */
+data class CaseState(
+    val entry: String = "",
+    /** 0 = normal giriş, 1 = ilk kurulum: yeni PIN, 2 = ilk kurulum: PIN tekrar. */
+    val setupStage: Int = 0,
+    val message: String = MSG_LOCKED,
+    val error: Boolean = false,
+    val scanning: Boolean = false,
+) {
+    companion object {
+        const val MSG_LOCKED = "KİLİTLİ // PARMAK İZİ VEYA ŞİFRE"
+        const val MSG_SETUP = "İLK KURULUM // YENİ ŞİFRE (4-8 HANE)"
+        const val MSG_CONFIRM = "ŞİFREYİ TEKRAR GİRİN"
+    }
+}
+
+/** Kasa kilidinden gelen ses/ışık/titreşim olayları. */
+sealed interface CaseEvent {
+    data class Accept(val biometric: Boolean) : CaseEvent
+    data class Reject(val biometric: Boolean) : CaseEvent
+    data object Key : CaseEvent
+}
+
 /** Cyberdeck durum makinesi: faz, ekran yığını, klavye odağı, giriş olayları. */
 class DeckViewModel(val c: AppContainer) : ViewModel() {
 
     /** Ana menü ızgarasında seçili kutucuk (ekranlar arası korunur). */
     var homeIndex by mutableIntStateOf(0)
 
-    private val _phase = MutableStateFlow(Phase.Standby)
+    private val _phase = MutableStateFlow(Phase.Locked)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
 
     private val _stack = MutableStateFlow(listOf(DeckScreen.Home))
@@ -59,6 +83,15 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     private val _permissionTick = MutableStateFlow(0)
     val permissionTick: StateFlow<Int> = _permissionTick.asStateFlow()
 
+    private val _case = MutableStateFlow(initialCase())
+    val case: StateFlow<CaseState> = _case.asStateFlow()
+
+    private val _caseEvents = MutableSharedFlow<CaseEvent>(extraBufferCapacity = 16)
+    val caseEvents: SharedFlow<CaseEvent> = _caseEvents.asSharedFlow()
+
+    /** Activity, gerçek BiometricPrompt'u buradan başlatır. */
+    var biometricLauncher: (((LockManager.BioResult) -> Unit) -> Unit)? = null
+
     /** Activity tarafından bağlanır. */
     var permissionRequester: (() -> Unit)? = null
     var settingsOpener: ((String) -> Unit)? = null
@@ -76,6 +109,119 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
                 )
             }
         }
+    }
+
+    // ---- Kasa kilidi -------------------------------------------------------------------------
+
+    private fun initialCase() = if (c.lock.hasPin.value) CaseState() else CaseState(setupStage = 1, message = CaseState.MSG_SETUP)
+
+    private var setupFirst = ""
+
+    private fun reject(bio: Boolean, message: String) {
+        _case.value = _case.value.copy(entry = "", error = true, scanning = false, message = message)
+        _caseEvents.tryEmit(CaseEvent.Reject(bio))
+        c.log.warn("KİLİT", "Erişim reddedildi")
+    }
+
+    private fun accept(bio: Boolean) {
+        _case.value = _case.value.copy(entry = "", error = false, scanning = false, message = "ERİŞİM ONAYLANDI")
+        _caseEvents.tryEmit(CaseEvent.Accept(bio))
+        c.log.ok("KİLİT", if (bio) "Parmak izi doğrulandı" else "Şifre doğrulandı")
+        _phase.value = Phase.Unlocking
+    }
+
+    fun caseDigit(d: Char) {
+        val s = _case.value
+        if (_phase.value != Phase.Locked || s.entry.length >= MAX_PIN) return
+        _caseEvents.tryEmit(CaseEvent.Key)
+        _case.value = s.copy(entry = s.entry + d, error = false, message = baseMessage(s))
+    }
+
+    fun caseBackspace() {
+        val s = _case.value
+        if (_phase.value != Phase.Locked || s.entry.isEmpty()) return
+        _caseEvents.tryEmit(CaseEvent.Key)
+        _case.value = s.copy(entry = s.entry.dropLast(1), error = false, message = baseMessage(s))
+    }
+
+    private fun baseMessage(s: CaseState) = when (s.setupStage) {
+        1 -> CaseState.MSG_SETUP
+        2 -> CaseState.MSG_CONFIRM
+        else -> CaseState.MSG_LOCKED
+    }
+
+    fun caseEnter() {
+        val s = _case.value
+        if (_phase.value != Phase.Locked) return
+        when (s.setupStage) {
+            1 -> if (s.entry.length < MIN_PIN) reject(false, "EN AZ $MIN_PIN HANE GEREKLİ") else {
+                setupFirst = s.entry
+                _caseEvents.tryEmit(CaseEvent.Key)
+                _case.value = s.copy(entry = "", setupStage = 2, message = CaseState.MSG_CONFIRM, error = false)
+            }
+            2 -> if (s.entry != setupFirst) {
+                setupFirst = ""
+                reject(false, "ŞİFRELER UYUŞMUYOR")
+                _case.value = _case.value.copy(setupStage = 1)
+            } else if (c.lock.setPin(s.entry)) {
+                c.log.ok("KİLİT", "Şifre Keystore AES-256-GCM ile saklandı")
+                accept(false)
+            } else reject(false, "KEYSTORE HATASI")
+            else -> {
+                val wait = c.lock.lockoutSeconds()
+                if (wait > 0) return reject(false, "KİLİTLİ // $wait SN BEKLE")
+                if (c.lock.verifyPin(s.entry)) accept(false)
+                else {
+                    val w = c.lock.lockoutSeconds()
+                    reject(false, if (w > 0) "ÇOK FAZLA HATA // $w SN BEKLE" else "HATALI ŞİFRE // ERİŞİM REDDEDİLDİ")
+                }
+            }
+        }
+    }
+
+    /** Parmak izi okuyucuya dokunuldu: gerçek BiometricPrompt. */
+    fun caseFingerprint() {
+        val s = _case.value
+        if (_phase.value != Phase.Locked || s.scanning) return
+        if (s.setupStage != 0) return reject(true, "ÖNCE ŞİFRE BELİRLEYİN")
+        if (!c.lock.biometricEnabled.value) return reject(true, "PARMAK İZİ KAPALI // ŞİFRE GİRİN")
+        if (!c.lock.biometricAvailable) return reject(true, c.lock.biometricStatusText() + " // ŞİFRE GİRİN")
+        val launcher = biometricLauncher ?: return
+        _case.value = s.copy(scanning = true, error = false, message = "PARMAK İZİ TARANIYOR...")
+        launcher { r ->
+            when (r) {
+                LockManager.BioResult.Success -> accept(true)
+                LockManager.BioResult.Mismatch -> reject(true, "PARMAK İZİ EŞLEŞMEDİ")
+                LockManager.BioResult.Cancelled -> _case.value = _case.value.copy(scanning = false, message = CaseState.MSG_LOCKED)
+                is LockManager.BioResult.Error -> reject(true, "SENSÖR HATASI // ŞİFRE GİRİN")
+            }
+        }
+    }
+
+    /** Açılış animasyonu (mandallar + kapak) bitti. */
+    fun unlockFinished() {
+        if (_phase.value == Phase.Unlocking) _phase.value = Phase.Standby
+    }
+
+    private var lockAfterShutdown = false
+
+    /** KİLİTLE / KAPAT: çalışıyorsa önce kapanış, sonra kapak kapanır ve mandallar kilitlenir. */
+    fun lockCase() {
+        when (_phase.value) {
+            Phase.Running -> { lockAfterShutdown = true; shutdown() }
+            Phase.Standby, Phase.Permissions -> {
+                if (_phase.value == Phase.Permissions) releaseHardware()
+                _stack.value = listOf(DeckScreen.Home)
+                _phase.value = Phase.Locking
+            }
+            else -> {}
+        }
+    }
+
+    /** Kapak kapandı, mandallar kilitlendi. */
+    fun lockFinished() {
+        _case.value = initialCase()
+        _phase.value = Phase.Locked
     }
 
     // ---- Güç / faz yönetimi ------------------------------------------------------------------
@@ -141,7 +287,10 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     fun enterStandby() {
         _stack.value = listOf(DeckScreen.Home)
         homeIndex = 0
-        if (rebootPending) {
+        if (lockAfterShutdown) {
+            lockAfterShutdown = false
+            _phase.value = Phase.Locking
+        } else if (rebootPending) {
             rebootPending = false
             _phase.value = Phase.Booting
         } else {
@@ -192,7 +341,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
     private val leftConsumers = setOf(
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared,
-        DeckScreen.Remote, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.Hex, DeckScreen.Logs,
+        DeckScreen.Remote, DeckScreen.Security, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.Hex, DeckScreen.Logs,
     )
 
     fun press(key: DeckKey) {
@@ -212,5 +361,5 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
         }
     }
 
-    private companion object { const val HISTORY = 60 }
+    private companion object { const val HISTORY = 60; const val MIN_PIN = 4; const val MAX_PIN = 8 }
 }

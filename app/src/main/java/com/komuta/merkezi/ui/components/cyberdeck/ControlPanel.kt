@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -31,6 +33,7 @@ fun ControlPanel(
     inspectActive: Boolean,
     onKey: (DeckKey) -> Unit,
     onInspect: () -> Unit,
+    onLock: () -> Unit,
 ) {
     val carbon = rememberCarbonBrush()
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -59,14 +62,17 @@ fun ControlPanel(
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
                 MetalDPad(padSize, glow, onKey)
-                Column(Modifier.fillMaxHeight().padding(start = 14.dp), verticalArrangement = Arrangement.Bottom) {
-                    RoundMetalButton("HOME", 58.dp, glow) { onKey(DeckKey.Home) }
+                Column(
+                    Modifier.fillMaxHeight().padding(start = 14.dp),
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    RoundMetalButton("HOME", 52.dp, glow) { onKey(DeckKey.Home) }
+                    RoundMetalButton("KİLİT", 52.dp, glow, padlock = true) { onLock() }
+                    Text("KİLİTLE / KAPAT", color = Cd.Amber.copy(alpha = 0.75f), fontSize = 6.sp, fontWeight = FontWeight.Bold)
                 }
             }
             InspectButton(Modifier.fillMaxWidth(0.78f), glow, inspectActive, onInspect)
         }
     }
 }
-
-@Suppress("unused")
-private val keepWidth = Modifier.width(1.dp)

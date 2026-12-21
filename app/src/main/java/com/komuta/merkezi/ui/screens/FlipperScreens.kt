@@ -270,5 +270,3 @@ fun FlipperWifiFilesScreen() = FlipperBrowserScreen("FLIPPER WiFi KAYITLARI", "/
 @Composable
 fun FlipperNfcFilesScreen() = FlipperBrowserScreen("FLIPPER NFC / RFID", "/ext/nfc", false)
 
-@Suppress("unused")
-private val keepFill = Modifier.fillMaxWidth()

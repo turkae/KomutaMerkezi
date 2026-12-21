@@ -170,5 +170,3 @@ private fun BleRow(d: BleDevice, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-@Suppress("unused")
-private val keepNotice: @Composable (String) -> Unit = { Notice(it) }

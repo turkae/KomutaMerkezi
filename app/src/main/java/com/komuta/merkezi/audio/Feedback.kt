@@ -77,6 +77,39 @@ class Feedback(
         pattern(longArrayOf(0, 90, 50, 40, 40, 20), 120)
     }
 
+    fun latchOpen() {
+        sound.play(Sfx.LATCH_OPEN)
+        haptic(HapticFeedbackConstants.LONG_PRESS)
+        pattern(longArrayOf(0, 18, 30, 45), 255)
+    }
+
+    fun latchClose() {
+        sound.play(Sfx.LATCH_CLOSE)
+        pattern(longArrayOf(0, 55, 25, 20), 255)
+    }
+
+    fun lidMotor() {
+        sound.play(Sfx.LID_MOTOR)
+        pattern(longArrayOf(0, 30, 40, 30, 40, 30, 40, 30), 70)
+    }
+
+    fun pinKey() {
+        sound.play(Sfx.PIN_BEEP)
+        haptic(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    fun bioOk() {
+        sound.play(Sfx.BIO_OK)
+        haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    /** Hatalı parmak izi / PIN: metalik kilit hata sesi + sert titreşim. */
+    fun lockError(bio: Boolean = false) {
+        sound.play(if (bio) Sfx.BIO_FAIL else Sfx.LOCK_ERROR)
+        if (bio) sound.play(Sfx.LOCK_ERROR, 0.7f)
+        pattern(longArrayOf(0, 70, 50, 70, 50, 140), 255)
+    }
+
     fun glitch() {
         if (!settings.hapticOn.value) return
         pattern(longArrayOf(0, 12, 20, 8), 90)

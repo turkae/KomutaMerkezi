@@ -41,7 +41,7 @@ class SoundEngine(private val context: Context, private val settings: SettingsSt
     fun prepare() {
         if (!started.compareAndSet(false, true)) return
         Thread({
-            val dir = File(context.cacheDir, "sfx_v1").apply { mkdirs() }
+            val dir = File(context.cacheDir, "sfx_v2").apply { mkdirs() }
             for (sfx in Sfx.entries) {
                 val file = File(dir, sfx.fileName)
                 if (!file.exists() || file.length() < 100) {

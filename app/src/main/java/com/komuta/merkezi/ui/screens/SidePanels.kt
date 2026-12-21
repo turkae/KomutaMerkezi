@@ -191,5 +191,3 @@ fun RightShortcutPanel() {
     }
 }
 
-@Suppress("unused")
-private val keepFill = Modifier.fillMaxWidth()

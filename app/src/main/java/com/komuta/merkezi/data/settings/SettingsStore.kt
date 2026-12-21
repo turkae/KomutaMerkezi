@@ -5,6 +5,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** Klavye / cihaz ışık modları. */
+enum class LightMode(val label: String) {
+    Constant("SABİT"), Breathing("NEFES ALAN"), Reactive("REAKTİF"), Stealth("GİZLİLİK");
+    fun next(step: Int): LightMode = entries[(ordinal + step + entries.size) % entries.size]
+}
+
 /** SharedPreferences destekli, StateFlow yayınlayan ayar deposu. */
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("komuta_settings", Context.MODE_PRIVATE)
@@ -16,6 +22,12 @@ class SettingsStore(context: Context) {
     private val _ledGlow = MutableStateFlow(prefs.getInt("led_glow", 80))
     private val _scanlines = MutableStateFlow(prefs.getBoolean("scanlines", true))
     private val _permissionsSkipped = MutableStateFlow(prefs.getBoolean("perm_skipped", false))
+
+    private val _lightMode = MutableStateFlow(
+        LightMode.entries.getOrElse(prefs.getInt("light_mode", LightMode.Reactive.ordinal)) { LightMode.Reactive },
+    )
+    val lightMode: StateFlow<LightMode> = _lightMode.asStateFlow()
+    fun setLightMode(v: LightMode) { _lightMode.value = v; prefs.edit().putInt("light_mode", v.ordinal).apply() }
 
     val soundOn: StateFlow<Boolean> = _soundOn.asStateFlow()
     /** 0..100 */

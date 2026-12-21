@@ -42,7 +42,7 @@ private fun Modifier.at(s: Dp, r: FloatArray): Modifier =
 @Composable
 fun DeckChassis(
     modifier: Modifier,
-    leds: List<Triple<String, Boolean, Color>>,
+    leds: List<LedSpec>,
     glow: Float,
     powerLight: PowerLight,
     onPower: () -> Unit,
@@ -63,7 +63,7 @@ fun DeckChassis(
 
         // güç tuşu (klavye güvertesinin sağ üst köşesi) + LED şeridi
         PowerButton(powerLight, glow, Modifier.offset(s * 0.848f, s * 0.628f).size(s * 0.082f), onPower)
-        LedStrip(leds, glow, Modifier.offset(s * 0.07f, s * 0.918f).size(s * 0.27f, s * 0.05f))
+        LedStrip(leds, glow.coerceAtLeast(0.7f), Modifier.offset(s * 0.07f, s * 0.918f).size(s * 0.27f, s * 0.05f))
     }
 }
 

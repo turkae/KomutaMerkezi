@@ -55,18 +55,22 @@ fun SystemMenuScreen() {
         MenuEntry("Ses · Titreşim · Ekran"),
         MenuEntry("Terminal"),
         MenuEntry("Cihaz İnceleme"),
+        MenuEntry("Parmak İzi · Şifre"),
         MenuEntry("İzin Yöneticisi"),
         MenuEntry("Yeniden Başlat"),
-        MenuEntry("Güç Kapat"),
+        MenuEntry("Güç Kapat (Y. Başlat)"),
+        MenuEntry("Kasayı Kilitle / Kapat"),
     )
     fun activate(i: Int) = when (i) {
         0 -> deck.navigate(DeckScreen.FlipperManager)
         1 -> deck.navigate(DeckScreen.Settings)
         2 -> deck.navigate(DeckScreen.Terminal)
         3 -> deck.navigate(DeckScreen.Inspect)
-        4 -> deck.showPermissions()
-        5 -> deck.reboot()
-        else -> deck.shutdown()
+        4 -> deck.navigate(DeckScreen.Security)
+        5 -> deck.showPermissions()
+        6 -> deck.reboot()
+        7 -> deck.shutdown()
+        else -> deck.lockCase()
     }
     OnDeckKey { key ->
         when (key) {
@@ -92,9 +96,10 @@ fun SettingsScreen() {
     val hapticOn by c.settings.hapticOn.collectAsState()
     val brightness by c.settings.brightness.collectAsState()
     val glow by c.settings.ledGlow.collectAsState()
+    val lightMode by c.settings.lightMode.collectAsState()
     val scan by c.settings.scanlines.collectAsState()
     var selected by remember { mutableIntStateOf(0) }
-    val count = 7
+    val count = 9
 
     OnDeckKey { key ->
         val step = when (key) { DeckKey.Left -> -10; DeckKey.Right -> 10; else -> 0 }
@@ -106,8 +111,10 @@ fun SettingsScreen() {
                 2 -> { c.settings.setHapticOn(!hapticOn); feedback.toggle() }
                 3 -> { c.settings.setBrightness(brightness + step); feedback.dial() }
                 4 -> { c.settings.setLedGlow(glow + step); feedback.dial() }
-                5 -> { c.settings.setScanlines(!scan); feedback.toggle() }
-                6 -> if (key == DeckKey.Ok || key == DeckKey.Enter) deck.showPermissions()
+                5 -> { c.settings.setLightMode(lightMode.next(if (key == DeckKey.Left) -1 else 1)); feedback.toggle() }
+                6 -> { c.settings.setScanlines(!scan); feedback.toggle() }
+                7 -> if (key == DeckKey.Ok || key == DeckKey.Enter) deck.navigate(DeckScreen.Security)
+                8 -> if (key == DeckKey.Ok || key == DeckKey.Enter) deck.showPermissions()
             }
             else -> {}
         }
@@ -135,9 +142,11 @@ fun SettingsScreen() {
         SettingRow(1, "SES SEVİYESİ", "%$volume", volume / 100f)
         SettingRow(2, "TİTREŞİM", if (hapticOn) "AÇIK" else "KAPALI", null)
         SettingRow(3, "EKRAN PARLAKLIĞI", "%$brightness", brightness / 100f)
-        SettingRow(4, "LED / NEON YOĞUNLUĞU", "%$glow", glow / 100f)
-        SettingRow(5, "TARAMA ÇİZGİLERİ", if (scan) "AÇIK" else "KAPALI", null)
-        SettingRow(6, "İZİN YÖNETİCİSİ", "AÇ ▶", null)
+        SettingRow(4, "KLAVYE / CİHAZ IŞIK PARLAKLIĞI", "%$glow", glow / 100f)
+        SettingRow(5, "IŞIK MODU", lightMode.label, null)
+        SettingRow(6, "TARAMA ÇİZGİLERİ", if (scan) "AÇIK" else "KAPALI", null)
+        SettingRow(7, "PARMAK İZİ · ŞİFRE", "AÇ ▶", null)
+        SettingRow(8, "İZİN YÖNETİCİSİ", "AÇ ▶", null)
         KeyHint("↑↓ seç · ◀▶ ayarla · OK değiştir")
     }
 }
@@ -317,7 +326,3 @@ fun HexScreen() {
     }
 }
 
-@Suppress("unused")
-private val keepSettings = Settings.ACTION_NFC_SETTINGS
-@Suppress("unused")
-private val keepColor2 = Color.Black

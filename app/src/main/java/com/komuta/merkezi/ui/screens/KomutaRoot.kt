@@ -3,6 +3,7 @@ package com.komuta.merkezi.ui.screens
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -36,6 +37,10 @@ import com.komuta.merkezi.domain.Phase
 import com.komuta.merkezi.flipper.FlipperStatus
 import com.komuta.merkezi.ui.components.cyberdeck.ControlPanel
 import com.komuta.merkezi.ui.components.cyberdeck.DeckChassis
+import com.komuta.merkezi.ui.components.cyberdeck.KeyboardLight
+import com.komuta.merkezi.ui.components.cyberdeck.LedMode
+import com.komuta.merkezi.ui.components.cyberdeck.LedSpec
+import kotlinx.coroutines.delay
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
 import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
 import com.komuta.merkezi.ui.components.cyberdeck.LocalFeedback
@@ -87,6 +92,14 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val nfc by container.nfc.state.collectAsState()
     val flipper by container.flipper.connection.collectAsState()
 
+    val lightMode by container.settings.lightMode.collectAsState()
+    val caseAnim = remember { CaseAnim(initiallyOpen = phase != Phase.Locked) }
+    // klavye ışık motoru
+    val litUpTo = remember { Animatable(if (phase == Phase.Running) 2f else -0.3f) }
+    val darkFrom = remember { Animatable(-1f) }
+    val ember = remember { Animatable(0f) }
+    val kbFade = remember { Animatable(1f) }
+
     val cx = remember { Animatable(0f) }
     val cy = remember { Animatable(0f) }
     val sx = remember { Animatable(0f) }
@@ -94,7 +107,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
 
     LaunchedEffect(phase) {
         when (phase) {
-            Phase.Standby -> { cx.snapTo(0f); cy.snapTo(0f); sx.snapTo(0f); sy.snapTo(0f) }
+            Phase.Standby, Phase.Locked, Phase.Unlocking, Phase.Locking -> { cx.snapTo(0f); cy.snapTo(0f); sx.snapTo(0f); sy.snapTo(0f) }
             Phase.Booting -> if (cx.value < 1f) crtOpen(cx, cy)
             Phase.Permissions, Phase.Running -> {
                 if (cx.value < 1f) crtOpen(cx, cy)
@@ -104,7 +117,78 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
         }
     }
 
-    val on = phase != Phase.Standby
+    // Kasa olayları: ses + titreşim + kırmızı alarm
+    LaunchedEffect(Unit) {
+        vm.caseEvents.collect { e ->
+            when (e) {
+                is CaseEvent.Accept -> if (e.biometric) feedback.bioOk() else feedback.confirm()
+                is CaseEvent.Reject -> {
+                    feedback.lockError(e.biometric)
+                    scope.launch {
+                        repeat(3) {
+                            caseAnim.alarm.animateTo(1f, tween(80))
+                            caseAnim.alarm.animateTo(0.1f, tween(130))
+                        }
+                        caseAnim.alarm.animateTo(0f, tween(250))
+                    }
+                }
+                CaseEvent.Key -> {}
+            }
+        }
+    }
+
+    // Kilit açma / kapama / ışık sekansları
+    LaunchedEffect(phase) {
+        when (phase) {
+            Phase.Locked -> {
+                caseAnim.lid.snapTo(0f); caseAnim.latch.snapTo(0f); caseAnim.pulse.snapTo(0f)
+                litUpTo.snapTo(-0.3f); darkFrom.snapTo(-1f); ember.snapTo(0f); kbFade.snapTo(1f)
+            }
+            Phase.Unlocking -> {
+                caseAnim.pulse.animateTo(1f, tween(450))            // amblem + parmak izi halkası cyan
+                feedback.latchOpen()                                  // mandallar "klank"
+                caseAnim.latch.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+                delay(180)
+                feedback.lidMotor()
+                coroutineScope {
+                    launch { caseAnim.lid.animateTo(1f, tween(1350, easing = FastOutSlowInEasing)) }
+                    launch { delay(500); caseAnim.pulse.animateTo(0f, tween(900)) }
+                }
+                vm.unlockFinished()
+            }
+            Phase.Standby -> {
+                if (litUpTo.value > 0f) {
+                    kbFade.animateTo(0f, tween(1200))                 // kor gibi sönme
+                }
+                litUpTo.snapTo(-0.3f); ember.snapTo(0f); darkFrom.snapTo(-1f); kbFade.snapTo(1f)
+            }
+            Phase.Booting -> {
+                ember.snapTo(0f); darkFrom.snapTo(-1f); kbFade.snapTo(1f)
+                litUpTo.snapTo(-0.1f)
+                litUpTo.animateTo(1.3f, tween(1300, easing = LinearEasing)) // soldan sağa ışık dalgası
+                litUpTo.snapTo(2f)
+            }
+            Phase.Permissions, Phase.Running -> {
+                if (litUpTo.value < 1.9f) litUpTo.snapTo(2f)
+                ember.snapTo(0f)
+            }
+            Phase.ShuttingDown -> ember.animateTo(1f, tween(900))
+            Phase.Locking -> {
+                darkFrom.snapTo(-0.1f)
+                darkFrom.animateTo(1.25f, tween(950, easing = LinearEasing)) // ışıklar sırayla söner
+                delay(150)
+                feedback.lidMotor()
+                caseAnim.lid.animateTo(0f, tween(1150, easing = FastOutSlowInEasing))
+                feedback.latchClose()                                 // mandallar kilitlenir
+                caseAnim.latch.animateTo(0f, tween(260))
+                delay(300)
+                litUpTo.snapTo(-0.3f); ember.snapTo(0f); darkFrom.snapTo(-1f); kbFade.snapTo(1f)
+                vm.lockFinished()
+            }
+        }
+    }
+
+    val on = phase != Phase.Standby && phase != Phase.Locked && phase != Phase.Unlocking && phase != Phase.Locking
     val glow = if (on) ledGlow / 100f else 0.06f
     val current = stack.last()
     val zoomSpec = when {
@@ -118,15 +202,36 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val zy by animateFloatAsState(zoomSpec.cy, springSpec, label = "zy")
 
     val flipperReady = flipper.status == FlipperStatus.READY
-    val leds = listOf(
-        Triple("BLE", on && (ble.scanning || flipperReady), Cd.Cyan),
-        Triple("NFC", on && nfc.reading, Cd.Green),
-        Triple("WIFI", on && wifi.scanning, Cd.Cyan),
-        Triple("FLP", flipperReady, Cd.Green),
-        Triple("PWR", on, Cd.Amber),
+    val flipperBusy = flipper.status == FlipperStatus.BONDING || flipper.status == FlipperStatus.CONNECTING || flipper.status == FlipperStatus.DISCOVERING
+    val flipperError = flipper.status == FlipperStatus.ERROR
+    val names = listOf("BLE", "NFC", "WIFI", "FLP", "PWR")
+    val leds = if (!on) {
+        // bekleme / kilitli: kasa kenarında sönük kırmızı mikro LED'ler (kapanışta sırayla söner)
+        names.mapIndexed { i, n ->
+            val dark = phase == Phase.Locking && darkFrom.value > i / 5f
+            LedSpec(n, if (dark) LedMode.Off else LedMode.Steady, Cd.Red)
+        }
+    } else listOf(
+        LedSpec("BLE", if (flipperReady) LedMode.Steady else if (ble.scanning) LedMode.Blink else LedMode.Off, Cd.Cyan),
+        LedSpec("NFC", if (nfc.reading) LedMode.Blink else LedMode.Off, Cd.Cyan),
+        LedSpec("WIFI", if (wifi.scanning) LedMode.Blink else LedMode.Off, Cd.Cyan),
+        when {
+            flipperError -> LedSpec("FLP", LedMode.Fast, Cd.Red)
+            flipperReady -> LedSpec("FLP", LedMode.Steady, Cd.Cyan)
+            flipperBusy -> LedSpec("FLP", LedMode.Blink, Cd.Cyan)
+            else -> LedSpec("FLP", LedMode.Off, Cd.Cyan)
+        },
+        if (flipperError) LedSpec("PWR", LedMode.Fast, Cd.Red) else LedSpec("PWR", LedMode.Steady, if (phase == Phase.Running) Cd.Green else Cd.Amber),
+    )
+    val kbLight = KeyboardLight(
+        litUpTo = litUpTo.value,
+        darkFrom = darkFrom.value,
+        ember = ember.value,
+        mode = lightMode,
+        brightness = (ledGlow / 100f) * kbFade.value,
     )
     val powerLight = when (phase) {
-        Phase.Standby -> PowerLight.StandbyBreath
+        Phase.Standby, Phase.Locked, Phase.Unlocking, Phase.Locking -> PowerLight.StandbyBreath
         Phase.Booting, Phase.ShuttingDown -> PowerLight.BootPulse
         else -> PowerLight.OnSteady
     }
@@ -185,7 +290,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             OledScreen(Modifier.fillMaxSize(), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
                         },
                         keyboard = {
-                            MechanicalKeyboard(Modifier.fillMaxSize(), glow) { vm.press(it) }
+                            MechanicalKeyboard(Modifier.fillMaxSize(), glow, kbLight) { vm.press(it) }
                         },
                     )
                 }
@@ -195,12 +300,13 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                     inspectActive = current == DeckScreen.Inspect,
                     onKey = { vm.press(it) },
                     onInspect = { if (phase == Phase.Running) vm.toggleInspect() else feedback.reject() },
+                    onLock = { vm.lockCase() },
                 )
             }
             if (phase == Phase.Permissions) PermissionScreen(vm)
+            if (phase == Phase.Locked || phase == Phase.Unlocking || phase == Phase.Locking) {
+                CaseLayer(vm, caseAnim, feedbackFingerprint = { vm.caseFingerprint() })
+            }
         }
     }
 }
-
-@Suppress("unused")
-private val keepFill = Modifier.fillMaxWidth()

@@ -162,10 +162,24 @@ fun InspectButton(modifier: Modifier, glow: Float, active: Boolean, onClick: () 
 }
 
 /** Gövde üzerindeki LED şeridi (gerçek bağlantı durumları). */
+/** Mikro LED davranışı: sabit, senkron yavaş yanıp sönme (tarama) veya hızlı kırmızı yanıp sönme (uyarı). */
+enum class LedMode { Off, Steady, Blink, Fast }
+
+data class LedSpec(val label: String, val mode: LedMode, val color: Color)
+
 @Composable
-fun LedStrip(items: List<Triple<String, Boolean, Color>>, glow: Float, modifier: Modifier = Modifier) {
+fun LedStrip(items: List<LedSpec>, glow: Float, modifier: Modifier = Modifier) {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "led")
+    val slow by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(520), androidx.compose.animation.core.RepeatMode.Restart), label = "slow")
+    val fast by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(170), androidx.compose.animation.core.RepeatMode.Restart), label = "fast")
     Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        for ((label, on, color) in items) {
+        for ((label, mode, color) in items) {
+            val on = when (mode) {
+                LedMode.Off -> false
+                LedMode.Steady -> true
+                LedMode.Blink -> slow < 0.5f
+                LedMode.Fast -> fast < 0.5f
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     Modifier
@@ -258,7 +272,7 @@ fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, o
 
 /** Ayrı, dairesel fırçalanmış titanyum/pirinç düğme (HOME). */
 @Composable
-fun RoundMetalButton(label: String, size: Dp, glow: Float, modifier: Modifier = Modifier, onPress: () -> Unit) {
+fun RoundMetalButton(label: String, size: Dp, glow: Float, modifier: Modifier = Modifier, padlock: Boolean = false, onPress: () -> Unit) {
     val feedback = LocalFeedback.current
     var pressed by remember { mutableStateOf(false) }
     Box(
@@ -290,8 +304,22 @@ fun RoundMetalButton(label: String, size: Dp, glow: Float, modifier: Modifier = 
                 ),
                 r * 0.78f, center,
             )
-            if (pressed) drawCircle(Cd.Amber.copy(alpha = 0.3f * (0.4f + glow)), r * 0.78f, center)
+            if (pressed) {
+                drawCircle(Cd.Amber.copy(alpha = 0.3f * (0.4f + glow)), r * 0.78f, center)
+                // basılıyken sıcak kehribar/cyan kenar ışığı
+                drawCircle(Cd.Amber.copy(alpha = 0.35f), r * 1.18f, center)
+                drawCircle(Cd.Cyan.copy(alpha = 0.9f), r * 1.02f, center, style = Stroke(r * 0.07f))
+            }
+            if (padlock) {
+                val c = center
+                val bw = r * 0.62f
+                val bh = r * 0.46f
+                val col = Color(0xFF23262A)
+                drawArc(col, 180f, 180f, false, Offset(c.x - bw * 0.34f, c.y - bh * 1.1f), androidx.compose.ui.geometry.Size(bw * 0.68f, bh * 1.2f), style = Stroke(r * 0.1f))
+                drawRoundRect(col, Offset(c.x - bw / 2f, c.y - bh * 0.35f), androidx.compose.ui.geometry.Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(r * 0.08f))
+                drawCircle(Cd.Amber, r * 0.06f, Offset(c.x, c.y - bh * 0.05f))
+            }
         }
-        Text(label, color = Color(0xFF23262A), fontSize = (size.value * 0.19f).sp, fontWeight = FontWeight.Black)
+        if (!padlock) Text(label, color = Color(0xFF23262A), fontSize = (size.value * 0.19f).sp, fontWeight = FontWeight.Black)
     }
 }

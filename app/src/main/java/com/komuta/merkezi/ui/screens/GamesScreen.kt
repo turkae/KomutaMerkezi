@@ -168,7 +168,3 @@ fun GamesScreen() {
     }
 }
 
-@Suppress("unused")
-private val keepColor = Color.Black
-@Suppress("unused")
-private val keepRow: @Composable () -> Unit = { Row {} }

@@ -156,9 +156,3 @@ fun InfraredScreen() {
     }
 }
 
-@Suppress("unused")
-private val keepInteraction = MutableInteractionSource()
-@Suppress("unused")
-private val keepClickable = Modifier.clickable { }
-@Suppress("unused")
-private val keepEffect: @Composable () -> Unit = { DisposableEffect(Unit) { onDispose { } }; Text("", textAlign = TextAlign.Start, fontWeight = FontWeight.Normal) }

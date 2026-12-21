@@ -36,7 +36,8 @@ enum class DeckScreen(val title: String) {
     Inspect("CİHAZ İNCELEME"),
     Logs("SİSTEM GÜNLÜĞÜ"),
     Hex("HEX DUMP"),
+    Security("GÜVENLİK"),
 }
 
 /** Standby: tüm ekranlar kapalı. Booting: güç tuşuna basıldı, orta ekranda açılış. */
-enum class Phase { Standby, Booting, Permissions, Running, ShuttingDown }
+enum class Phase { Locked, Unlocking, Standby, Booting, Permissions, Running, ShuttingDown, Locking }

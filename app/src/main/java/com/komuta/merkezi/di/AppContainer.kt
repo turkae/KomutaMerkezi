@@ -13,6 +13,7 @@ import com.komuta.merkezi.data.hardware.TorchController
 import com.komuta.merkezi.data.hardware.WifiScanner
 import com.komuta.merkezi.data.log.LogBus
 import com.komuta.merkezi.data.settings.SettingsStore
+import com.komuta.merkezi.security.LockManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,7 @@ class AppContainer(app: Application) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(app)
     val log = LogBus()
+    val lock = LockManager(app)
     val sound = SoundEngine(app, settings)
     val permissions = PermissionChecker(app)
     val capabilities = HardwareCapabilities(app)
