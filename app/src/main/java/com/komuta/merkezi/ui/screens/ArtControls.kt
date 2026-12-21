@@ -177,7 +177,7 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
     }
 
     // ---- iz topu ----
-    Trackball(g, img, 967.5f, 955f, 30f, running, vm::press, LedColors[ledSel[4]], onUse = { endHint() }, onHint = { startHint { Hold("İZ TOPU · LED ${LedNames[ledSel[4]]}", "sürükle: yön · dokun: OK · uzun bas: LED", 967.5f, 955f) } }, onUp = { endHint() }, onColor = {
+    Trackball(g, img, 964f, 955.5f, 26f, running, vm::press, LedColors[ledSel[4]], onUse = { endHint() }, onHint = { startHint { Hold("İZ TOPU · LED ${LedNames[ledSel[4]]}", "sürükle: yön · dokun: OK · uzun bas: LED", 964f, 955.5f) } }, onUp = { endHint() }, onColor = {
         val n = (ledSel[4] + 1) % 7
         s.setLedColor(4, n)
         feedback.postClick()
@@ -378,7 +378,7 @@ private fun Trackball(
     val col by rememberUpdatedState(onColor)
     val dn by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 40 else 170), label = "ballDown")
     val sc by animateFloatAsState(if (down) 0.95f else 1f, if (down) tween(45) else spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow), label = "ballScale")
-    val boxR = r * 1.25f
+    val boxR = r * 1.6f
     Box(
         Modifier.disc(g, cx, cy, boxR)
             .pointerInput(Unit) {
@@ -409,11 +409,12 @@ private fun Trackball(
         Canvas(Modifier.fillMaxSize()) {
             val c = center
             val p = size.width / (2f * boxR)
-            // halka LED
+            // halka LED: soketin (perspektifle basık elips) kenarında ince ışık çizgisi
             if (ringColor.alpha > 0f) {
-                val a = 0.30f + 0.4f * dn
-                drawCircle(Brush.radialGradient(listOf(Color.Transparent, ringColor.copy(alpha = a), Color.Transparent), c, r * 1.35f * p, androidx.compose.ui.graphics.TileMode.Clamp), r * 1.35f * p, c, blendMode = BlendMode.Plus)
-                drawCircle(ringColor.copy(alpha = 0.55f + 0.35f * dn), r * 1.02f * p, c, style = Stroke(1.6f * p), blendMode = BlendMode.Plus)
+                val rx = 39f * p; val ry = 26f * p
+                val tl = c - Offset(rx, ry); val sz = Size(rx * 2, ry * 2)
+                drawOval(ringColor.copy(alpha = 0.16f + 0.16f * dn), tl, sz, style = Stroke(5.5f * p), blendMode = BlendMode.Plus)
+                drawOval(ringColor.copy(alpha = 0.60f + 0.35f * dn), tl, sz, style = Stroke(1.5f * p), blendMode = BlendMode.Plus)
             }
             if (dn > 0.01f || abs(sc - 1f) > 0.004f || off != Offset.Zero) {
                 drawSunkCap(img, cx, cy, r, boxR, sc, dn, ringColor.takeIf { it.alpha > 0f } ?: Cd.Cyan, shift = off, grow = 1.03f)

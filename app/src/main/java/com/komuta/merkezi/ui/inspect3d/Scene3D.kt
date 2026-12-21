@@ -521,7 +521,7 @@ object Renderer {
             // Uzun, dokusuz yüzeyler (raylar, nervürler) küçük parçalara bölünür: ressam sıralamasında
             // üstlerindeki perçin/ayrıntıyı yanlışlıkla örtmesinler (yandan bakınca detay kaybolması).
             var nu = 1; var nv = 1
-            if (fc.tex == Tex.NONE && p.size == 4) {
+            if (!isBody && p.size == 4) {
                 nu = ceil(((p[1] - p[0]).len() / 4.5f).toDouble()).toInt().coerceIn(1, 10)
                 nv = ceil(((p[3] - p[0]).len() / 4.5f).toDouble()).toInt().coerceIn(1, 10)
             }

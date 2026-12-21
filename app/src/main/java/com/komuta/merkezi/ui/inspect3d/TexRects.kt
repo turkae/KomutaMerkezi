@@ -12,8 +12,8 @@ object TexRects {
     fun of(t: Tex): TexRect? = when (t) {
         Tex.NONE -> null
         Tex.CARBON -> TexRect(ART_LOCKED, 165f, 1106f, 295f, 1185f)
-        Tex.LID_TOP -> TexRect(ART_LOCKED, 52f, 190f, 1076f, 920f)
-        Tex.LID_FRONT -> TexRect(ART_LOCKED, 60f, 845f, 1075f, 959f)
+        Tex.LID_TOP -> TexRect(ART_LOCKED, 52f, 190f, 1076f, 856f)
+        Tex.LID_FRONT -> TexRect(ART_LOCKED, 60f, 836f, 1075f, 959f)
         Tex.BASE_FRONT -> TexRect(ART_FRONT, 60f, 959f, 1075f, 1300f)
         Tex.LID_INNER_SCREENS -> TexRect(ART_DECK, 20f, 176f, 1107f, 671f)
         Tex.KEYDECK -> TexRect(ART_DECK, 39f, 671f, 1087f, 1048f)

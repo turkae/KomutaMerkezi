@@ -455,7 +455,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 LedStrip(leds, glow.coerceAtLeast(0.7f), Modifier.rect(g, 450f, 693f, 690f, 722f))
 
                                 // güç tuşu (referanstaki tuşun üstünde canlı ışık)
-                                PowerButton(powerLight, glow, Modifier.disc(g, 926f, 757f, 38f)) { vm.powerPressed() }
+                                PowerButton(powerLight, glow, Modifier.disc(g, 918f, 748f, 38f)) { vm.powerPressed() }
 
                                 // alt kontrol paneli
                                 ArtDPad(g) { vm.press(it) }
