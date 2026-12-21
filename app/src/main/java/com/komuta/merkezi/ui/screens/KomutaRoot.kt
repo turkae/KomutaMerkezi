@@ -370,7 +370,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val landP = size.width > size.height
                             val splitP = deckSplit(caseAnim.lid.value)
                             val sEff = size.height / (splitP - TOP_CROP - BOT_CROP)
-                            val vw = if (landP) sEff * ART_W else size.width * 1.08f
+                            val fP = (size.width / (sEff * ART_W)).coerceIn(1f, STRETCH_MAX)
+                            val vw = if (landP) sEff * ART_W * fP else size.width * 1.08f
                             val vh = if (landP) sEff * ART_H else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
                             val cur = manual ?: ZoomSpec(zoomNow, zxNow, zyNow)
                             val ratio = if (d0 > 8f && d1 > 8f) d1 / d0 else 1f
@@ -392,16 +393,18 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 // yatay ekran (telefon yan / tablet): solda cihaz (üst bölüm), sağda kumanda paneli; ekranı doldurur
                 val land = maxWidth > maxHeight
                 val split = deckSplit(caseAnim.lid.value)
-                val panelW = minOf(maxWidth * 0.27f, maxHeight * 0.66f)
+                val panelW = minOf(maxWidth * 0.25f, maxHeight * 0.62f)
                 val s1 = maxHeight / (split - TOP_CROP - BOT_CROP)
                 val winHdp = s1 * (split - TOP_CROP - BOT_CROP)
                 val sw = if (land) s1 * ART_W else maxWidth * 1.08f
                 val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
-                val marginX = (maxWidth - g.w) / 2f
-                if (land) LandscapeBackdrop(caseAnim.lid.value, split, marginX - minOf(maxOf(panelW + 16.dp - marginX, 0.dp), maxOf(marginX, 0.dp)), g.w, winHdp)
+                val stretch = if (land) (maxWidth / g.w).coerceIn(1f, STRETCH_MAX) else 1f
+                val bagW = g.w * stretch
+                val marginX = (maxWidth - bagW) / 2f
+                if (land) LandscapeBackdrop(caseAnim.lid.value, split, marginX - minOf(maxOf(panelW + 16.dp - marginX, 0.dp), maxOf(marginX, 0.dp)), bagW, winHdp)
                 val shiftX = if (land) minOf(maxOf(panelW + 16.dp - marginX, 0.dp), maxOf(marginX, 0.dp)) else 0.dp
-                Box(if (land) Modifier.align(Alignment.CenterStart).offset(marginX - shiftX, 0.dp).size(g.w, winHdp).clipToBounds()  else Modifier.fillMaxSize()) {
-                Box((if (land) Modifier.align(Alignment.TopStart).wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h).offset(0.dp, -g.y(TOP_CROP)) else Modifier.requiredSize(g.w, g.h).align(Alignment.Center)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
+                Box(if (land) Modifier.align(Alignment.CenterStart).offset(marginX - shiftX, 0.dp).size(bagW, winHdp).clipToBounds()  else Modifier.fillMaxSize()) {
+                Box((if (land) Modifier.align(Alignment.TopCenter).wrapContentSize(Alignment.TopCenter, unbounded = true).size(g.w, g.h).offset(0.dp, -g.y(TOP_CROP)).graphicsLayer { scaleX = stretch } else Modifier.requiredSize(g.w, g.h).align(Alignment.Center)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             transformOrigin = TransformOrigin(0f, 0f)
@@ -652,6 +655,8 @@ private fun deckSplit(lid: Float): Float {
 private const val TOP_CROP = 150f
 private const val BOT_CROP = 25f
 private const val BAG_MAX = 0.96f
+/** Yatayda çanta yatay uzatma üst sınırı (orantı bozulmasın diye); kalan boşluk kenar uzatmasıyla dolar. */
+private const val STRETCH_MAX = 1.8f
 private const val PANEL_FRAC = 0.28f
 
 /** Yatayda çantanın üzerinde yüzen, açılıp kapanabilen kompakt kumanda paneli (sağ alt). Kilitliyken görünmez. */
@@ -661,7 +666,7 @@ private fun FloatingControls(
     vm: DeckViewModel, feedback: Feedback, deckImage: androidx.compose.ui.graphics.ImageBitmap, modifier: Modifier,
 ) {
     if (lid <= 0.5f) return
-    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val t by animateFloatAsState(if (open) 1f else 0f, tween(260), label = "ctlOpen")
     val vis = ((lid - 0.5f) * 2f).coerceIn(0f, 1f)
     val panelH = ART_H - SPLIT_DECK
