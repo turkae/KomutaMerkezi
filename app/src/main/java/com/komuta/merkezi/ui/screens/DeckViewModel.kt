@@ -318,6 +318,12 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
         if (_stack.value.size > 1) _stack.value = _stack.value.dropLast(1)
     }
 
+    /** Zoom şeridindeki GERİ: klavye odağını bırakıp her zaman bir ekran geri gider. */
+    fun backFromZoom() {
+        _keyboardFocus.value = false
+        if (_stack.value.size > 1) _stack.value = _stack.value.dropLast(1)
+    }
+
     fun home() {
         _keyboardFocus.value = false
         _stack.value = listOf(DeckScreen.Home)

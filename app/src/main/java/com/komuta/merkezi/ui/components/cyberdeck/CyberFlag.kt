@@ -63,7 +63,7 @@ fun CyberFlag(
                 if (includeFill && fill > 0f) {
                     drawPath(field, Brush.linearGradient(listOf(Color(0xFF7A0017).copy(alpha = fill * 0.55f * alpha), Color(0xFF2A0008).copy(alpha = fill * 0.75f * alpha)), origin, origin + Offset(unit * 1.5f, unit)))
                     drawPath(crescent, (tint ?: Color(0xFFF4FBFF)).copy(alpha = fill * 0.9f * alpha))
-                    drawPath(star, (tint ?: Color(0xFFF4FBFF)).copy(alpha = fill * 0.9f * alpha))
+                    drawPath(star, (tint ?: Color.White).copy(alpha = fill * alpha.coerceAtLeast(0f)))
                 }
                 // wireframe ızgara
                 val gridP = (draw * 1.4f).coerceIn(0f, 1f)
@@ -80,7 +80,7 @@ fun CyberFlag(
                 }
                 neon(field, tint ?: Cd.Cyan, draw, alpha, unit * 0.012f)
                 neon(crescent, tint ?: Cd.Red, draw, alpha, unit * 0.016f)
-                neon(star, tint ?: Cd.Amber, draw, alpha, unit * 0.016f)
+                neon(star, tint ?: Color.White, draw, alpha, unit * 0.016f)
             }
         }
 

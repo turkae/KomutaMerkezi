@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -227,14 +229,14 @@ fun ArtKeyboard(g: StageGeo, light: KeyboardLight, onKey: (DeckKey) -> Unit) {
             "ALT" -> alt
             else -> false
         }
-        GlassKey(held, light, Modifier.rect(g, l, t, r, b), LocalDeckImage.current, l, t, r, b) { press(k.id) }
+        GlassKey(held, light, Modifier.rect(g, l, t, r, b), k.id, l, t, r, b) { press(k.id) }
     }
 }
 
 @Composable
 private fun GlassKey(
     held: Boolean, light: KeyboardLight, modifier: Modifier,
-    img: androidx.compose.ui.graphics.ImageBitmap, l: Float, t: Float, r: Float, b: Float, onPress: () -> Unit,
+    id: String, l: Float, t: Float, r: Float, b: Float, onPress: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val flash = remember { Animatable(0f) }
@@ -246,16 +248,9 @@ private fun GlassKey(
     )
     val scale = when (light.mode) { LightMode.Reactive -> 1f; LightMode.Stealth -> 0f; else -> 0.7f }
     val f = flash.value * scale
+    val tm = androidx.compose.ui.text.rememberTextMeasurer()
     Box(
         modifier
-            .background(
-                when {
-                    held -> Cd.Cyan.copy(alpha = 0.50f)
-                    f > 0.01f -> lerp(Cd.Amber, WhiteCyan, f.coerceIn(0f, 1f)).copy(alpha = (0.15f + 0.8f * f).coerceIn(0f, 0.95f))
-                    else -> Color.Transparent
-                },
-                RoundedCornerShape(3.dp),
-            )
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     pressed = true
@@ -265,20 +260,88 @@ private fun GlassKey(
                 })
             },
     ) {
-        if (down > 0.01f || kotlin.math.abs(sc - 1f) > 0.004f) {
-            Canvas(Modifier.fillMaxSize()) {
-                // tuş kapağı gerçekten aşağı iner: aynı görselden kırpılan kapak küçülür, çevresinde yuva gölgesi
-                val kref = 1296f / ART_W
-                val src = androidx.compose.ui.unit.IntOffset((l * kref).toInt(), (t * kref).toInt())
-                val ss = androidx.compose.ui.unit.IntSize(((r - l) * kref).toInt().coerceAtLeast(1), ((b - t) * kref).toInt().coerceAtLeast(1))
-                val w = size.width * sc; val h = size.height * sc
-                val x0 = (size.width - w) / 2f; val y0 = (size.height - h) / 2f + size.height * 0.03f * down
-                drawRoundRect(Color(0xFF020305).copy(alpha = 0.85f * down), Offset.Zero, size, CornerRadius(6f))
-                drawImage(img, src, ss, androidx.compose.ui.unit.IntOffset(x0.toInt(), y0.toInt()), androidx.compose.ui.unit.IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)),
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
-                drawRoundRect(Color.Black.copy(alpha = 0.30f * down), Offset(x0, y0), Size(w, h), CornerRadius(6f))
-                drawRoundRect(Cd.Amber.copy(alpha = 0.55f * down), Offset(x0, y0), Size(w, h), CornerRadius(6f), style = Stroke(1.6f), blendMode = BlendMode.Plus)
+        Canvas(Modifier.fillMaxSize()) {
+            val kx = size.width / (r - l); val ky = size.height / (b - t)
+            // yuva gölgesi (tuş indikçe belirir)
+            val pad = 1.5f * kx
+            val cr = CornerRadius(3.4f * kx)
+            if (down > 0.01f) drawRoundRect(Color(0xFF020305).copy(alpha = 0.9f * down), Offset(-pad, -pad), Size(size.width + 2 * pad, size.height + 2 * pad), cr)
+            val w = (size.width + 2 * pad) * sc; val h = (size.height + 2 * pad) * sc
+            val x0 = (size.width - w) / 2f; val y0 = (size.height - h) / 2f + size.height * 0.04f * down
+            val o = Offset(x0, y0); val sz = Size(w, h)
+            val isEsc = id == "ESC"
+            val top = when {
+                held -> Color(0xFF1B7F8C); isEsc -> Color(0xFFE8672A); else -> Color(0xFF30343B)
             }
+            val bot = when {
+                held -> Color(0xFF0A4048); isEsc -> Color(0xFFB8400F); else -> Color(0xFF101216)
+            }
+            drawRoundRect(Brush.verticalGradient(listOf(top, bot), o.y, o.y + h), o, sz, cr)
+            // üst kenar ışığı + alt kenar çizgisi
+            drawRoundRect(Color.White.copy(alpha = if (held) 0.30f else 0.13f), o + Offset(1.2f * kx, 0.6f * kx), Size(w - 2.4f * kx, h * 0.5f), CornerRadius(3f * kx), style = Stroke(0.9f * kx))
+            drawRoundRect(Color.Black.copy(alpha = 0.55f), o, sz, cr, style = Stroke(1.1f * kx))
+            if (held) drawRoundRect(Cd.Cyan.copy(alpha = 0.55f), o, sz, cr, style = Stroke(1.5f * kx), blendMode = BlendMode.Plus)
+            // etiket
+            val ink = if (held) Color(0xFFE9FDFF) else if (isEsc) Color(0xFFFFE9D0) else Color(0xFFE6B15C)
+            val lab = keyLabel(id)
+            val cx = o.x + w / 2f
+            when (lab.glyph) {
+                Glyph.UP, Glyph.DOWN, Glyph.LEFT, Glyph.RIGHT -> {
+                    val s2 = h * 0.17f
+                    val c = Offset(cx, o.y + h / 2f)
+                    val pa = Path().apply {
+                        when (lab.glyph) {
+                            Glyph.UP -> { moveTo(c.x, c.y - s2); lineTo(c.x + s2 * 1.15f, c.y + s2 * 0.8f); lineTo(c.x - s2 * 1.15f, c.y + s2 * 0.8f) }
+                            Glyph.DOWN -> { moveTo(c.x, c.y + s2); lineTo(c.x + s2 * 1.15f, c.y - s2 * 0.8f); lineTo(c.x - s2 * 1.15f, c.y - s2 * 0.8f) }
+                            Glyph.LEFT -> { moveTo(c.x - s2, c.y); lineTo(c.x + s2 * 0.8f, c.y - s2 * 1.15f); lineTo(c.x + s2 * 0.8f, c.y + s2 * 1.15f) }
+                            else -> { moveTo(c.x + s2, c.y); lineTo(c.x - s2 * 0.8f, c.y - s2 * 1.15f); lineTo(c.x - s2 * 0.8f, c.y + s2 * 1.15f) }
+                        }
+                        close()
+                    }
+                    drawPath(pa, ink)
+                }
+                Glyph.WIN -> {
+                    val q = h * 0.11f; val gp = h * 0.03f
+                    val c = Offset(cx, o.y + h / 2f)
+                    for (ix in 0..1) for (iy in 0..1) drawRect(ink, Offset(c.x + (if (ix == 0) -q - gp / 2f else gp / 2f), c.y + (if (iy == 0) -q - gp / 2f else gp / 2f)), Size(q, q))
+                }
+                Glyph.NONE -> if (lab.main.isNotEmpty()) {
+                    val big = lab.main.length > 1
+                    val fs = (if (lab.top != null) h * 0.40f else if (big) h * 0.30f else h * 0.42f)
+                    val tl = tm.measure(lab.main, androidx.compose.ui.text.TextStyle(color = ink, fontSize = fs.toSp(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                    val my = if (lab.top != null) o.y + h * 0.40f else o.y + (h - tl.size.height) / 2f
+                    drawText(tl, topLeft = Offset(cx - tl.size.width / 2f, my))
+                    if (lab.top != null) {
+                        val t2 = tm.measure(lab.top, androidx.compose.ui.text.TextStyle(color = ink.copy(alpha = 0.7f), fontSize = (h * 0.27f).toSp(), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                        drawText(t2, topLeft = Offset(cx - t2.size.width / 2f, o.y + h * 0.07f))
+                    }
+                }
+            }
+            // basış parlaması (kapak şekliyle sınırlı)
+            if (f > 0.01f) drawRoundRect(lerp(Cd.Amber, WhiteCyan, f.coerceIn(0f, 1f)).copy(alpha = (0.5f * f).coerceIn(0f, 0.5f)), o, sz, cr, blendMode = BlendMode.Plus)
+        }
+    }
+}
+
+private enum class Glyph { NONE, UP, DOWN, LEFT, RIGHT, WIN }
+private data class KeyLabel(val main: String, val top: String? = null, val glyph: Glyph = Glyph.NONE)
+
+/** Tuş kapağındaki basılı yazı: gerçek klavye gibi (Türkçe Q yerleşimi). */
+private fun keyLabel(id: String): KeyLabel = when (id) {
+    "ESC" -> KeyLabel("Esc"); "DEL" -> KeyLabel("Del"); "BKSP" -> KeyLabel("Backspace"); "HOME" -> KeyLabel("Home")
+    "PGUP" -> KeyLabel("PgUp"); "PGDN" -> KeyLabel("PgDn"); "END" -> KeyLabel("End"); "TAB" -> KeyLabel("Tab")
+    "CAPS" -> KeyLabel("Caps Lock"); "ENTER" -> KeyLabel("Enter"); "SHIFT" -> KeyLabel("Shift"); "CTRL" -> KeyLabel("Ctrl")
+    "ALT" -> KeyLabel("Alt"); "FN" -> KeyLabel("Fn"); "SPACE" -> KeyLabel("")
+    "WIN" -> KeyLabel("", glyph = Glyph.WIN)
+    "UP" -> KeyLabel("", glyph = Glyph.UP); "DOWN" -> KeyLabel("", glyph = Glyph.DOWN)
+    "LEFT" -> KeyLabel("", glyph = Glyph.LEFT); "RIGHT" -> KeyLabel("", glyph = Glyph.RIGHT)
+    else -> {
+        val tr = trMap[id]
+        when {
+            id.length >= 2 && id[0] == 'F' -> KeyLabel(id)
+            tr != null && tr.first[0].isLetter() -> KeyLabel(tr.second)
+            tr != null -> KeyLabel(tr.first, tr.second)
+            else -> KeyLabel(id.uppercase(TR))
         }
     }
 }

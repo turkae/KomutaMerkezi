@@ -481,13 +481,10 @@ fun Inspect3DOverlay() {
                         feedback.toggle(); lampOn = !lampOn
                     }
                     HudButton(if (autoSpin) "OTO ✓" else "OTO", Cd.Cyan, Modifier.weight(0.8f)) { autoSpin = !autoSpin; anim = null; feedback.button() }
+                    HudButton("−", Cd.Cyan, Modifier.weight(0.55f)) { feedback.button(); zoomBy(1.25f) }
+                    HudButton("+", Cd.Cyan, Modifier.weight(0.55f)) { feedback.button(); zoomBy(0.8f) }
                 }
             }
-        }
-        // sağ kenarda yakınlaştırma düğmeleri
-        Column(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            RoundBtn("+") { zoomBy(0.8f) }
-            RoundBtn("−") { zoomBy(1.25f) }
         }
     }
 }

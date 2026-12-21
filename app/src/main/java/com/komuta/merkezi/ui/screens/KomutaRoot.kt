@@ -422,7 +422,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 Image(painterResource(R.drawable.art_deck), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
 
                                 // üç OLED ekran (gerçek içerik)
-                                OledScreen(Modifier.rect(g, 66f, 210f, 190f, 620f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { LeftShortcutPanel() }
+                                OledScreen(Modifier.rect(g, 59.2f, 214.5f, 196.8f, 627.5f).sideTilt(-22f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { LeftShortcutPanel() }
                                 OledScreen(Modifier.rect(g, 268f, 218f, 857f, 602f), 320.dp, Cd.Cyan, brightness, scanlines, cx.value, cy.value) {
                                     when (phase) {
                                         Phase.Booting -> BootContent(onFinished = { vm.finishBoot() })
@@ -442,7 +442,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                         else -> Box(Modifier.fillMaxSize().background(Color.Black))
                                     }
                                 }
-                                OledScreen(Modifier.rect(g, 933f, 210f, 1062f, 620f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
+                                OledScreen(Modifier.rect(g, 925.4f, 212.5f, 1069.4f, 628.5f).sideTilt(22f), 140.dp, Cd.Amber, brightness, scanlines, sx.value, sy.value) { RightShortcutPanel() }
 
                                 // gövdeye gömülü beyaz fener LED'i (gerçek flaşla senkron)
                                 TorchLamp(g, torchGlow)
@@ -517,7 +517,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
             if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f) {
                 ZoomControlBar(
                     Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = ((zoom - 1.08f) / 0.25f).coerceIn(0f, 1f) },
-                    onKey = { vm.press(it) },
+                    onKey = { k -> when (k) { DeckKey.Back -> vm.backFromZoom(); DeckKey.Home -> vm.home(); else -> vm.press(k) } },
                     onZoomIn = { val c = manual ?: ZoomSpec(zoom, zx, zy); manual = c.copy(scale = (c.scale * 1.25f).coerceIn(1f, 2.8f)) },
                     onZoomOut = {
                         val c = manual ?: ZoomSpec(zoom, zx, zy)
@@ -531,4 +531,13 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
             if (phase == Phase.Permissions) PermissionScreen(vm)
         }
     }
+}
+
+/**
+ * Yan ekranlar resimde Y ekseninde yatık durur: ekran içeriği ve çerçevesi de aynı perspektifle yatırılır
+ * (uzak kenar kısalır). Negatif açı: sağ kenar uzakta (sol ekran), pozitif: sol kenar uzakta (sağ ekran).
+ */
+private fun Modifier.sideTilt(deg: Float): Modifier = graphicsLayer {
+    rotationY = deg
+    cameraDistance = size.width * 5.8f / density
 }

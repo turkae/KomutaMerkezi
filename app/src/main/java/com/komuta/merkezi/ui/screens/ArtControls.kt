@@ -401,16 +401,16 @@ private fun Trackball(
         if (dir == null) return@LaunchedEffect
         use()
         feedback.ballRoll(); if (run) pr(dir)
-        delay(380)
+        delay(520)
         while (true) {
             feedback.ballRoll(); if (run) pr(dir)
-            delay((230f - 150f * ((magState - 0.38f) / 0.62f).coerceIn(0f, 1f)).toLong())
+            delay((380f - 190f * ((magState - 0.38f) / 0.62f).coerceIn(0f, 1f)).toLong())
         }
     }
 
     val boxR = r * 1.7f
     Box(
-        Modifier.disc(g, cx, cy, boxR)
+        Modifier.rect(g, cx - boxR, cy - boxR - 30f, cx + boxR, cy + boxR)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = { down = true; feedback.pressDown(); hintCb(); val ok = tryAwaitRelease(); down = false; upCb(); if (ok) feedback.pressUp() },
@@ -419,25 +419,35 @@ private fun Trackball(
                 )
             }
             .pointerInput(Unit) {
-                val maxPx = 24.dp.toPx()
+                val maxPx = 30.dp.toPx()
+                var lock = 0 // 0 serbest, 1 yatay, 2 dikey
+                fun follow(target: Offset) { scope.launch { defl.animateTo(target, spring(0.85f, 700f)) } }
                 detectDragGestures(
-                    onDragStart = { dragging = true; raw = Offset.Zero },
-                    onDragEnd = { dragging = false; raw = Offset.Zero; scope.launch { defl.animateTo(Offset.Zero, spring(0.32f, 380f)) } },
-                    onDragCancel = { dragging = false; raw = Offset.Zero; scope.launch { defl.animateTo(Offset.Zero, spring(0.32f, 380f)) } },
+                    onDragStart = { dragging = true; raw = Offset.Zero; lock = 0 },
+                    onDragEnd = { dragging = false; raw = Offset.Zero; scope.launch { defl.animateTo(Offset.Zero, spring(0.30f, 300f)) } },
+                    onDragCancel = { dragging = false; raw = Offset.Zero; scope.launch { defl.animateTo(Offset.Zero, spring(0.30f, 300f)) } },
                 ) { ch, d ->
                     ch.consume()
-                    raw += d
-                    val m = hypot(raw.x, raw.y)
-                    if (m > maxPx) raw = raw * (maxPx / m)
-                    scope.launch { defl.snapTo(Offset(raw.x / maxPx, raw.y / maxPx)) }
+                    // yavaş, hassas: parmak hareketinin yarısı kadar; tek eksende kilitlenir (yatay veya dikey)
+                    raw += d * 0.55f
+                    raw = Offset(raw.x.coerceIn(-maxPx, maxPx), raw.y.coerceIn(-maxPx, maxPx))
+                    if (lock == 0) {
+                        if (abs(raw.x) > 5.dp.toPx() || abs(raw.y) > 5.dp.toPx()) lock = if (abs(raw.x) >= abs(raw.y)) 1 else 2
+                    } else if (abs(raw.x) < 0.18f * maxPx && abs(raw.y) < 0.18f * maxPx) lock = 0
+                    val t = when (lock) {
+                        1 -> Offset(raw.x / maxPx, 0f)
+                        2 -> Offset(0f, raw.y / maxPx)
+                        else -> Offset.Zero
+                    }
+                    follow(t)
                 }
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val c = center
             val p = size.width / (2f * boxR)
-            val py = size.height / (2f * boxR)
+            val py = size.height / (2f * boxR + 30f)
             val d0 = defl.value
+            val c = Offset(size.width / 2f, (boxR + 30f) * py)
             fun e(x: Float, y: Float) = Offset(c.x + x * p, c.y + y * py)
             fun sz(w: Float, h: Float) = Size(w * p, h * py)
             // halka LED: soket kenarında ince ışık çizgisi
@@ -460,7 +470,7 @@ private fun Trackball(
             drawOval(Color(0xFF1B1F25), e(-27f, -18.5f), sz(54f, 37f), style = Stroke(2.2f * p))
             drawOval(Color.White.copy(alpha = 0.07f), e(-27f, -19.3f), sz(54f, 37f), style = Stroke(0.7f * p))
             val sink = dn * 3.0f
-            val tilt = Offset(d0.x * 17f, d0.y * 11f)
+            val tilt = Offset(d0.x * 20f, d0.y * 13f)
             val baseC = e(0f, 2f)
             // kauçuk körük (koni): tabandan boyuna
             val neck = e(tilt.x * 0.22f, -7f + tilt.y * 0.22f + sink * 0.3f)
@@ -471,8 +481,8 @@ private fun Trackball(
             drawPath(boot, Brush.horizontalGradient(listOf(Color(0xFF16191E), Color(0xFF4A5059), Color(0xFF14171B)), bl.x, br.x))
             drawOval(Color(0xFF2A2E35), neck - Offset(6f * p, 2.2f * py), sz(12f, 4.4f))
             // gövde ekseni: tabandan tutamak ucuna
-            val top = e(tilt.x * 1.0f, -50f + tilt.y * 1.0f + sink)
-            val gBot = Offset(neck.x + (top.x - neck.x) * 0.50f, neck.y + (top.y - neck.y) * 0.50f)
+            val top = e(tilt.x * 1.0f, -60f + tilt.y * 1.0f + sink)
+            val gBot = Offset(neck.x + (top.x - neck.x) * 0.46f, neck.y + (top.y - neck.y) * 0.46f)
             // tutamak gölgesi zemine
             drawOval(Color.Black.copy(alpha = 0.40f), e(tilt.x * 0.6f - 12f, 1f + tilt.y * 0.4f), sz(26f, 11f))
             // krom mil
@@ -481,7 +491,7 @@ private fun Trackball(
             val ax = top - gBot
             val len = hypot(ax.x, ax.y).coerceAtLeast(1f)
             val nx = -ax.y / len; val ny = ax.x / len
-            val wB = 6.4f * p; val wT = 8.8f * p
+            val wB = 7.2f * p; val wT = 10.0f * p
             val q0 = Offset(gBot.x + nx * wB, gBot.y + ny * wB); val q1 = Offset(gBot.x - nx * wB, gBot.y - ny * wB)
             val q2 = Offset(top.x - nx * wT, top.y - ny * wT); val q3 = Offset(top.x + nx * wT, top.y + ny * wT)
             val grip = Path().apply { moveTo(q0.x, q0.y); lineTo(q3.x, q3.y); lineTo(q2.x, q2.y); lineTo(q1.x, q1.y); close() }
