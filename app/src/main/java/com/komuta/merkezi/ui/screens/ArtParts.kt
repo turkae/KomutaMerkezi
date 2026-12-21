@@ -513,7 +513,8 @@ fun LockedOverlay(
 
         Canvas(Modifier.fillMaxSize()) {
             val k = size.width / ART_W
-            fun p(x: Float, y: Float) = Offset(x * k, y * k)
+            val ky = size.height / ART_H
+            fun p(x: Float, y: Float) = Offset(x * k, y * ky)
             // Ay-Yıldız nefes alan kırmızı/amber parıltı; açılışta cyan
             val neon = lerp(lerp(Cd.Red, Cd.Amber, mix), Cd.Cyan, pulse)
             val ec = p(560f, 565f)
@@ -536,7 +537,7 @@ fun LockedOverlay(
             }
             val a = if (state.scanning || pulse > 0f) 1f else (0.45f + 0.55f * breath)
             val tl = p(432f, 1007f)
-            val sz = Size(112f * k, 151f * k)
+            val sz = Size(112f * k, 151f * ky)
             drawRoundRect(ring.copy(alpha = 0.18f * a), tl, sz, CornerRadius(56f * k))
             drawRoundRect(ring.copy(alpha = a), tl, sz, CornerRadius(56f * k), style = Stroke(5f * k))
             val sy = 1022f + scan * 120f
@@ -699,7 +700,7 @@ fun TorchLamp(g: StageGeo, glow: Float) {
     if (glow > 0.01f) {
         Canvas(Modifier.fillMaxSize()) {
             val k = size.width / ART_W
-            val c = Offset(562f * k, 193f * k)
+            val c = Offset(562f * k, 193f * (size.height / ART_H))
             val a = glow.coerceIn(0f, 1f)
             // yakın hale
             drawCircle(

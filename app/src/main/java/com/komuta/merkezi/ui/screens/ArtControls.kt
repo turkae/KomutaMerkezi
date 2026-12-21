@@ -1,6 +1,7 @@
 package com.komuta.merkezi.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -58,6 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /** Kontrollerin LED renk paleti (0 = kapalı). */
@@ -177,7 +179,7 @@ fun ArtControls(g: StageGeo, running: Boolean, onZoom: () -> String) {
     }
 
     // ---- iz topu ----
-    Trackball(g, img, 964f, 955.5f, 26f, running, vm::press, LedColors[ledSel[4]], onUse = { endHint() }, onHint = { startHint { Hold("İZ TOPU · LED ${LedNames[ledSel[4]]}", "sürükle: yön · dokun: OK · uzun bas: LED", 964f, 955.5f) } }, onUp = { endHint() }, onColor = {
+    Trackball(g, img, 964f, 955.5f, 26f, running, vm::press, LedColors[ledSel[4]], onUse = { endHint() }, onHint = { startHint { Hold("JOYSTİK · LED ${LedNames[ledSel[4]]}", "eğ: yön (tekrarlı) · dokun: OK · uzun bas: LED", 964f, 955.5f) } }, onUp = { endHint() }, onColor = {
         val n = (ledSel[4] + 1) % 7
         s.setLedColor(4, n)
         feedback.postClick()
@@ -359,69 +361,117 @@ private fun ToggleSwitch(g: StageGeo, img: ImageBitmap, cx: Float, pivotY: Float
     )
 }
 
-/** İz topu: sürüklenince top yuvarlanır (parlama/doku kayar), yön tuşu üretir; uzun basışta halka LED rengi. */
+/**
+ * Analog joystick: dokununca çubuk parmakla eğilir, bırakınca yaylı sıçramayla merkeze döner.
+ * Eğim yönü yön tuşu üretir (ölü bölge dışında); eğim büyüdükçe tekrar hızı artar. Dokun = OK, uzun bas = halka LED rengi.
+ * Resimdeki cam iz topunun yerine, aynı soket içinde gerçek bir joystick çizilir.
+ */
 @Composable
 private fun Trackball(
     g: StageGeo, img: ImageBitmap, cx: Float, cy: Float, r: Float, running: Boolean, press: (DeckKey) -> Unit,
     ringColor: Color, onUse: () -> Unit, onHint: () -> Unit, onUp: () -> Unit, onColor: () -> Unit,
 ) {
-    val hintCb by rememberUpdatedState(onHint)
-    val upCb by rememberUpdatedState(onUp)
     val feedback = LocalFeedback.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var down by remember { mutableStateOf(false) }
-    var off by remember { mutableStateOf(Offset.Zero) }
-    var accX by remember { mutableFloatStateOf(0f) }
-    var accY by remember { mutableFloatStateOf(0f) }
+    val defl = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    var raw by remember { mutableStateOf(Offset.Zero) }
+    var dragging by remember { mutableStateOf(false) }
     val run by rememberUpdatedState(running)
     val pr by rememberUpdatedState(press)
     val use by rememberUpdatedState(onUse)
     val col by rememberUpdatedState(onColor)
-    val dn by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 40 else 170), label = "ballDown")
-    val sc by animateFloatAsState(if (down) 0.95f else 1f, if (down) tween(45) else spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow), label = "ballScale")
-    val boxR = r * 1.6f
+    val hintCb by rememberUpdatedState(onHint)
+    val upCb by rememberUpdatedState(onUp)
+    val dn by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 40 else 200), label = "joyDown")
+
+    // yön ve tekrar: ölü bölgeyi aşınca hemen bir tuş, sonra eğime göre hızlanan tekrar
+    val v = defl.value
+    val mag = kotlin.math.hypot(v.x, v.y)
+    val dir: DeckKey? = if (mag < 0.38f) null else if (abs(v.x) >= abs(v.y)) (if (v.x > 0) DeckKey.Right else DeckKey.Left) else (if (v.y > 0) DeckKey.Down else DeckKey.Up)
+    val magState by rememberUpdatedState(mag)
+    LaunchedEffect(dir) {
+        if (dir == null) return@LaunchedEffect
+        use()
+        feedback.ballRoll(); if (run) pr(dir)
+        delay(380)
+        while (true) {
+            feedback.ballRoll(); if (run) pr(dir)
+            delay((230f - 150f * ((magState - 0.38f) / 0.62f).coerceIn(0f, 1f)).toLong())
+        }
+    }
+
+    val boxR = r * 1.7f
     Box(
         Modifier.disc(g, cx, cy, boxR)
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onPress = { down = true; feedback.pressDown(); hintCb(); val ok = tryAwaitRelease(); down = false; off = Offset.Zero; upCb(); if (ok) feedback.pressUp() },
+                    onPress = { down = true; feedback.pressDown(); hintCb(); val ok = tryAwaitRelease(); down = false; upCb(); if (ok) feedback.pressUp() },
                     onTap = { use(); if (run) pr(DeckKey.Ok) },
                     onLongPress = { col() },
                 )
             }
             .pointerInput(Unit) {
-                val step = 24.dp.toPx()
+                val maxPx = 24.dp.toPx()
                 detectDragGestures(
-                    onDragStart = { down = true; accX = 0f; accY = 0f },
-                    onDragEnd = { down = false; off = Offset.Zero },
-                    onDragCancel = { down = false; off = Offset.Zero },
+                    onDragStart = { dragging = true; raw = Offset.Zero },
+                    onDragEnd = { dragging = false; raw = Offset.Zero; scope.launch { defl.animateTo(Offset.Zero, spring(0.32f, 380f)) } },
+                    onDragCancel = { dragging = false; raw = Offset.Zero; scope.launch { defl.animateTo(Offset.Zero, spring(0.32f, 380f)) } },
                 ) { ch, d ->
                     ch.consume()
-                    val m = size.width * 0.10f
-                    off = (off + d * 0.45f).let { o -> Offset(o.x.coerceIn(-m, m), o.y.coerceIn(-m, m)) }
-                    accX += d.x; accY += d.y
-                    var key: DeckKey? = null
-                    if (abs(accX) >= step && abs(accX) >= abs(accY)) { key = if (accX > 0) DeckKey.Right else DeckKey.Left; accX = 0f; accY = 0f }
-                    else if (abs(accY) >= step) { key = if (accY > 0) DeckKey.Down else DeckKey.Up; accX = 0f; accY = 0f }
-                    if (key != null) { feedback.ballRoll(); use(); if (run) pr(key) }
+                    raw += d
+                    val m = hypot(raw.x, raw.y)
+                    if (m > maxPx) raw = raw * (maxPx / m)
+                    scope.launch { defl.snapTo(Offset(raw.x / maxPx, raw.y / maxPx)) }
                 }
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
             val p = size.width / (2f * boxR)
-            // halka LED: soketin (perspektifle basık elips) kenarında ince ışık çizgisi
+            val persp = 0.74f
+            val d0 = defl.value
+            fun e(x: Float, y: Float) = Offset(c.x + x * p, c.y + y * p * persp)
+            // halka LED: soket kenarında ince ışık çizgisi
             if (ringColor.alpha > 0f) {
-                val rx = 39f * p; val ry = 26f * p
+                val rx = 39f * p; val ry = 27f * p
                 val tl = c - Offset(rx, ry); val sz = Size(rx * 2, ry * 2)
                 drawOval(ringColor.copy(alpha = 0.16f + 0.16f * dn), tl, sz, style = Stroke(5.5f * p), blendMode = BlendMode.Plus)
                 drawOval(ringColor.copy(alpha = 0.60f + 0.35f * dn), tl, sz, style = Stroke(1.5f * p), blendMode = BlendMode.Plus)
             }
-            if (dn > 0.01f || abs(sc - 1f) > 0.004f || off != Offset.Zero) {
-                drawSunkCap(img, cx, cy, r, boxR, sc, dn, ringColor.takeIf { it.alpha > 0f } ?: Cd.Cyan, shift = off, grow = 1.03f)
-                // top üstündeki kayan parlama
-                val hl = c + off * 1.6f - Offset(r * 0.3f * p, r * 0.34f * p)
-                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.5f * dn), Color.Transparent), hl, r * 0.5f * p), r * 0.5f * p, hl, blendMode = BlendMode.Plus)
+            // yön LED'leri: eğim yönünde yanar
+            val dots = listOf(DeckKey.Up to Offset(0f, -33f), DeckKey.Down to Offset(0f, 33f), DeckKey.Left to Offset(-44f, 0f), DeckKey.Right to Offset(44f, 0f))
+            for ((k, o) in dots) {
+                val on = dir == k
+                val pos = e(o.x, o.y)
+                drawCircle(if (on) Cd.Amber else Color(0xFF2A2F36), 1.9f * p, pos)
+                if (on) drawCircle(Cd.Amber.copy(alpha = 0.55f), 5f * p, pos, blendMode = BlendMode.Plus)
             }
+            // resimdeki cam topu kapatan çukur
+            drawOval(Brush.radialGradient(listOf(Color(0xFF020304), Color(0xFF0B0E12)), c, 34f * p), c - Offset(34f * p, 23.5f * p), Size(68f * p, 47f * p))
+            drawOval(Color.White.copy(alpha = 0.05f), c - Offset(34f * p, 23.5f * p), Size(68f * p, 47f * p), style = Stroke(1f * p))
+            // çubuk ve kapak
+            val sink = dn * 2.2f
+            val capC = e(d0.x * 15f, d0.y * 15f - 9f + sink)
+            val baseC = e(0f, 0f)
+            // taban körüğü (kauçuk)
+            drawOval(Brush.radialGradient(listOf(Color(0xFF3A3F47), Color(0xFF0E1115)), baseC - Offset(5f * p, 6f * p), 26f * p), baseC - Offset(21f * p, 14f * p), Size(42f * p, 28f * p))
+            // çubuk (gövde) taban -> kapak
+            drawLine(Brush.horizontalGradient(listOf(Color(0xFF1B1E24), Color(0xFF8A929C), Color(0xFF1B1E24)), capC.x - 4f * p, capC.x + 4f * p), baseC, capC, 7.2f * p, StrokeCap.Round)
+            // kapak gölgesi (tabana)
+            drawOval(Color.Black.copy(alpha = 0.5f), baseC + Offset(d0.x * 11f * p - 14f * p, d0.y * 8f * p - 6f * p), Size(28f * p, 17f * p))
+            // kapak: kauçuk disk, halkalı tutuş dokusu, vurgu
+            val crx = 17f * p * (1f - 0.05f * dn); val cry = 12.4f * p * (1f - 0.05f * dn)
+            drawOval(Color(0xFF0A0C0F), capC - Offset(crx + 1.4f * p, cry + 0.6f * p - 2.4f * p), Size((crx + 1.4f * p) * 2, (cry + 1.2f * p) * 2))
+            drawOval(Brush.linearGradient(listOf(Color(0xFF3B414A), Color(0xFF14171C)), capC - Offset(crx, cry), capC + Offset(crx, cry)), capC - Offset(crx, cry), Size(crx * 2, cry * 2))
+            for (i in 1..3) {
+                val f = 1f - i * 0.2f
+                drawOval(Color.Black.copy(alpha = 0.45f), capC - Offset(crx * f, cry * f), Size(crx * f * 2, cry * f * 2), style = Stroke(0.9f * p))
+                drawOval(Color.White.copy(alpha = 0.07f), capC - Offset(crx * f, cry * f - 0.9f * p), Size(crx * f * 2, cry * f * 2), style = Stroke(0.6f * p))
+            }
+            val acc = ringColor.takeIf { it.alpha > 0f } ?: Cd.Amber
+            drawOval(acc.copy(alpha = 0.85f), capC - Offset(crx, cry), Size(crx * 2, cry * 2), style = Stroke(1.3f * p), blendMode = BlendMode.Plus)
+            drawOval(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.34f), Color.Transparent), capC - Offset(6f * p, 4.5f * p), 9f * p), capC - Offset(14f * p, 10f * p), Size(16f * p, 10f * p), blendMode = BlendMode.Plus)
         }
     }
 }

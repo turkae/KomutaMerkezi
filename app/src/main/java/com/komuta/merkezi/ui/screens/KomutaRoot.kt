@@ -401,9 +401,10 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 val k = sin(lid * PI.toFloat()).coerceAtLeast(0f)
                                 if (k > 0f) {
                                     val s = size.width / ART_W
+                                    val sy = size.height / ART_H
                                     drawRect(
                                         Brush.horizontalGradient(listOf(Color.Transparent, Cd.Amber.copy(alpha = 0.7f * k), Cd.Cyan.copy(alpha = 0.7f * k), Color.Transparent), 80f * s, 1045f * s),
-                                        Offset(0f, 700f * s), Size(size.width, 150f * s), blendMode = BlendMode.Plus,
+                                        Offset(0f, 700f * sy), Size(size.width, 150f * sy), blendMode = BlendMode.Plus,
                                     )
                                 }
                             }

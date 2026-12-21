@@ -249,6 +249,15 @@ enum class PowerLight { StandbyBreath, BootPulse, OnSteady }
 fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, onPress: () -> Unit) {
     val feedback = LocalFeedback.current
     var pressed by remember { mutableStateOf(false) }
+    // Kilitlemeli (latching) tuş: sistem açıkken içeride kalır, kapanınca yay gibi eski yüksekliğine döner.
+    val isOn = light != PowerLight.StandbyBreath
+    val sink by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed || isOn) 1f else 0f,
+        if (pressed || isOn) androidx.compose.animation.core.tween(70)
+        else androidx.compose.animation.core.spring(dampingRatio = 0.32f, stiffness = 520f),
+        label = "pwrSink",
+    )
+    val onNow by androidx.compose.runtime.rememberUpdatedState(isOn)
     val t = rememberInfiniteTransition(label = "power")
     val breath by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "breath")
     val fast by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "fast")
@@ -267,7 +276,7 @@ fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, o
         modifier.pointerInput(Unit) {
             detectTapGestures(onPress = {
                 pressed = true
-                feedback.button()
+                if (onNow) feedback.powerPop() else feedback.powerLatch()
                 try {
                     tryAwaitRelease()
                 } finally {
@@ -279,8 +288,8 @@ fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, o
         // Referanstaki cam güç tuşunun (perspektifle basık elips) üstünde yalnızca simge ve ışık çizilir.
         val c = center
         val p = size.width / 76f
-        val sc = if (pressed) 0.92f else 1f
-        val gc = c + Offset(0f, if (pressed) 1.0f * p else 0f)
+        val sc = 1f - 0.08f * sink
+        val gc = c + Offset(0f, 1.6f * p * sink)
         withTransform({ scale(1f, 0.72f, pivot = gc) }) {
             drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.34f * level * glow.coerceAtLeast(0.5f)), Color.Transparent), gc, 36f * p), 36f * p, gc, blendMode = androidx.compose.ui.graphics.BlendMode.Plus)
             val rr = 18.5f * p * sc
@@ -296,7 +305,13 @@ fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, o
             drawLine(color.copy(alpha = a), bar0, bar1, sw, StrokeCap.Round)
             drawArc(Color.White.copy(alpha = 0.35f * a), -60f, 300f, false, tl, sz, style = Stroke(sw * 0.3f, cap = StrokeCap.Round))
         }
-        if (pressed) drawOval(Color.Black.copy(alpha = 0.22f), gc - Offset(36f * p, 25f * p), androidx.compose.ui.geometry.Size(72f * p, 50f * p))
+        // içeri çökme: cam yüzey kararır, üst-sol kenarda iç gölge, alt-sağda ince kenar ışığı
+        val oc = c - Offset(37f * p, 26f * p); val os = androidx.compose.ui.geometry.Size(74f * p, 52f * p)
+        if (sink > 0.01f) {
+            drawOval(Color.Black.copy(alpha = 0.20f * sink), oc, os)
+            drawArc(Color.Black.copy(alpha = 0.55f * sink), 140f, 160f, false, oc, os, style = Stroke(3.2f * p))
+            drawArc(Color.White.copy(alpha = 0.18f * sink), -40f, 140f, false, oc - Offset(0.8f * p, 0.8f * p), os, style = Stroke(1.1f * p))
+        }
     }
 }
 

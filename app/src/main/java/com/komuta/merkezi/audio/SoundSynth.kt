@@ -39,6 +39,8 @@ enum class Sfx(val fileName: String) {
     THEME_SWAP("theme_swap.wav"),
     CASE_OPEN("case_open.wav"),
     CASE_CLOSE("case_close.wav"),
+    PWR_LATCH("pwr_latch.wav"),
+    PWR_POP("pwr_pop.wav"),
 }
 
 /**
@@ -77,6 +79,22 @@ object SoundSynth {
                 val y = if (highPass) x - prev else x
                 prev = x
                 data[idx] += y * amp * exp(-decay * i / RATE.toFloat())
+            }
+        }
+
+        /** Alçak geçiren gürültü: fan/hava akışı. [rise]/[fall] zarf süreleri (sn). */
+        fun lowNoise(t0: Float, dur: Float, amp: Float, alpha: Float, rise: Float, fall: Float, seed: Int) {
+            val rnd = Random(seed)
+            val start = (t0 * RATE).toInt()
+            val n = (dur * RATE).toInt()
+            var y = 0f
+            for (i in 0 until n) {
+                val idx = start + i
+                if (idx >= data.size) break
+                val t = i / RATE.toFloat()
+                val env = (minOf(1f, t / rise) * minOf(1f, (dur - t) / fall)).coerceAtLeast(0f)
+                y += ((rnd.nextFloat() * 2f - 1f) - y) * alpha
+                data[idx] += y * amp * env
             }
         }
 
@@ -137,20 +155,42 @@ object SoundSynth {
             noise(0.075f, 0.006f, 0.8f, 500f, 9, true)
             tone(0.075f, 0.05f, 240f, 140f, 0.7f, 50f)
         }.toPcm(0.9f)
-        Sfx.POWER_UP -> Track(1.9f).apply {
+        // Açılış: güç rölesi "klank" -> fanın dönmeye başlaması -> disk/ısınma tıkırtıları -> POST "bip"
+        Sfx.POWER_UP -> Track(2.3f).apply {
             noise(0f, 0.006f, 1.0f, 500f, 10, true)
-            tone(0f, 0.08f, 170f, 100f, 1.0f, 40f)
-            hum(0.10f, 1.6f, 55f, 0.35f)
-            tone(0.2f, 1.2f, 60f, 330f, 0.28f, 1.2f)
-            tone(1.45f, 0.18f, 1320f, 1320f, 0.3f, 12f)
-            tone(1.62f, 0.2f, 1760f, 1760f, 0.3f, 12f)
+            tone(0f, 0.09f, 170f, 100f, 1.0f, 38f)
+            noise(0.09f, 0.005f, 0.7f, 450f, 12, true)           // röle ikinci temas
+            lowNoise(0.12f, 1.9f, 0.55f, 0.25f, 1.1f, 0.5f, 13)   // fan hava akışı (artarak)
+            hum(0.15f, 1.9f, 62f, 0.12f)
+            tone(0.15f, 1.3f, 40f, 150f, 0.10f, 1.0f)            // fan motoru devri
+            for (i in 0 until 5) noise(0.75f + i * 0.13f + (i % 2) * 0.03f, 0.004f, 0.35f, 500f, 40 + i, true)   // disk/ısıtıcı tıkırtısı
+            tone(1.72f, 0.12f, 1000f, 1000f, 0.45f, 9f)          // POST bip
+            tone(1.72f, 0.12f, 2000f, 2000f, 0.12f, 9f)
         }.toPcm(0.8f)
-        Sfx.POWER_DOWN -> Track(1.6f).apply {
-            tone(0f, 1.3f, 340f, 38f, 0.7f, 2.2f)
-            hum(0f, 1.2f, 55f, 0.25f)
-            noise(1.25f, 0.006f, 1.0f, 500f, 11, true)
-            tone(1.25f, 0.1f, 150f, 80f, 0.9f, 40f)
+        // Kapanış: fan yavaşlar, kapasitör boşalır, röle "tık"
+        Sfx.POWER_DOWN -> Track(1.9f).apply {
+            tone(0f, 0.05f, 700f, 500f, 0.25f, 40f)
+            lowNoise(0f, 1.45f, 0.45f, 0.22f, 0.02f, 1.2f, 14)
+            tone(0f, 1.4f, 150f, 35f, 0.12f, 1.6f)
+            hum(0f, 1.3f, 58f, 0.10f)
+            noise(1.5f, 0.005f, 1.0f, 500f, 11, true)
+            tone(1.5f, 0.1f, 150f, 80f, 0.9f, 40f)
         }.toPcm(0.8f)
+        // Güç tuşu içeri basılıp kilitlenir: yay + kilit + hafif gövde "thock"
+        Sfx.PWR_LATCH -> Track(0.22f).apply {
+            tone(0f, 0.025f, 700f, 450f, 0.5f, 90f)
+            noise(0f, 0.004f, 0.8f, 500f, 50, true)
+            tone(0.03f, 0.07f, 130f, 70f, 1.0f, 42f)
+            noise(0.045f, 0.004f, 1.0f, 450f, 51, true)
+            tone(0.045f, 0.10f, 2100f, 1700f, 0.35f, 60f)
+        }.toPcm(0.9f)
+        // Güç tuşu serbest kalır: yay boşalır, tuş yukarı fırlar
+        Sfx.PWR_POP -> Track(0.2f).apply {
+            tone(0f, 0.03f, 300f, 520f, 0.5f, 80f)
+            noise(0.012f, 0.004f, 0.9f, 500f, 52, true)
+            tone(0.015f, 0.06f, 220f, 120f, 0.9f, 45f)
+            tone(0.02f, 0.1f, 1500f, 1300f, 0.25f, 55f)
+        }.toPcm(0.85f)
         Sfx.CONFIRM -> Track(0.25f).apply {
             tone(0f, 0.09f, 880f, 880f, 0.7f, 18f)
             tone(0.09f, 0.14f, 1320f, 1320f, 0.7f, 16f)
@@ -203,14 +243,14 @@ object SoundSynth {
             tone(1.20f, 0.30f, 460f, 360f, 0.35f, 13f)
             noise(1.22f, 0.14f, 0.18f, 14f, 36, false)           // conta sıkışması
         }.toPcm(0.9f)
+        // Kasa tuş takımı hata: iki kısa alçak vızıltı + kilit rölesi geri tepmesi
         Sfx.LOCK_ERROR -> Track(0.6f).apply {
-            noise(0f, 0.006f, 1.0f, 450f, 25, true)
-            tone(0f, 0.10f, 180f, 150f, 0.9f, 9f)
-            tone(0f, 0.30f, 740f, 700f, 0.5f, 10f)              // metalik tınlama
-            noise(0.16f, 0.006f, 0.9f, 450f, 26, true)
-            tone(0.16f, 0.10f, 150f, 120f, 0.9f, 9f)
-            tone(0.16f, 0.35f, 690f, 650f, 0.5f, 9f)
-        }.toPcm(0.85f)
+            for (st in listOf(0f, 0.22f)) {
+                tone(st, 0.16f, 150f, 150f, 0.9f, 3f); tone(st, 0.16f, 300f, 300f, 0.45f, 3f); tone(st, 0.16f, 450f, 450f, 0.25f, 3f)
+            }
+            noise(0.46f, 0.005f, 0.9f, 450f, 26, true)
+            tone(0.46f, 0.08f, 140f, 90f, 0.8f, 40f)
+        }.toPcm(0.8f)
         Sfx.BIO_OK -> Track(0.32f).apply {
             tone(0f, 0.08f, 1175f, 1175f, 0.7f, 20f)
             tone(0.09f, 0.08f, 1568f, 1568f, 0.7f, 20f)

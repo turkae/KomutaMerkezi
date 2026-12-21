@@ -252,10 +252,43 @@ object CyberdeckModel {
         }
         b.cylX(-W2 - 0.9f, -W2, 8.5f, -5f, 0.9f, Palette.BRASS)
         b.cylX(-W2 - 0.9f, -W2, 8.5f, 0f, 0.9f, Palette.BRASS)
-        // sol yan: pirinç künye levhası (kazınmış çizgilerle) — yandan bakınca boş yüzey kalmasın
-        b.box(-W2 - 0.25f, 3.6f, 3.2f, -W2, 6.4f, 9.6f, Palette.BRASS, shine = 0.55f, skip = setOf("+x"))
-        for (i in 0 until 3) b.box(-W2 - 0.3f, 4.2f + i * 0.7f, 3.9f, -W2 - 0.25f, 4.45f + i * 0.7f, 8.9f - i * 1.4f, 0xFF3A2A10.toInt(), shine = 0f, skip = setOf("+x"))
-        for (zz in listOf(3.6f, 9.2f)) for (yy in listOf(3.95f, 6.05f)) b.box(-W2 - 0.5f, yy - 0.18f, zz - 0.18f, -W2 - 0.25f, yy + 0.18f, zz + 0.18f, Palette.STEEL, shine = 0.8f, skip = setOf("+x"))
+        // sol yan: G/Ç paneli (USB-C x2, HDMI, RJ45, USB-A, SD, 3.5 mm, güç düğmesi) + künye
+        run {
+            val xl = -W2
+            val plate = 0xFF1B1F26.toInt(); val rim = Palette.STEEL; val hole = Palette.BLACK
+            b.box(xl - 0.28f, 2.3f, 1.4f, xl, 10.8f, 12.0f, plate, shine = 0.4f, skip = setOf("+x"))
+            // çelik çerçeve
+            b.box(xl - 0.4f, 2.3f, 1.4f, xl - 0.28f, 10.8f, 1.7f, rim, shine = 0.6f, skip = setOf("+x"))
+            b.box(xl - 0.4f, 2.3f, 11.7f, xl - 0.28f, 10.8f, 12.0f, rim, shine = 0.6f, skip = setOf("+x"))
+            b.box(xl - 0.4f, 2.3f, 1.4f, xl - 0.28f, 2.6f, 12.0f, rim, shine = 0.6f, skip = setOf("+x"))
+            b.box(xl - 0.4f, 10.5f, 1.4f, xl - 0.28f, 10.8f, 12.0f, rim, shine = 0.6f, skip = setOf("+x"))
+            val xo = xl - 0.3f
+            fun port(z0: Float, z1: Float, y0: Float, y1: Float, inner: Int, tongue: Boolean = true) {
+                b.box(xo - 0.1f, y0 - 0.14f, z0 - 0.14f, xo, y1 + 0.14f, z1 + 0.14f, Palette.STEEL, shine = 0.8f, skip = setOf("+x"))
+                b.quad(listOf(V3(xo - 0.11f, y0, z0), V3(xo - 0.11f, y0, z1), V3(xo - 0.11f, y1, z1), V3(xo - 0.11f, y1, z0)), V3(-1f, 0f, 0f), hole, shine = 0.1f)
+                if (tongue) {
+                    val ym = (y0 + y1) / 2f
+                    b.quad(listOf(V3(xo - 0.12f, ym - 0.1f, z0 + (z1 - z0) * 0.14f), V3(xo - 0.12f, ym - 0.1f, z1 - (z1 - z0) * 0.14f), V3(xo - 0.12f, ym + 0.1f, z1 - (z1 - z0) * 0.14f), V3(xo - 0.12f, ym + 0.1f, z0 + (z1 - z0) * 0.14f)), V3(-1f, 0f, 0f), inner, shine = 0.5f)
+                }
+            }
+            port(2.2f, 3.9f, 9.1f, 9.9f, 0xFFB9C1CA.toInt())     // USB-C #1
+            port(4.6f, 6.3f, 9.1f, 9.9f, 0xFFB9C1CA.toInt())     // USB-C #2
+            port(7.0f, 10.6f, 9.0f, 9.9f, 0xFF3A424C.toInt())    // HDMI
+            port(2.2f, 4.6f, 6.7f, 8.0f, 0xFFB08A3E.toInt())     // RJ45
+            port(5.4f, 7.4f, 7.1f, 7.9f, 0xFF2B6CC9.toInt())     // USB-A (mavi)
+            port(8.2f, 10.8f, 7.1f, 7.7f, 0xFF0A0C0F.toInt(), false) // SD yuvası
+            // 3.5 mm jak + güç düğmesi
+            b.cylX(xo - 0.12f, xo, 4.6f, 3.4f, 0.62f, Palette.STEEL)
+            b.cylX(xo - 0.18f, xo - 0.1f, 4.6f, 3.4f, 0.36f, hole)
+            b.cylX(xo - 0.5f, xo, 4.6f, 6.6f, 0.78f, 0xFF2A2F36.toInt())
+            b.cylX(xo - 0.58f, xo - 0.48f, 4.6f, 6.6f, 0.56f, 0xFF9AA3AD.toInt())
+            // durum LED'leri
+            for ((i, col) in listOf(Palette.GREEN, 0xFFFFB000.toInt(), 0xFF00E5FF.toInt()).withIndex())
+                b.quad(listOf(V3(xo - 0.12f, 4.35f, 8.4f + i * 0.9f), V3(xo - 0.12f, 4.35f, 8.9f + i * 0.9f), V3(xo - 0.12f, 4.85f, 8.9f + i * 0.9f), V3(xo - 0.12f, 4.35f + 0.5f, 8.4f + i * 0.9f)), V3(-1f, 0f, 0f), col, emissive = 0.9f)
+            // künye levhası (arka yarıda)
+            b.box(xl - 0.25f, 3.6f, -11.0f, xl, 6.2f, -6.2f, Palette.BRASS, shine = 0.55f, skip = setOf("+x"))
+            for (i in 0 until 3) b.box(xl - 0.3f, 4.1f + i * 0.65f, -10.4f, xl - 0.25f, 4.35f + i * 0.65f, -6.9f - i * 0.9f, 0xFF3A2A10.toInt(), shine = 0f, skip = setOf("+x"))
+        }
         // arka: etiket levhası
         b.box(-6f, 4f, -D2 - 0.25f, 6f, 7f, -D2, Palette.BRASS, shine = 0.5f)
         // antenler
@@ -293,6 +326,16 @@ object CyberdeckModel {
             b.box(xr2 + 1.7f, 7.0f, -2.1f, xr2 + 3.9f, 8.6f, 2.1f, 0xFF15181D.toInt(), shine = 0.3f, skip = setOf("-x"))
             b.tube(bez(V3(xr2 + 3.9f, 7.8f, 0f), V3(xr2 + 8f, 7.8f, 0f), V3(xr2 + 9f, 3f, 1f), V3(xr2 + 8f, -0.55f, 3f), 10) +
                 bez(V3(xr2 + 8f, -0.55f, 3f), V3(xr2 + 7f, -0.55f, 10f), V3(xr2 + 11f, -0.55f, 14f), V3(xr2 + 6f, -0.55f, 24f), 10).drop(1), 0.34f, 0xFF1B1F25.toInt(), shine = 0.5f)
+            // sağ yan ön bölge: USB-C x2 ve mini HDMI
+            fun rport(z0: Float, z1: Float, y0: Float, y1: Float, tongue: Int) {
+                b.box(xr2, y0 - 0.14f, z0 - 0.14f, xr2 + 0.1f, y1 + 0.14f, z1 + 0.14f, Palette.STEEL, shine = 0.8f, skip = setOf("-x"))
+                b.quad(listOf(V3(xr2 + 0.11f, y0, z0), V3(xr2 + 0.11f, y0, z1), V3(xr2 + 0.11f, y1, z1), V3(xr2 + 0.11f, y1, z0)), V3(1f, 0f, 0f), Palette.BLACK)
+                val ym = (y0 + y1) / 2f
+                b.quad(listOf(V3(xr2 + 0.12f, ym - 0.1f, z0 + (z1 - z0) * 0.15f), V3(xr2 + 0.12f, ym - 0.1f, z1 - (z1 - z0) * 0.15f), V3(xr2 + 0.12f, ym + 0.1f, z1 - (z1 - z0) * 0.15f), V3(xr2 + 0.12f, ym + 0.1f, z0 + (z1 - z0) * 0.15f)), V3(1f, 0f, 0f), tongue, shine = 0.5f)
+            }
+            rport(8.9f, 10.6f, 9.0f, 9.8f, 0xFFB9C1CA.toInt())
+            rport(8.9f, 10.6f, 7.5f, 8.3f, 0xFFB9C1CA.toInt())
+            rport(8.7f, 10.8f, 5.6f, 6.4f, 0xFF3A424C.toInt())
             // sağ yan: SD yuvası ve 3.5 mm ses jakı
             b.quad(listOf(V3(xr2 + 0.04f, 7.5f, 4.4f), V3(xr2 + 0.04f, 7.5f, 8.2f), V3(xr2 + 0.04f, 8.0f, 8.2f), V3(xr2 + 0.04f, 8.0f, 4.4f)), V3(1f, 0f, 0f), Palette.BLACK)
             b.quad(listOf(V3(xr2 + 0.05f, 7.62f, 4.6f), V3(xr2 + 0.05f, 7.62f, 6.0f), V3(xr2 + 0.05f, 7.85f, 6.0f), V3(xr2 + 0.05f, 7.85f, 4.6f)), V3(1f, 0f, 0f), 0xFFB08A3E.toInt(), shine = 0.6f)

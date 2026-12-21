@@ -108,6 +108,16 @@ class Feedback(
         pattern(longArrayOf(0, 55, 25, 20), 255)
     }
 
+    fun powerLatch() {
+        sound.play(Sfx.PWR_LATCH)
+        pattern(longArrayOf(0, 14, 24, 30), 230)
+    }
+
+    fun powerPop() {
+        sound.play(Sfx.PWR_POP)
+        pattern(longArrayOf(0, 22, 18, 12), 160)
+    }
+
     fun caseOpen() {
         sound.play(Sfx.CASE_OPEN)
         pattern(longArrayOf(0, 25, 60, 18, 40, 18, 500, 45), 160)
