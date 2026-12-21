@@ -35,6 +35,7 @@ import com.komuta.merkezi.di.AppContainer
 import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.domain.Phase
 import com.komuta.merkezi.flipper.FlipperStatus
+import com.komuta.merkezi.ui.inspect3d.Inspect3DOverlay
 import com.komuta.merkezi.ui.components.cyberdeck.LedMode
 import com.komuta.merkezi.ui.components.cyberdeck.LedSpec
 import com.komuta.merkezi.ui.components.cyberdeck.LedStrip
@@ -272,7 +273,6 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val zoomSpec = when {
         phase == Phase.Locked && pinZoom -> ZoomSpec(2.6f, 560f / ART_W, 1040f / ART_H)
         keyboardFocus || manualZoom -> ZoomSpec(1.7f, 0.5f, 0.34f)
-        current == DeckScreen.Inspect -> ZoomSpec(2.0f, 0.5f, 0.235f)
         else -> ZoomSpec(1f, 0.5f, 0.5f)
     }
     val springSpec = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
@@ -419,6 +419,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                     }
                 }
             }
+            if (phase == Phase.Running && current == DeckScreen.Inspect) Inspect3DOverlay()
             if (phase == Phase.Permissions) PermissionScreen(vm)
         }
     }
