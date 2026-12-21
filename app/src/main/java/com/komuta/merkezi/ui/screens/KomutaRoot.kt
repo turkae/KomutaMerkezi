@@ -362,7 +362,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val my = (a.position.y + b.position.y - a.previousPosition.y - b.previousPosition.y) / 2f
                             val landP = size.width > size.height
                             val splitP = deckSplit(caseAnim.lid.value)
-                            val sEff = minOf(size.height / (splitP - TOP_CROP), size.width * 0.62f / ART_W)
+                            val sEff = minOf(size.height / (splitP - TOP_CROP - BOT_CROP), size.width * BAG_MAX / ART_W)
                             val vw = if (landP) sEff * ART_W else size.width * 1.08f
                             val vh = if (landP) sEff * ART_H else maxOf(size.height.toFloat(), vw * ART_H / ART_W)
                             val cur = manual ?: ZoomSpec(zoomNow, zxNow, zyNow)
@@ -385,11 +385,19 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 // yatay ekran (telefon yan / tablet): solda cihaz (üst bölüm), sağda kumanda paneli; ekranı doldurur
                 val land = maxWidth > maxHeight
                 val split = deckSplit(caseAnim.lid.value)
-                val s1 = minOf(maxHeight / (split - TOP_CROP), maxWidth * 0.62f / ART_W)
-                val winHdp = s1 * (split - TOP_CROP)
+                val panelColW = maxWidth * PANEL_FRAC
+                val zoneW = maxWidth - panelColW
+                val s1 = minOf(maxHeight / (split - TOP_CROP - BOT_CROP), maxWidth * BAG_MAX / ART_W)
+                val winHdp = s1 * (split - TOP_CROP - BOT_CROP)
                 val sw = if (land) s1 * ART_W else maxWidth * 1.08f
                 val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
-                Box(if (land) Modifier.align(Alignment.CenterStart).size(g.w, winHdp).clipToBounds() else Modifier.fillMaxSize()) {
+                if (land) Box(Modifier.align(Alignment.CenterStart).width(zoneW).fillMaxHeight().background(Brush.verticalGradient(listOf(Color(0xFF10151B), Color(0xFF0B0E13), Color(0xFF10151B)))))
+                Box(if (land) Modifier.align(Alignment.CenterStart).offset((zoneW - g.w) / 2f, 0.dp).size(g.w, winHdp).clipToBounds().drawWithContent {
+                    drawContent()
+                    val f = 8.dp.toPx(); val bgc = Color(0xFF0E1218)
+                    drawRect(Brush.horizontalGradient(listOf(bgc, Color.Transparent), 0f, f), size = Size(f, size.height))
+                    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, bgc), size.width - f, size.width), Offset(size.width - f, 0f), Size(f, size.height))
+                } else Modifier.fillMaxSize()) {
                 Box((if (land) Modifier.align(Alignment.TopStart).wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h).offset(0.dp, -g.y(TOP_CROP)) else Modifier.requiredSize(g.w, g.h).align(Alignment.Center)).let { if (land) it else it.clipToBounds() }.background(if (land) Color.Transparent else Color.Black)) {
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
@@ -399,7 +407,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val vw = size.width
                             val vh = size.height
                             translationX = (vw / 2f - zx * vw * zoom).coerceIn(minOf(vw - vw * zoom, 0f), 0f)
-                            val winH = if (land) vh * (split - TOP_CROP) / ART_H else vh
+                            val winH = if (land) vh * (split - TOP_CROP - BOT_CROP) / ART_H else vh
                             val tcp = if (land) vh * TOP_CROP / ART_H else 0f
                             val tz = (winH / 2f + tcp - zy * vh * zoom).coerceIn(minOf(winH + tcp - vh * zoom, 0f), 0f)
                             // yatayda sahnenin yalnızca üst 1185 birimi görünür: zoom yokken kaydırma sıfır, yakınlaştıkça hedefe geçer
@@ -510,15 +518,17 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 }
                 }
                 if (land) {
-                    val avW = maxWidth - g.w
+                    val avW = panelColW
                     val panelH = ART_H - split
-                    val s2 = minOf(avW.value / ART_W, maxHeight.value / panelH)
+                    val s2 = minOf(avW.value * 0.94f / ART_W, maxHeight.value * 0.86f / panelH)
                     val g2 = StageGeo((ART_W * s2).dp, (ART_H * s2).dp)
                     val lidL = caseAnim.lid.value
                     Box(
-                        Modifier.align(Alignment.CenterEnd).width(avW).fillMaxHeight().background(Color(0xFF05080C)),
+                        Modifier.align(Alignment.CenterEnd).width(avW).fillMaxHeight()
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF0A0D12), Color(0xFF06080C)))),
                         contentAlignment = Alignment.Center,
                     ) {
+                        Box(Modifier.align(Alignment.CenterStart).width(1.dp).fillMaxHeight().background(Cd.Amber.copy(alpha = 0.22f)))
                         Box(Modifier.size(g2.w, g2.y(panelH)).clipToBounds()) {
                             PanelBackdrop(lidL, Modifier.fillMaxSize())
                             if (lidL > 0.5f) {
@@ -651,3 +661,6 @@ private fun deckSplit(lid: Float): Float {
 
 /** Yatayda cihazın üstündeki boş arka plan payı (referans uzayı); kırpılarak çanta daha büyük gösterilir. */
 private const val TOP_CROP = 150f
+private const val BOT_CROP = 25f
+private const val BAG_MAX = 0.72f
+private const val PANEL_FRAC = 0.28f
