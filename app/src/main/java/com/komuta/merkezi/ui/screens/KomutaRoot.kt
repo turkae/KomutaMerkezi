@@ -395,7 +395,9 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             val vh = size.height
                             translationX = (vw / 2f - zx * vw * zoom).coerceIn(minOf(vw - vw * zoom, 0f), 0f)
                             val winH = if (land) vh * 1185f / ART_H else vh
-                            translationY = (winH / 2f - zy * vh * zoom).coerceIn(minOf(winH - vh * zoom, 0f), 0f)
+                            val tz = (winH / 2f - zy * vh * zoom).coerceIn(minOf(winH - vh * zoom, 0f), 0f)
+                            // yatayda sahnenin yalnızca üst 1185 birimi görünür: zoom yokken kaydırma sıfır, yakınlaştıkça hedefe geçer
+                            translationY = if (land) tz * ((zoom - 1f) / 0.3f).coerceIn(0f, 1f) else tz
                         },
                     ) {
                         val lid = caseAnim.lid.value
