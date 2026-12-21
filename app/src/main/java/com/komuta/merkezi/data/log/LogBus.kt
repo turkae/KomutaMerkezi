@@ -21,6 +21,7 @@ class LogBus {
     fun log(source: String, message: String, level: LogLevel = LogLevel.INFO) {
         val next = _lines.value + LogLine(format.format(Date()), level, source, message)
         _lines.value = if (next.size > MAX) next.takeLast(MAX) else next
+        if (level == LogLevel.ERROR) ErrorReporter.report(ReportKind.ERROR, source, message)
     }
 
     fun info(source: String, message: String) = log(source, message, LogLevel.INFO)
@@ -28,5 +29,5 @@ class LogBus {
     fun warn(source: String, message: String) = log(source, message, LogLevel.WARN)
     fun error(source: String, message: String) = log(source, message, LogLevel.ERROR)
 
-    private companion object { const val MAX = 200 }
+    private companion object { const val MAX = 400 }
 }

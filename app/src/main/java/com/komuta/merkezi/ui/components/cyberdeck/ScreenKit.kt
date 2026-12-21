@@ -110,6 +110,11 @@ fun MenuList(
                     modifier = Modifier.padding(start = 8.dp).weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = {
+                        if (it.hasVisualOverflow) com.komuta.merkezi.data.log.ErrorReporter.design(
+                            "menu:${item.label}", "MENÜ", "Menü yazısı kısaltılıyor (…)", "Öğe: \"${item.label}\" — satıra sığmıyor.",
+                        )
+                    },
                 )
                 if (item.detail != null) Text(item.detail, style = hudText(10, Cd.Cyan, mono = true), maxLines = 1)
             }

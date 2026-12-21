@@ -2,10 +2,7 @@ package com.komuta.merkezi
 
 import android.app.Application
 import com.komuta.merkezi.di.AppContainer
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.komuta.merkezi.data.log.ErrorReporter
 
 class KomutaApp : Application() {
     lateinit var container: AppContainer
@@ -13,25 +10,19 @@ class KomutaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ErrorReporter.init(this)
         installCrashRecorder()
         container = AppContainer(this)
         container.sound.prepare()
     }
 
-    /** Beklenmeyen çökmeyi dosyaya yazar; sonraki açılışta ekranda gösterilir (tanı için). */
+    /** Beklenmeyen çökmeyi kalıcı hata kaydına yazar; sonraki açılışta ekranda gösterilir. */
     private fun installCrashRecorder() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            try {
-                val stamp = SimpleDateFormat("dd.MM HH:mm:ss", Locale.US).format(Date())
-                File(filesDir, CRASH_FILE).writeText("$stamp  [${t.name}]\n" + e.stackTraceToString().take(3500))
-            } catch (_: Throwable) {
-            }
+            try { ErrorReporter.recordCrash(t.name, e) } catch (_: Throwable) {}
             previous?.uncaughtException(t, e)
         }
     }
 
-    companion object {
-        const val CRASH_FILE = "last_crash.txt"
-    }
 }

@@ -436,6 +436,12 @@ fun LockedOverlay(
             Text(
                 text, color = stripColor, fontFamily = Mono, fontWeight = FontWeight.Bold,
                 fontSize = 7.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                onTextLayout = {
+                    if (it.hasVisualOverflow) com.komuta.merkezi.data.log.ErrorReporter.design(
+                        "oled:$text", "KİLİT EKRANI", "OLED şeridinde metin taşıyor",
+                        "Metin: \"$text\" — şerit genişliğine sığmıyor (7sp, tek satır). Mesajı kısaltın.",
+                    )
+                },
                 style = androidx.compose.ui.text.TextStyle(
                     platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
                 ),

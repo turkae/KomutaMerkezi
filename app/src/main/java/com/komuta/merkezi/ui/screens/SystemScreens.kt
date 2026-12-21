@@ -57,6 +57,7 @@ fun SystemMenuScreen() {
         MenuEntry("Cihaz İnceleme"),
         MenuEntry("Parmak İzi · Şifre"),
         MenuEntry("İzin Yöneticisi"),
+        MenuEntry("Hata Raporu"),
         MenuEntry("Yeniden Başlat"),
         MenuEntry("Güç Kapat (Y. Başlat)"),
         MenuEntry("Kasayı Kilitle / Kapat"),
@@ -68,8 +69,9 @@ fun SystemMenuScreen() {
         3 -> deck.navigate(DeckScreen.Inspect)
         4 -> deck.navigate(DeckScreen.Security)
         5 -> deck.showPermissions()
-        6 -> deck.reboot()
-        7 -> deck.shutdown()
+        6 -> deck.navigate(DeckScreen.Errors)
+        7 -> deck.reboot()
+        8 -> deck.shutdown()
         else -> deck.lockCase()
     }
     OnDeckKey { key ->

@@ -285,8 +285,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             scaleY = zoom
                             val vw = size.width
                             val vh = size.height
-                            translationX = (vw / 2f - zx * vw * zoom).coerceIn(vw - vw * zoom, 0f)
-                            translationY = (vh / 2f - zy * vh * zoom).coerceIn(vh - vh * zoom, 0f)
+                            translationX = (vw / 2f - zx * vw * zoom).coerceIn(minOf(vw - vw * zoom, 0f), 0f)
+                            translationY = (vh / 2f - zy * vh * zoom).coerceIn(minOf(vh - vh * zoom, 0f), 0f)
                         },
                     ) {
                         val lid = caseAnim.lid.value

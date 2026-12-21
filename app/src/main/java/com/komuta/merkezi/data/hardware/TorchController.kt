@@ -36,6 +36,7 @@ class TorchController(
             _state.value = _state.value.copy(lit = on, message = null)
             true
         } catch (e: Exception) {
+            com.komuta.merkezi.data.log.ErrorReporter.error("FENER", "Flaş açılamadı: ${e.message}", e)
             _state.value = _state.value.copy(mode = TorchMode.OFF, lit = false, message = "Flaş kullanılamıyor: ${e.message ?: "kamera meşgul"}")
             false
         }

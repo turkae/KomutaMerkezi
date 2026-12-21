@@ -59,16 +59,14 @@ class MainActivity : FragmentActivity() {
         }
 
         hideSystemBars()
-        val crashFile = java.io.File(filesDir, KomutaApp.CRASH_FILE)
-        val lastCrash = if (crashFile.exists()) runCatching { crashFile.readText() }.getOrNull() else null
-        if (lastCrash != null) crashFile.delete()
+        val lastCrash = com.komuta.merkezi.data.log.ErrorReporter.unseenCrash()?.let { com.komuta.merkezi.data.log.ErrorReporter.format(it) }
 
         setContent {
             KomutaTheme {
                 var report by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(lastCrash) }
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                     KomutaRoot(container, vm)
-                    report?.let { CrashReport(it) { report = null } }
+                    report?.let { CrashReport(it) { com.komuta.merkezi.data.log.ErrorReporter.markSeen(); report = null } }
                 }
             }
         }
@@ -100,6 +98,8 @@ class MainActivity : FragmentActivity() {
 
 @androidx.compose.runtime.Composable
 private fun CrashReport(text: String, onClose: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var copied by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.foundation.layout.Column(
         androidx.compose.ui.Modifier
             .fillMaxSize()
@@ -112,14 +112,27 @@ private fun CrashReport(text: String, onClose: () -> Unit) {
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
         )
         androidx.compose.material3.Text(
-            "Uygulama beklenmedik şekilde kapanmıştı. Bu metni geliştiriciye iletin.",
+            "Uygulama beklenmedik şekilde kapanmıştı. Raporu kopyalayıp geliştiriciye iletin; tüm kayıtlar Sistem > Hata Raporu ekranında da durur.",
             color = androidx.compose.ui.graphics.Color(0xFFFFB000), fontSize = 12.sp, modifier = androidx.compose.ui.Modifier.padding(vertical = 8.dp),
         )
-        androidx.compose.material3.Text(
-            text, color = androidx.compose.ui.graphics.Color(0xFFE6EDF3), fontSize = 9.sp,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-            modifier = androidx.compose.ui.Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState()),
-        )
-        androidx.compose.material3.Button(onClick = onClose) { androidx.compose.material3.Text("KAPAT") }
+        androidx.compose.foundation.text.selection.SelectionContainer(androidx.compose.ui.Modifier.weight(1f)) {
+            androidx.compose.material3.Text(
+                text, color = androidx.compose.ui.graphics.Color(0xFFE6EDF3), fontSize = 9.sp, lineHeight = 12.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                modifier = androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            )
+        }
+        androidx.compose.foundation.layout.Row(
+            androidx.compose.ui.Modifier.padding(top = 8.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            androidx.compose.material3.Button(onClick = {
+                com.komuta.merkezi.ui.screens.copyText(ctx, "Komuta çökme raporu", text); copied = true
+            }) { androidx.compose.material3.Text(if (copied) "KOPYALANDI ✓" else "KOPYALA") }
+            androidx.compose.material3.OutlinedButton(onClick = { com.komuta.merkezi.ui.screens.shareText(ctx, text) }) {
+                androidx.compose.material3.Text("PAYLAŞ")
+            }
+            androidx.compose.material3.OutlinedButton(onClick = onClose) { androidx.compose.material3.Text("KAPAT") }
+        }
     }
 }

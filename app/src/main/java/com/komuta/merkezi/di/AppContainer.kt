@@ -23,7 +23,12 @@ import kotlinx.coroutines.launch
 
 /** Temiz, elle yazılmış bağımlılık kapsayıcısı (manuel DI). */
 class AppContainer(app: Application) {
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val appScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+                com.komuta.merkezi.data.log.ErrorReporter.error("ARKA PLAN", "Yakalanmamış istisna: ${e.javaClass.simpleName}", e)
+            },
+    )
     val settings = SettingsStore(app)
     val log = LogBus()
     val lock = LockManager(app)

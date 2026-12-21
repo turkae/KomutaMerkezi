@@ -180,8 +180,12 @@ fun RightShortcutPanel() {
         ShortcutButton("KLAVYE", Icons.Filled.Keyboard, Cd.Cyan, focus, Modifier.weight(1f), sub = if (focus) "ODAKTA" else "KAPALI") {
             if (enabled) { feedback.toggle(); deck.toggleKeyboardFocus() }
         }
-        ShortcutButton("LOGLAR", Icons.Filled.Terminal, Cd.Amber, top == DeckScreen.Logs, Modifier.weight(1f)) {
-            if (enabled) open(DeckScreen.Logs)
+        val errCount by com.komuta.merkezi.data.log.ErrorReporter.reports.collectAsState()
+        ShortcutButton(
+            "HATA", Icons.Filled.Terminal, if (errCount.isEmpty()) Cd.Green else Cd.Red, top == DeckScreen.Errors, Modifier.weight(1f),
+            sub = if (errCount.isEmpty()) "SORUN YOK" else "${errCount.size} KAYIT",
+        ) {
+            if (enabled) open(DeckScreen.Errors)
         }
         ShortcutButton("HEX", Icons.Filled.Code, Cd.Cyan, top == DeckScreen.Hex, Modifier.weight(1f)) {
             if (enabled) open(DeckScreen.Hex)

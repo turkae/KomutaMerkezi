@@ -41,6 +41,7 @@ class SoundEngine(private val context: Context, private val settings: SettingsSt
     fun prepare() {
         if (!started.compareAndSet(false, true)) return
         Thread({
+          try {
             val dir = File(context.cacheDir, "sfx_v2").apply { mkdirs() }
             for (sfx in Sfx.entries) {
                 val file = File(dir, sfx.fileName)
@@ -49,6 +50,9 @@ class SoundEngine(private val context: Context, private val settings: SettingsSt
                 }
                 ids[sfx] = pool.load(file.absolutePath, 1)
             }
+          } catch (e: Throwable) {
+            com.komuta.merkezi.data.log.ErrorReporter.error("SES", "Ses sentezi başarısız", e)
+          }
         }, "sfx-synth").start()
     }
 
