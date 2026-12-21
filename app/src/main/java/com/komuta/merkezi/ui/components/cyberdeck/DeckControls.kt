@@ -275,19 +275,28 @@ fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, o
             }, onTap = { onPress() })
         },
     ) {
+        // Referanstaki cam güç tuşunun üstünde yalnızca simge ve ışık çizilir (ölçek: kutu 76 birim = 2 x 38).
         val c = center
-        val r = minOf(size.width, size.height) / 2f
-        drawCircle(Color.Black.copy(alpha = 0.6f), r, c + Offset(0f, 2f))
-        drawCircle(Brush.linearGradient(listOf(Cd.Titanium1, Cd.Titanium4), Offset.Zero, Offset(size.width, size.height)), r)
-        drawCircle(Color(0xFF05080C), r * (if (pressed) 0.74f else 0.82f), c)
-        drawCircle(color.copy(alpha = 0.35f * level * glow.coerceAtLeast(0.4f)), r * 0.9f, c, style = Stroke(r * 0.18f))
-        drawCircle(color.copy(alpha = 0.18f * level), r * 1.25f, c)
-        val ic = r * 0.36f
-        drawArc(
-            color.copy(alpha = 0.35f + 0.65f * level), -60f, 300f, false,
-            c - Offset(ic, ic), androidx.compose.ui.geometry.Size(ic * 2, ic * 2), style = Stroke(r * 0.11f, cap = StrokeCap.Round),
-        )
-        drawLine(color.copy(alpha = 0.35f + 0.65f * level), c - Offset(0f, ic * 1.15f), c + Offset(0f, -ic * 0.1f), r * 0.11f, StrokeCap.Round)
+        val p = size.width / 76f
+        val sc = if (pressed) 0.93f else 1f
+        val gc = c + Offset(if (pressed) 0f else 0f, if (pressed) 1.2f * p else 0f)
+        // cam yüzeyin altından gelen ışık
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.30f * level * glow.coerceAtLeast(0.5f)), Color.Transparent), gc, 34f * p), 34f * p, gc, blendMode = androidx.compose.ui.graphics.BlendMode.Plus)
+        if (pressed) drawCircle(Color.Black.copy(alpha = 0.28f), 31f * p, gc)
+        val rr = 19.6f * p * sc
+        val sw = 5.6f * p * sc
+        val a = (0.30f + 0.70f * level).coerceIn(0f, 1f)
+        val bar0 = gc - Offset(0f, rr * 1.0f + 0.4f * p)
+        val bar1 = gc - Offset(0f, rr * 0.05f)
+        val tl = gc - Offset(rr, rr)
+        val sz = androidx.compose.ui.geometry.Size(rr * 2, rr * 2)
+        // dış hale
+        drawArc(color.copy(alpha = 0.22f * a), -60f, 300f, false, tl, sz, style = Stroke(sw * 2.1f, cap = StrokeCap.Round), blendMode = androidx.compose.ui.graphics.BlendMode.Plus)
+        drawLine(color.copy(alpha = 0.22f * a), bar0, bar1, sw * 2.1f, StrokeCap.Round, blendMode = androidx.compose.ui.graphics.BlendMode.Plus)
+        // simge
+        drawArc(color.copy(alpha = a), -60f, 300f, false, tl, sz, style = Stroke(sw, cap = StrokeCap.Round))
+        drawLine(color.copy(alpha = a), bar0, bar1, sw, StrokeCap.Round)
+        drawArc(Color.White.copy(alpha = 0.35f * a), -60f, 300f, false, tl, sz, style = Stroke(sw * 0.3f, cap = StrokeCap.Round))
     }
 }
 

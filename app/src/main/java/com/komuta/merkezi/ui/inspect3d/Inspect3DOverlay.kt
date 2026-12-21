@@ -118,6 +118,7 @@ private object Gfx {
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val bmp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val path = Path()
+    val verts = FloatArray(15 * 15 * 2)
 }
 
 /** Modeli, dokuları ve fener ışımasını çizer. İnceleme ekranı ve kapak açılış animasyonu aynı çizimi kullanır. */
@@ -155,14 +156,43 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.renderDeck(
                     val bmp = textures.bitmaps[f.tex]
                     val uv = f.uv
                     if (bmp != null && uv != null && rf.sx.size == 4) {
-                        val src = FloatArray(8) { if (it % 2 == 0) uv[it] * bmp.width else uv[it] * bmp.height }
-                        val dst = floatArrayOf(rf.sx[0], rf.sy[0], rf.sx[1], rf.sy[1], rf.sx[2], rf.sy[2], rf.sx[3], rf.sy[3])
-                        if (matrix.setPolyToPoly(src, 0, dst, 0, 4)) {
-                            cv.save()
-                            cv.clipPath(path)
-                            cv.concat(matrix)
-                            cv.drawBitmap(bmp, 0f, 0f, bmpPaint)
-                            cv.restore()
+                        var meshDone = false
+                        if (f.tex != Tex.CARBON) {
+                            // Android'in donanım tuvali perspektifli matrisi desteklemez: büyük dokulu yüzeyler,
+                            // her ızgara noktası ayrı ayrı (perspektif doğru) izdüşürülen bir ağ ile çizilir.
+                            val n = 14
+                            val verts = Gfx.verts
+                            var ok = true
+                            var idx = 0
+                            loop@ for (j in 0..n) for (i in 0..n) {
+                                val u = i / n.toFloat(); val v = j / n.toFloat()
+                                var px = 0f; var py = 0f; var pz = 0f
+                                for (c in 0 until 4) {
+                                    val wu = if (uv[c * 2] > 0.5f) u else 1f - u
+                                    val wv = if (uv[c * 2 + 1] > 0.5f) v else 1f - v
+                                    val wgt = wu * wv
+                                    val q = f.p[c]
+                                    px += q.x * wgt; py += q.y * wgt; pz += q.z * wgt
+                                }
+                                val pr = proj.project(V3(px, py, pz))
+                                if (pr == null) { ok = false; break@loop }
+                                verts[idx++] = pr.first; verts[idx++] = pr.second
+                            }
+                            if (ok) {
+                                cv.drawBitmapMesh(bmp, n, n, verts, 0, null, 0, bmpPaint)
+                                meshDone = true
+                            }
+                        }
+                        if (!meshDone) {
+                            val src = FloatArray(8) { if (it % 2 == 0) uv[it] * bmp.width else uv[it] * bmp.height }
+                            val dst = floatArrayOf(rf.sx[0], rf.sy[0], rf.sx[1], rf.sy[1], rf.sx[2], rf.sy[2], rf.sx[3], rf.sy[3])
+                            if (matrix.setPolyToPoly(src, 0, dst, 0, 4)) {
+                                cv.save()
+                                cv.clipPath(path)
+                                cv.concat(matrix)
+                                cv.drawBitmap(bmp, 0f, 0f, bmpPaint)
+                                cv.restore()
+                            }
                         }
                         val dark = ((1f - rf.shade) * 0.5f * (1f - f.emissive)).coerceIn(0f, 1f)
                         if (dark > 0.01f) { fillPaint.color = android.graphics.Color.argb((dark * 255).toInt(), 0, 0, 0); cv.drawPath(path, fillPaint) }
@@ -297,7 +327,7 @@ fun Inspect3DOverlay() {
         busy = true
         scope.launch {
             if (lid.value > 50f) {
-                feedback.lidMotor()
+                feedback.caseClose()
                 lid.animateTo(0f, tween(1300, easing = FastOutSlowInEasing))
                 feedback.latchClose()
                 launch { latchL.animateTo(0f, spring(0.55f, 600f)) }
@@ -307,7 +337,7 @@ fun Inspect3DOverlay() {
                 launch { latchL.animateTo(1f, spring(0.5f, 500f)) }
                 launch { delay(70); latchR.animateTo(1f, spring(0.5f, 500f)) }
                 delay(420)
-                feedback.lidMotor()
+                feedback.caseOpen()
                 lid.animateTo(100f, tween(1400, easing = FastOutSlowInEasing))
             }
             busy = false

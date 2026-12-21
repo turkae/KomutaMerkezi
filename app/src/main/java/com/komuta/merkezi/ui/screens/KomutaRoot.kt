@@ -204,7 +204,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 feedback.latchOpen()                                  // mandallar "klank"
                 caseAnim.latch.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
                 delay(180)
-                feedback.lidMotor()
+                feedback.caseOpen()
                 coroutineScope {
                     launch { caseAnim.lid.animateTo(1f, tween(1350, easing = FastOutSlowInEasing)) }
                     launch { delay(500); caseAnim.pulse.animateTo(0f, tween(900)) }
@@ -232,7 +232,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 darkFrom.snapTo(-0.1f)
                 darkFrom.animateTo(1.25f, tween(950, easing = LinearEasing)) // ışıklar sırayla söner
                 delay(150)
-                feedback.lidMotor()
+                feedback.caseClose()
                 caseAnim.lid.animateTo(0f, tween(1150, easing = FastOutSlowInEasing))
                 feedback.latchClose()                                 // mandallar kilitlenir
                 caseAnim.latch.animateTo(0f, tween(260))
@@ -447,7 +447,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 TorchLamp(g, torchGlow)
 
                                 // klavye ışıkları + gerçek tuş bölgeleri
-                                KeyboardLightOverlay(Modifier.rect(g, 207f, 811f, 887f, 1009f).clip(RoundedCornerShape(g.x(10f))), kbLight)
+                                KeyboardLightOverlay(Modifier.rect(g, 207f, 811f, 887f, 1014f), kbLight)
                                 ArtControls(g, phase == Phase.Running) { "" }
                                 ArtKeyboard(g, kbLight) { vm.press(it) }
 
@@ -455,7 +455,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 LedStrip(leds, glow.coerceAtLeast(0.7f), Modifier.rect(g, 450f, 693f, 690f, 722f))
 
                                 // güç tuşu (referanstaki tuşun üstünde canlı ışık)
-                                PowerButton(powerLight, glow, Modifier.disc(g, 923f, 747f, 42f)) { vm.powerPressed() }
+                                PowerButton(powerLight, glow, Modifier.disc(g, 926f, 757f, 38f)) { vm.powerPressed() }
 
                                 // alt kontrol paneli
                                 ArtDPad(g) { vm.press(it) }

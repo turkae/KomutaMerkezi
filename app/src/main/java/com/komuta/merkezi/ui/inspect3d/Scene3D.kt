@@ -136,6 +136,33 @@ private class Builder {
         quad(capR, outXf(V3(1f, 0f, 0f)), color, shine = 0.6f)
     }
 
+    /** Altıgen kesitli esnek kablo: noktalardan geçer, uçları kapalıdır. */
+    fun tube(pts: List<V3>, r: Float, color: Int, shine: Float = 0.35f, sides: Int = 6) {
+        if (pts.size < 2) return
+        val up = V3(0f, 1f, 0f); val alt = V3(1f, 0f, 0f)
+        class Fr(val t: V3, val n1: V3, val n2: V3)
+        val frames = pts.indices.map { i ->
+            val a = pts[max(0, i - 1)]; val c = pts[min(pts.size - 1, i + 1)]
+            val t = (c - a).norm()
+            val ref = if (abs(t dot up) > 0.9f) alt else up
+            val n1 = (t cross ref).norm(); val n2 = (t cross n1).norm()
+            Fr(t, n1, n2)
+        }
+        fun ring(i: Int): List<V3> = (0 until sides).map { k ->
+            val a = (2 * PI * k / sides).toFloat(); val f = frames[i]
+            pts[i] + f.n1 * (cos(a) * r) + f.n2 * (sin(a) * r)
+        }
+        val rings = pts.indices.map { ring(it) }
+        for (i in 0 until pts.size - 1) for (k in 0 until sides) {
+            val k2 = (k + 1) % sides
+            val am = (2 * PI * (k + 0.5) / sides).toFloat(); val f = frames[i]
+            val out = f.n1 * cos(am) + f.n2 * sin(am)
+            quad(listOf(rings[i][k], rings[i][k2], rings[i + 1][k2], rings[i + 1][k]), out, color, shine = shine)
+        }
+        quad(rings.first(), frames.first().t * -1f, color, shine = shine)
+        quad(rings.last(), frames.last().t, color, shine = shine)
+    }
+
     /** Karbon fiber döşemeli yüzey: büyük yüzeyi cm cinsinden küçük karolara böler (perspektifte doğru dokulu). */
     fun carbonSurface(origin: V3, du: V3, dv: V3, uLen: Float, vLen: Float, out: V3, tile: Float = 6.5f, xf: (V3) -> V3 = { it }, outXf: (V3) -> V3 = { it }) {
         val nu = max(1, (uLen / tile).toInt()); val nv = max(1, (vLen / tile).toInt())
@@ -148,6 +175,11 @@ private class Builder {
             )
         }
     }
+}
+
+private fun bez(a: V3, b: V3, c: V3, d: V3, n: Int): List<V3> = (0..n).map { i ->
+    val t = i / n.toFloat(); val u = 1f - t
+    a * (u * u * u) + b * (3f * u * u * t) + c * (3f * u * t * t) + d * (t * t * t)
 }
 
 object CyberdeckModel {
@@ -232,6 +264,41 @@ object CyberdeckModel {
         b.box(18.1f, HB, -D2 + 2.8f, 18.7f, HB + 9f, -D2 + 3.4f, Palette.STEEL_DARK, shine = 0.4f, tag = "antenna")
         @Suppress("UNUSED_VARIABLE") val unused = aTip1 to aTip2
 
+        // ---------------------------------------------------------------- Portlar ve kablolar
+        run {
+            val steelP = Palette.STEEL; val blk = Palette.BLACK; val zb = -D2
+            fun backPort(x0: Float, x1: Float, y0: Float, y1: Float, inner: Int) {
+                b.box(x0 - 0.18f, y0 - 0.18f, zb - 0.22f, x1 + 0.18f, y1 + 0.18f, zb, steelP, shine = 0.7f, skip = setOf("+z"))
+                b.quad(listOf(V3(x0, y0, zb - 0.23f), V3(x1, y0, zb - 0.23f), V3(x1, y1, zb - 0.23f), V3(x0, y1, zb - 0.23f)), V3(0f, 0f, -1f), blk, shine = 0.1f)
+                b.quad(listOf(V3(x0 + (x1 - x0) * 0.15f, y0 + (y1 - y0) * 0.3f, zb - 0.24f), V3(x1 - (x1 - x0) * 0.15f, y0 + (y1 - y0) * 0.3f, zb - 0.24f),
+                    V3(x1 - (x1 - x0) * 0.15f, y0 + (y1 - y0) * 0.55f, zb - 0.24f), V3(x0 + (x1 - x0) * 0.15f, y0 + (y1 - y0) * 0.55f, zb - 0.24f)), V3(0f, 0f, -1f), inner, shine = 0.3f)
+            }
+            // arka sıra: RJ45, 2x USB-A, HDMI, SD
+            backPort(-5.4f, -3.4f, 8.1f, 9.5f, 0xFFB08A3E.toInt())
+            backPort(-2.6f, -0.9f, 8.1f, 8.9f, 0xFF2B6CC9.toInt())
+            backPort(-0.1f, 1.6f, 8.1f, 8.9f, 0xFF2B6CC9.toInt())
+            backPort(2.4f, 4.4f, 8.1f, 8.8f, 0xFF0A0C0F.toInt())
+            backPort(5.0f, 5.9f, 8.1f, 9.4f, 0xFF3A424C.toInt())
+            // durum LED'leri
+            for ((i, col) in listOf(Palette.GREEN, 0xFFFFB000.toInt(), 0xFF00E5FF.toInt()).withIndex())
+                b.quad(listOf(V3(-5.5f + i * 0.7f, 7.3f, zb - 0.26f), V3(-5.0f + i * 0.7f, 7.3f, zb - 0.26f), V3(-5.0f + i * 0.7f, 7.7f, zb - 0.26f), V3(-5.5f + i * 0.7f, 7.7f, zb - 0.26f)), V3(0f, 0f, -1f), col, emissive = 0.9f)
+            // DC güç fişi + kalın kablo (arka plakadaki DC jack'e takılı)
+            b.box(15.0f, 4.1f, zb - 2.3f, 15.8f, 4.9f, zb - 0.6f, 0xFF0B0D10.toInt(), shine = 0.35f, skip = setOf("+z"))
+            b.box(14.7f, 3.85f, zb - 3.9f, 16.1f, 5.15f, zb - 2.3f, 0xFF16191E.toInt(), shine = 0.3f, skip = setOf("+z"))
+            b.tube(bez(V3(15.4f, 4.5f, zb - 3.9f), V3(15.4f, 4.5f, zb - 7f), V3(15.4f, 0.2f, zb - 5f), V3(13.5f, -0.55f, zb - 9f), 10) +
+                bez(V3(13.5f, -0.55f, zb - 9f), V3(11f, -0.55f, zb - 13f), V3(4f, -0.55f, zb - 12f), V3(-1f, -0.55f, zb - 19f), 10).drop(1), 0.38f, 0xFF101216.toInt())
+            // sağ yan: USB fişi + örgülü kablo
+            val xr2 = W2
+            b.box(xr2, 7.4f, -1.7f, xr2 + 1.7f, 8.2f, 1.7f, 0xFFA7AFB8.toInt(), shine = 0.85f, skip = setOf("-x"))
+            b.box(xr2 + 1.7f, 7.0f, -2.1f, xr2 + 3.9f, 8.6f, 2.1f, 0xFF15181D.toInt(), shine = 0.3f, skip = setOf("-x"))
+            b.tube(bez(V3(xr2 + 3.9f, 7.8f, 0f), V3(xr2 + 8f, 7.8f, 0f), V3(xr2 + 9f, 3f, 1f), V3(xr2 + 8f, -0.55f, 3f), 10) +
+                bez(V3(xr2 + 8f, -0.55f, 3f), V3(xr2 + 7f, -0.55f, 10f), V3(xr2 + 11f, -0.55f, 14f), V3(xr2 + 6f, -0.55f, 24f), 10).drop(1), 0.34f, 0xFF1B1F25.toInt(), shine = 0.5f)
+            // sağ yan: SD yuvası ve 3.5 mm ses jakı
+            b.quad(listOf(V3(xr2 + 0.04f, 7.5f, 4.4f), V3(xr2 + 0.04f, 7.5f, 8.2f), V3(xr2 + 0.04f, 8.0f, 8.2f), V3(xr2 + 0.04f, 8.0f, 4.4f)), V3(1f, 0f, 0f), Palette.BLACK)
+            b.quad(listOf(V3(xr2 + 0.05f, 7.62f, 4.6f), V3(xr2 + 0.05f, 7.62f, 6.0f), V3(xr2 + 0.05f, 7.85f, 6.0f), V3(xr2 + 0.05f, 7.85f, 4.6f)), V3(1f, 0f, 0f), 0xFFB08A3E.toInt(), shine = 0.6f)
+            b.cylX(xr2, xr2 + 0.2f, 4.6f, 6.4f, 0.62f, steelP)
+            b.cylX(xr2 + 0.15f, xr2 + 0.22f, 4.6f, 6.4f, 0.36f, Palette.BLACK)
+        }
         // ---------------------------------------------------------------- Menteşeler (kapakla birlikte)
         for (sx in listOf(-12f, 12f)) {
             b.cylX(sx - 3.2f, sx + 3.2f, Dim.HINGE_Y, Dim.HINGE_Z - 0.2f, 1.1f, Palette.STEEL)

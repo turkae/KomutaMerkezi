@@ -108,6 +108,16 @@ class Feedback(
         pattern(longArrayOf(0, 55, 25, 20), 255)
     }
 
+    fun caseOpen() {
+        sound.play(Sfx.CASE_OPEN)
+        pattern(longArrayOf(0, 25, 60, 18, 40, 18, 500, 45), 160)
+    }
+
+    fun caseClose() {
+        sound.play(Sfx.CASE_CLOSE)
+        pattern(longArrayOf(0, 18, 60, 18, 40, 18, 450, 60), 200)
+    }
+
     fun lidMotor() {
         sound.play(Sfx.LID_MOTOR)
         pattern(longArrayOf(0, 30, 40, 30, 40, 30, 40, 30), 70)

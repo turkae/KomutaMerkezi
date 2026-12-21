@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -289,14 +290,31 @@ fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
     val breath by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2300), RepeatMode.Reverse), label = "b")
     val hue by t.animateFloat(0f, 360f, infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "hue")
     val b = light.brightness.coerceIn(0f, 1f)
-    val base = (1f - b) * 0.8f
+    val base = (1f - b) * 0.42f
     val darkness = when (light.mode) {
         LightMode.Constant -> base
-        LightMode.Breathing -> (base + (1f - breath) * 0.55f).coerceAtMost(0.92f)
-        LightMode.Reactive -> (0.38f + base * 0.55f).coerceAtMost(0.92f)
-        LightMode.Stealth -> 0.88f
+        LightMode.Breathing -> (base + (1f - breath) * 0.28f).coerceAtMost(0.62f)
+        LightMode.Reactive -> (0.26f + base * 0.5f).coerceAtMost(0.62f)
+        LightMode.Stealth -> 0.62f
     }
     Canvas(modifier) {
+        // Işık yalnızca tuş sıralarının (ve alt ışık şeridinin) gerçek şekline uygulanır: çerçeveye taşma yok.
+        val sc0 = size.width / (887f - 207f)
+        val keyPath = androidx.compose.ui.graphics.Path().apply {
+            for (r in 0..5) {
+                val ks = keyHits.filter { it.row == r }
+                val l = kbX(ks.minOf { it.px - it.pw / 2f } + 2f) - 1.4f
+                val rt = kbX(ks.maxOf { it.px + it.pw / 2f } - 2f) + 1.4f
+                val t = kbY(KB_ROW_Y[r] - KB_ROW_H[r] / 2f + 2f) - 1.3f
+                var bt = kbY(KB_ROW_Y[r] + KB_ROW_H[r] / 2f - 2f) + 1.3f
+                if (r == 5) bt = (1014f)
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(
+                    (l - 207f) * sc0, (t - 811f) * sc0, (rt - 207f) * sc0, (bt - 811f) * sc0,
+                    androidx.compose.ui.geometry.CornerRadius(2.6f * sc0),
+                ))
+            }
+        }
+        clipPath(keyPath) {
         fun gray(d: Float): Color { val g = (1f - d).coerceIn(0.06f, 1f); return Color(g, g, g, 1f) }
         val out = gray(0.72f)
         val lit = gray(darkness)
@@ -351,6 +369,7 @@ fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
                 ),
                 blendMode = BlendMode.Plus,
             )
+        }
         }
     }
 }

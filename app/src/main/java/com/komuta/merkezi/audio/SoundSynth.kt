@@ -37,6 +37,8 @@ enum class Sfx(val fileName: String) {
     LIGHT_UP("light_up.wav"),
     LIGHT_RAINBOW("light_rainbow.wav"),
     THEME_SWAP("theme_swap.wav"),
+    CASE_OPEN("case_open.wav"),
+    CASE_CLOSE("case_close.wav"),
 }
 
 /**
@@ -177,6 +179,30 @@ object SoundSynth {
             tone(0f, 1.1f, 160f, 420f, 0.25f, 1.6f)
             noise(0f, 1.1f, 0.05f, 2f, 24, false)
         }.toPcm(0.55f)
+        // Çanta kapağı açılırken: lastik conta "pşşt" + menteşe gıcırtısı + sınırda yumuşak dayanma
+        Sfx.CASE_OPEN -> Track(1.7f).apply {
+            noise(0f, 0.16f, 0.30f, 9f, 31, false)               // conta havası
+            tone(0.00f, 0.05f, 150f, 90f, 0.7f, 40f)             // mandal sonrası ilk oynama
+            noise(0.12f, 1.15f, 0.07f, 0.8f, 32, false)          // menteşe sürtünmesi
+            tone(0.14f, 0.35f, 310f, 380f, 0.10f, 2.2f)          // gıcırtı
+            tone(0.46f, 0.40f, 360f, 300f, 0.09f, 2.0f)
+            tone(0.80f, 0.40f, 280f, 340f, 0.08f, 2.4f)
+            noise(1.32f, 0.006f, 1.0f, 380f, 33, true)           // dayanak darbesi
+            tone(1.32f, 0.16f, 120f, 55f, 1.0f, 26f)
+            tone(1.34f, 0.30f, 540f, 420f, 0.35f, 12f)           // metal titreşimi
+            tone(1.34f, 0.34f, 1180f, 1000f, 0.18f, 11f)
+        }.toPcm(0.9f)
+        // Çanta kapağı kapanırken: yavaş gıcırtı + ağır "tok" kapanma + conta
+        Sfx.CASE_CLOSE -> Track(1.7f).apply {
+            noise(0f, 1.1f, 0.07f, 0.9f, 34, false)
+            tone(0.02f, 0.40f, 340f, 290f, 0.09f, 2.0f)
+            tone(0.44f, 0.40f, 300f, 360f, 0.09f, 2.0f)
+            tone(0.84f, 0.30f, 380f, 300f, 0.08f, 2.4f)
+            noise(1.18f, 0.008f, 1.0f, 330f, 35, true)           // kapanma darbesi
+            tone(1.18f, 0.20f, 95f, 45f, 1.0f, 22f)
+            tone(1.20f, 0.30f, 460f, 360f, 0.35f, 13f)
+            noise(1.22f, 0.14f, 0.18f, 14f, 36, false)           // conta sıkışması
+        }.toPcm(0.9f)
         Sfx.LOCK_ERROR -> Track(0.6f).apply {
             noise(0f, 0.006f, 1.0f, 450f, 25, true)
             tone(0f, 0.10f, 180f, 150f, 0.9f, 9f)
