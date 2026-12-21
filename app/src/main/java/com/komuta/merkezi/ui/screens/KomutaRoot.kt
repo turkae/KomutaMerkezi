@@ -146,7 +146,6 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val lightMode by container.settings.lightMode.collectAsState()
     val kbLevel by container.settings.kbLevel.collectAsState()
     val caseAnim = remember { CaseAnim(initiallyOpen = phase != Phase.Locked) }
-    var ctlOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     val appContext = androidx.compose.ui.platform.LocalContext.current
     val deckImage = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_deck)
     // alt kumanda paneli: kapak açılırken kapalı, açıldıktan sonra tarama efektiyle devreye girer
@@ -394,15 +393,11 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 // yatay ekran (telefon yan / tablet): solda cihaz (üst bölüm), sağda kumanda paneli; ekranı doldurur
                 val land = maxWidth > maxHeight
                 val split = deckSplit(caseAnim.lid.value)
-                val panelW = minOf(maxWidth * 0.25f, maxHeight * 0.62f)
                 val s1 = maxHeight / (split - TOP_CROP - BOT_CROP)
                 val winHdp = s1 * (split - TOP_CROP - BOT_CROP)
                 val sw = if (land) s1 * ART_W else maxWidth * 1.08f
                 val g = StageGeo(sw, if (land) s1 * ART_H else maxOf(maxHeight, sw * ratio))
-                // yatay: kumanda paneli açıkken çanta, panelin yanındaki boşluğu bırakacak kadar uzatılır (panel çantayı örtmez);
-                // kapalıyken veya kilitliyken çanta tüm genişliği kaplar
-                val panelOn = land && caseAnim.lid.value > 0.5f
-                val reserveT by animateFloatAsState(if (panelOn && ctlOpen) 1f else 0f, tween(320), label = "ctlReserve")
+                // yatay: çanta tüm genişliği kaplar; kumanda tuşları panelsiz, çantanın boş alanlarına tek tek yerleşir
                 val availW = maxWidth
                 val stretch = if (land) (availW / g.w).coerceIn(0.8f, STRETCH_MAX) else 1f
                 val bagW = g.w * stretch
@@ -542,7 +537,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                     }
                 }
                 }
-                if (land) FloatingControls(panelW, caseAnim.lid.value, ctlOpen, { ctlOpen = it }, phase, current, panel.value, vm, feedback, deckImage, Modifier.fillMaxSize())
+                if (land) ControlKeys(maxWidth, maxHeight, caseAnim.lid.value, phase, current, panel.value, vm, feedback, deckImage)
             }
             if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f && LocalConfiguration.current.screenWidthDp <= LocalConfiguration.current.screenHeightDp) {
                 ZoomControlBar(
@@ -629,27 +624,6 @@ private fun PanelOverlays(g: StageGeo, phase: Phase, current: DeckScreen, panelP
                                 }
 }
 
-/** Yatay görünümde sağdaki panel arka planı: aynı üç resmin alt kısmı (kasa kilitli / kapak açık / cihaz). */
-@Composable
-private fun PanelBackdrop(lid: Float, modifier: Modifier) {
-    val locked = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_locked)
-    val open = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_open)
-    val deck = androidx.compose.ui.graphics.ImageBitmap.imageResource(R.drawable.art_deck)
-    Canvas(modifier) {
-        val dst = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())
-        fun draw(img: androidx.compose.ui.graphics.ImageBitmap, split: Float, a: Float) {
-            val y0 = (img.height * split / ART_H).toInt()
-            drawImage(
-                img, androidx.compose.ui.unit.IntOffset(0, y0), androidx.compose.ui.unit.IntSize(img.width, img.height - y0),
-                androidx.compose.ui.unit.IntOffset.Zero, dst, alpha = a, filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-            )
-        }
-        if (lid < 0.5f) draw(locked, SPLIT_CASE, 1f)
-        if (lid < 0.999f) draw(open, SPLIT_CASE, if (lid < 0.5f) lid * 2f else 1f)
-        if (lid > 0.5f) draw(deck, SPLIT_DECK, if (lid >= 1f) 1f else ((lid - 0.5f) * 2f).coerceIn(0f, 1f))
-    }
-}
-
 /** Yatayda cihaz/kumanda bölme çizgisi (referans uzayı): kapalı/aralık kasada 1351, açık cihazda 1190. */
 private const val SPLIT_CASE = 1351f
 private const val SPLIT_DECK = 1190f
@@ -666,59 +640,6 @@ private const val BOT_CROP = 25f
 private const val BAG_MAX = 0.96f
 /** Yatayda çanta yatay uzatma üst sınırı (orantı bozulmasın diye); kalan boşluk kenar uzatmasıyla dolar. */
 private const val STRETCH_MAX = 2.1f
-private const val PANEL_FRAC = 0.28f
-
-/** Yatayda çantanın üzerinde yüzen, açılıp kapanabilen kompakt kumanda paneli (sağ alt). Kilitliyken görünmez. */
-@Composable
-private fun FloatingControls(
-    panelW: androidx.compose.ui.unit.Dp, lid: Float, open: Boolean, onOpen: (Boolean) -> Unit, phase: Phase, current: DeckScreen, panelProgress: Float,
-    vm: DeckViewModel, feedback: Feedback, deckImage: androidx.compose.ui.graphics.ImageBitmap, modifier: Modifier,
-) {
-    if (lid <= 0.5f) return
-    val t by animateFloatAsState(if (open) 1f else 0f, tween(260), label = "ctlOpen")
-    val vis = ((lid - 0.5f) * 2f).coerceIn(0f, 1f)
-    val panelH = ART_H - SPLIT_DECK
-    val g2 = StageGeo(panelW, panelW * (ART_H / ART_W))
-    val shape = RoundedCornerShape(14.dp)
-    Box(modifier) {
-        if (t > 0.01f) Box(
-            Modifier
-                .align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
-                .size(panelW, g2.y(panelH))
-                .graphicsLayer {
-                    alpha = 0.60f * vis * t
-                    scaleX = 0.85f + 0.15f * t; scaleY = 0.85f + 0.15f * t
-                    transformOrigin = TransformOrigin(1f, 1f)
-                }
-                .shadow(14.dp, shape)
-                .clip(shape)
-                .border(1.dp, Cd.Amber.copy(alpha = 0.40f), shape),
-        ) {
-            PanelBackdrop(1f, Modifier.fillMaxSize())
-            Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g2.w, g2.h).offset(0.dp, -g2.y(SPLIT_DECK))) {
-                CompositionLocalProvider(LocalDeckImage provides deckImage) { PanelOverlays(g2, phase, current, panelProgress, vm, feedback) }
-            }
-            // kapatma tutamacı (sağ üst)
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(5.dp).size(26.dp)
-                    .background(Color(0xCC070B10), CircleShape).border(1.dp, Cd.Amber.copy(alpha = 0.6f), CircleShape)
-                    .pointerInput(Unit) { detectTapGestures { feedback.button(); onOpen(false) } },
-                contentAlignment = Alignment.Center,
-            ) { Text("▾", color = Cd.Amber, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-        }
-        if (t < 0.99f) Box(
-            Modifier
-                .align(Alignment.BottomEnd).padding(14.dp)
-                .graphicsLayer { alpha = vis * (1f - t) }
-                .shadow(8.dp, RoundedCornerShape(22.dp))
-                .background(Color(0xE60B1016), RoundedCornerShape(22.dp))
-                .border(1.dp, Cd.Amber.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
-                .pointerInput(Unit) { detectTapGestures { feedback.button(); onOpen(true) } }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text("▣ KUMANDA", color = Cd.Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = com.komuta.merkezi.ui.theme.Mono) }
-    }
-}
 
 /**
  * Yatayda çantanın iki yanı siyah kalmasın diye: resmin kenar sütunları (arka plan gradyanı) boşluğa uzatılır.
@@ -759,5 +680,86 @@ private fun PortraitTopFill(lockT: Float, dy: androidx.compose.ui.unit.Dp) {
             locked, androidx.compose.ui.unit.IntOffset(0, 0), androidx.compose.ui.unit.IntSize(locked.width, 6),
             androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(size.width.toInt(), h.toInt()), alpha = lockT.coerceIn(0f, 1f),
         )
+    }
+}
+
+/**
+ * Yatay görünüm: kumanda tuşları panelsiz, doğrudan çantanın boş alanlarına dizilir.
+ *  - Yön tuşları (D-Pad + OK): sol kenardaki boşluk
+ *  - GERİ / HOME / KİLİTLE / CİHAZI İNCELE: ekranın altındaki menteşe arası orta şerit
+ * Her parça cihaz resminden birebir kesilir (aynı metal görünüm) ve gerçek tuş mantığıyla çalışır.
+ * Konumlar ve boyutlar ekranın genişlik/yüksekliğinden oranla hesaplanır. Kilit ekranında görünmez.
+ */
+@Composable
+private fun ControlKeys(
+    sw: androidx.compose.ui.unit.Dp, sh: androidx.compose.ui.unit.Dp, lid: Float, phase: Phase, current: DeckScreen, panelProgress: Float,
+    vm: DeckViewModel, feedback: Feedback, deckImage: androidx.compose.ui.graphics.ImageBitmap,
+) {
+    if (lid <= 0.5f) return
+    val vis = (((lid - 0.5f) * 2f).coerceIn(0f, 1f)) * panelProgress.coerceIn(0f, 1f)
+    if (vis <= 0.01f) return
+    // ölçüler: çanta tüm genişliği kapladığı için konumlar ekran oranıdır
+    val dpad = minOf(sh * 0.205f, sw * 0.100f)
+    val b = minOf(sh * 0.085f, sw * 0.040f)
+    val rowCx = sw * 0.5025f
+    val rowCy = sh * 0.50f
+    val gap = b * 0.2f
+    val wide = b * 2.5f
+    val rowW = b * 3f + wide + gap * 3f
+    var x = rowCx - rowW / 2f
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = vis }) {
+        // ---- sol: yön tuşları ----
+        ArtPiece(135f, 1247f, 545f, 1657f, dpad, deckImage, CircleShape, Modifier.offset(sw * 0.004f, sh * 0.655f - dpad / 2f), art = true) { g ->
+            ArtDPad(g) { vm.press(it) }
+        }
+        // ---- orta şerit ----
+        val topY = rowCy - b / 2f
+        ArtPiece(758f, 1211f, 846f, 1299f, b, deckImage, CircleShape, Modifier.offset(x, topY), art = false) { g ->
+            ArtBackButton(g) { vm.press(DeckKey.Back) }
+        }
+        x += b + gap
+        ArtPiece(612f, 1372f, 772f, 1532f, b, deckImage, CircleShape, Modifier.offset(x, topY), art = true) { g ->
+            ArtHit(Modifier.disc(g, 692f, 1452f, 80f), round = true) { vm.press(DeckKey.Home) }
+        }
+        x += b + gap
+        ArtPiece(832f, 1372f, 992f, 1532f, b, deckImage, CircleShape, Modifier.offset(x, topY), art = true) { g ->
+            ArtHit(Modifier.disc(g, 912f, 1452f, 80f), round = true) { vm.lockCase() }
+        }
+        x += b + gap
+        val hh = wide * ((1883f - 1755f) / (755f - 372f))
+        ArtPiece(372f, 1755f, 755f, 1883f, wide, deckImage, RoundedCornerShape(wide * 0.03f), Modifier.offset(x, rowCy - hh / 2f), art = true) { g ->
+            if (phase != Phase.Running) {
+                Box(Modifier.rect(g, 372f, 1755f, 755f, 1883f).background(Color(0xCC07090D)))
+            } else if (current == DeckScreen.Inspect) {
+                Canvas(Modifier.rect(g, 372f, 1755f, 755f, 1883f)) { drawRect(Cd.Amber.copy(alpha = 0.35f), blendMode = BlendMode.Plus) }
+            }
+            ArtHit(Modifier.rect(g, 372f, 1755f, 755f, 1883f), round = false) {
+                if (phase == Phase.Running) vm.toggleInspect() else feedback.reject()
+            }
+        }
+    }
+}
+
+/** Cihaz resminden (referans uzayı: l,t,r,b) kesilen, yuvarlak/köşeli kırpılmış, boyutu [w] olan bağımsız tuş parçası. */
+@Composable
+private fun ArtPiece(
+    l: Float, t: Float, r: Float, b: Float, w: androidx.compose.ui.unit.Dp, img: androidx.compose.ui.graphics.ImageBitmap,
+    shape: androidx.compose.ui.graphics.Shape, modifier: Modifier, art: Boolean, content: @Composable (StageGeo) -> Unit,
+) {
+    val scale = w / (r - l)
+    val g = StageGeo(scale * ART_W, scale * ART_H)
+    Box(modifier.size(w, g.y(b - t)).shadow(5.dp, shape).clip(shape)) {
+        Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h).offset(-g.x(l), -g.y(t))) {
+            if (art) Canvas(Modifier.rect(g, l, t, r, b)) {
+                val k = img.width / ART_W
+                drawImage(
+                    img, androidx.compose.ui.unit.IntOffset((l * k).toInt(), (t * k).toInt()),
+                    androidx.compose.ui.unit.IntSize(((r - l) * k).toInt(), ((b - t) * k).toInt()),
+                    androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                )
+            }
+            content(g)
+        }
     }
 }
