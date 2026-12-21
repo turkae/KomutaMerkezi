@@ -470,7 +470,7 @@ private fun Trackball(
             drawOval(Color(0xFF1B1F25), e(-27f, -18.5f), sz(54f, 37f), style = Stroke(2.2f * p))
             drawOval(Color.White.copy(alpha = 0.07f), e(-27f, -19.3f), sz(54f, 37f), style = Stroke(0.7f * p))
             val sink = dn * 3.0f
-            val tilt = Offset(d0.x * 20f, d0.y * 13f)
+            val tilt = Offset(d0.x * 20f, d0.y * 22f)
             val baseC = e(0f, 2f)
             // kauçuk körük (koni): tabandan boyuna
             val neck = e(tilt.x * 0.22f, -7f + tilt.y * 0.22f + sink * 0.3f)

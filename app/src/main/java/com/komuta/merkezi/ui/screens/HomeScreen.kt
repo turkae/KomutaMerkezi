@@ -99,7 +99,9 @@ fun HomeScreen() {
 
     OnDeckKey { key ->
         when (key) {
-            DeckKey.Up, DeckKey.Down, DeckKey.Left, DeckKey.Right -> deck.homeIndex = moveSelection(key, deck.homeIndex, homeItems.size)
+            DeckKey.Up -> deck.homeIndex = (deck.homeIndex - 5 + homeItems.size) % homeItems.size
+            DeckKey.Down -> deck.homeIndex = (deck.homeIndex + 5) % homeItems.size
+            DeckKey.Left, DeckKey.Right -> deck.homeIndex = moveSelection(key, deck.homeIndex, homeItems.size)
             DeckKey.Ok, DeckKey.Enter -> activate(deck.homeIndex)
             else -> {}
         }
@@ -155,7 +157,7 @@ fun HomeScreen() {
                 }
             }
         }
-        KeyHint("↑↓ seç  ·  OK aç  ·  < geri  ·  TEMA: ${th.label}")
+        KeyHint("▲▼◀▶ seç  ·  OK aç  ·  TEMA: ${th.label}")
     }
     }
 }

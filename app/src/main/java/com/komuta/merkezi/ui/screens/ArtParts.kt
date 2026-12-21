@@ -270,19 +270,20 @@ private fun GlassKey(
             val x0 = (size.width - w) / 2f; val y0 = (size.height - h) / 2f + size.height * 0.04f * down
             val o = Offset(x0, y0); val sz = Size(w, h)
             val isEsc = id == "ESC"
+            val special = id in setOf("TAB", "CAPS", "ENTER", "SHIFT", "CTRL", "ALT", "DEL", "BKSP", "WIN", "FN", "HOME", "END", "PGUP", "PGDN")
             val top = when {
-                held -> Color(0xFF1B7F8C); isEsc -> Color(0xFFE8672A); else -> Color(0xFF30343B)
+                held -> Color(0xFFD9962F); isEsc -> Color(0xFFE8672A); special -> Color(0xFF5C4733); else -> Color(0xFF30343B)
             }
             val bot = when {
-                held -> Color(0xFF0A4048); isEsc -> Color(0xFFB8400F); else -> Color(0xFF101216)
+                held -> Color(0xFF8A530F); isEsc -> Color(0xFFB8400F); special -> Color(0xFF2B2016); else -> Color(0xFF101216)
             }
             drawRoundRect(Brush.verticalGradient(listOf(top, bot), o.y, o.y + h), o, sz, cr)
             // üst kenar ışığı + alt kenar çizgisi
             drawRoundRect(Color.White.copy(alpha = if (held) 0.30f else 0.13f), o + Offset(1.2f * kx, 0.6f * kx), Size(w - 2.4f * kx, h * 0.5f), CornerRadius(3f * kx), style = Stroke(0.9f * kx))
             drawRoundRect(Color.Black.copy(alpha = 0.55f), o, sz, cr, style = Stroke(1.1f * kx))
-            if (held) drawRoundRect(Cd.Cyan.copy(alpha = 0.55f), o, sz, cr, style = Stroke(1.5f * kx), blendMode = BlendMode.Plus)
+            if (held) drawRoundRect(Cd.Amber.copy(alpha = 0.7f), o, sz, cr, style = Stroke(1.5f * kx), blendMode = BlendMode.Plus)
             // etiket
-            val ink = if (held) Color(0xFFE9FDFF) else if (isEsc) Color(0xFFFFE9D0) else Color(0xFFE6B15C)
+            val ink = if (held) Color.White else if (isEsc) Color(0xFFFFE9D0) else if (special) Color(0xFFFFD99B) else Color(0xFFE6B15C)
             val lab = keyLabel(id)
             val cx = o.x + w / 2f
             when (lab.glyph) {
