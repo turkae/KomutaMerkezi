@@ -28,6 +28,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Nfc
@@ -67,6 +72,11 @@ private val homeItems = listOf(
     HomeItem("RFID", Icons.Filled.Nfc, DeckScreen.Rfid),
     HomeItem("Oyunlar", Icons.Filled.SportsEsports, DeckScreen.Games),
     HomeItem("Fener", Icons.Filled.FlashlightOn, DeckScreen.Torch),
+    HomeItem("Not", Icons.Filled.EditNote, DeckScreen.Notepad),
+    HomeItem("Hesap", Icons.Filled.Calculate, DeckScreen.Calculator),
+    HomeItem("Uygulama", Icons.Filled.Apps, DeckScreen.Apps),
+    HomeItem("Terminal", Icons.Filled.Terminal, DeckScreen.Terminal),
+    HomeItem("Hata", Icons.Filled.BugReport, DeckScreen.Errors),
     HomeItem("Sistem", Icons.Filled.Settings, DeckScreen.SystemMenu),
     HomeItem("Y. Başlat", Icons.Filled.PowerSettingsNew, null),
 )
@@ -111,7 +121,7 @@ fun HomeScreen() {
                 style = hudText(10, if (flipper.status == FlipperStatus.READY) Cd.Green else Cd.TextDim, mono = true),
             )
         }
-        for (row in 0 until 2) {
+        for (row in 0 until 3) {
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 for (col in 0 until 5) {
                     val i = row * 5 + col
@@ -128,8 +138,8 @@ fun HomeScreen() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(item.icon, null, tint = Cd.Amber, modifier = Modifier.size(30.dp))
-                        Text(item.label, style = hudText(10, Cd.Text), textAlign = TextAlign.Center, maxLines = 1)
+                        Icon(item.icon, null, tint = Cd.Amber, modifier = Modifier.size(22.dp))
+                        Text(item.label, style = hudText(9, Cd.Text), textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
             }

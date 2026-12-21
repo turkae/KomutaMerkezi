@@ -1,6 +1,18 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF2A4B" android:pathData="M54,32 A22,22 0 1,0 54,76 A26,26 0 0,1 54,32 Z"/>
-    <path android:fillColor="#FFB000" android:pathData="M67.00,54.00 L73.09,51.88 L73.22,45.44 L77.11,50.58 L83.28,48.71 L79.60,54.00 L83.28,59.29 L77.11,57.42 L73.22,62.56 L73.09,56.12 Z"/>
-    <path android:strokeColor="#00E5FF" android:strokeWidth="1.2" android:pathData="M24,24 L84,24 L84,84 L24,84 Z"/>
+    <!-- zırhlı rozet: dış cyan çerçeve, karbon gövde -->
+    <path android:fillColor="#0D1117" android:strokeColor="#00E5FF" android:strokeWidth="2.2" android:pathData="M54.00,23.00 L80.85,38.50 L80.85,69.50 L54.00,85.00 L27.15,69.50 L27.15,38.50 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#A96B42" android:strokeWidth="1.4" android:pathData="M54.00,27.50 L76.95,40.75 L76.95,67.25 L54.00,80.50 L31.05,67.25 L31.05,40.75 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#334455" android:strokeWidth="0.8" android:pathData="M54.00,31.00 L73.92,42.50 L73.92,65.50 L54.00,77.00 L34.08,65.50 L34.08,42.50 Z"/>
+    <!-- ay -->
+    <path android:fillColor="#FF2A4B" android:pathData="M49,38 A16,16 0 1 0 49,70 A12.5,12.5 0 1 1 49,38 Z"/>
+    <path android:fillColor="#FF7A8E" android:fillAlpha="0.55" android:pathData="M49,38 A16,16 0 0 0 38,43 A14,14 0 0 1 49,40 Z"/>
+    <!-- yıldız -->
+    <path android:fillColor="#FFB000" android:pathData="M66.00,46.60 L67.82,51.49 L73.04,51.71 L68.95,54.96 L70.35,59.99 L66.00,57.10 L61.65,59.99 L63.05,54.96 L58.96,51.71 L64.18,51.49 Z"/>
+    <!-- LED sırası -->
+    <path android:fillColor="#39FF88" android:pathData="M42,80 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0"/>
+    <path android:fillColor="#FFB000" android:pathData="M54,80 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0"/>
+    <path android:fillColor="#00E5FF" android:pathData="M66,80 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0"/>
+    <!-- köşe perçinleri -->
+    <path android:fillColor="#A96B42" android:pathData="M54,25 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0"/>
 </vector>

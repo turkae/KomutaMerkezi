@@ -214,23 +214,45 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val flipperBusy = flipper.status == FlipperStatus.BONDING || flipper.status == FlipperStatus.CONNECTING || flipper.status == FlipperStatus.DISCOVERING
     val flipperError = flipper.status == FlipperStatus.ERROR
     val names = listOf("BLE", "NFC", "WIFI", "FLP", "PWR")
+    val deckStats by vm.stats.collectAsState()
+    var radios by remember { mutableStateOf(container.capabilities.snapshot()) }
+    LaunchedEffect(on) { while (on) { radios = container.capabilities.snapshot(); delay(2500) } }
     val leds = if (!on) {
-        // bekleme / kilitli: kasa kenarında sönük kırmızı mikro LED'ler (kapanışta sırayla söner)
+        // bekleme / kilitli: kasa kenarında sönük kırmızı LED'ler; güç LED'i yavaş kalp atışı (kapanışta sırayla söner)
         names.mapIndexed { i, n ->
             val dark = phase == Phase.Locking && darkFrom.value > i / 5f
-            LedSpec(n, if (dark) LedMode.Off else LedMode.Steady, Cd.Red)
+            LedSpec(n, if (dark) LedMode.Off else if (n == "PWR") LedMode.Pulse else LedMode.Dim, Cd.Red)
         }
     } else listOf(
-        LedSpec("BLE", if (flipperReady) LedMode.Steady else if (ble.scanning) LedMode.Blink else LedMode.Off, Cd.Cyan),
-        LedSpec("NFC", if (nfc.reading) LedMode.Blink else LedMode.Off, Cd.Cyan),
-        LedSpec("WIFI", if (wifi.scanning) LedMode.Blink else LedMode.Off, Cd.Cyan),
+        LedSpec("BLE", when {
+            flipperReady -> LedMode.Steady
+            ble.scanning -> LedMode.Blink
+            radios.bluetoothOn -> LedMode.Dim
+            else -> LedMode.Off
+        }, Cd.Cyan),
+        LedSpec("NFC", when {
+            nfc.reading -> LedMode.Fast
+            radios.nfcOn -> LedMode.Dim
+            else -> LedMode.Off
+        }, Cd.Cyan),
+        LedSpec("WIFI", when {
+            wifi.scanning -> LedMode.Blink
+            deckStats?.wifiRssi != null -> LedMode.Steady
+            radios.wifiOn -> LedMode.Dim
+            else -> LedMode.Off
+        }, Cd.Cyan),
         when {
             flipperError -> LedSpec("FLP", LedMode.Fast, Cd.Red)
-            flipperReady -> LedSpec("FLP", LedMode.Steady, Cd.Cyan)
-            flipperBusy -> LedSpec("FLP", LedMode.Blink, Cd.Cyan)
+            flipperReady -> LedSpec("FLP", LedMode.Steady, Cd.Green)
+            flipperBusy -> LedSpec("FLP", LedMode.Blink, Cd.Amber)
             else -> LedSpec("FLP", LedMode.Off, Cd.Cyan)
         },
-        if (flipperError) LedSpec("PWR", LedMode.Fast, Cd.Red) else LedSpec("PWR", LedMode.Steady, if (phase == Phase.Running) Cd.Green else Cd.Amber),
+        when {
+            flipperError -> LedSpec("PWR", LedMode.Fast, Cd.Red)
+            phase == Phase.Running -> LedSpec("PWR", LedMode.Pulse, Cd.Green)
+            phase == Phase.Booting || phase == Phase.ShuttingDown -> LedSpec("PWR", LedMode.Blink, Cd.Amber)
+            else -> LedSpec("PWR", LedMode.Steady, Cd.Amber)
+        },
     )
     val kbLight = KeyboardLight(
         litUpTo = litUpTo.value,
@@ -250,7 +272,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val zoomSpec = when {
         phase == Phase.Locked && pinZoom -> ZoomSpec(2.6f, 560f / ART_W, 1040f / ART_H)
         keyboardFocus || manualZoom -> ZoomSpec(1.7f, 0.5f, 0.34f)
-        current == DeckScreen.Inspect -> ZoomSpec(1.8f, 0.5f, 0.205f)
+        current == DeckScreen.Inspect -> ZoomSpec(2.0f, 0.5f, 0.235f)
         else -> ZoomSpec(1f, 0.5f, 0.5f)
     }
     val springSpec = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)

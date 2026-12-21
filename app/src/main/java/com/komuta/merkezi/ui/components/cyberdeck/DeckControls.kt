@@ -163,35 +163,56 @@ fun InspectButton(modifier: Modifier, glow: Float, active: Boolean, onClick: () 
 
 /** Gövde üzerindeki LED şeridi (gerçek bağlantı durumları). */
 /** Mikro LED davranışı: sabit, senkron yavaş yanıp sönme (tarama) veya hızlı kırmızı yanıp sönme (uyarı). */
-enum class LedMode { Off, Steady, Blink, Fast }
+/** Off = söner · Dim = hazır/boşta (düşük parlaklık) · Steady = sürekli · Blink = etkinlik · Fast = hata/yoğun · Pulse = kalp atışı */
+enum class LedMode { Off, Dim, Steady, Blink, Fast, Pulse }
 
 data class LedSpec(val label: String, val mode: LedMode, val color: Color)
 
+/**
+ * Gerçek LED'ler: metal çerçeve, cam kubbe, yanınca çekirdek + hale. Parlaklık sürekli animasyonla hesaplanır
+ * (yanıp sönme, kalp atışı), sadece açık/kapalı değil.
+ */
 @Composable
 fun LedStrip(items: List<LedSpec>, glow: Float, modifier: Modifier = Modifier) {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "led")
-    val slow by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(520), androidx.compose.animation.core.RepeatMode.Restart), label = "slow")
-    val fast by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(170), androidx.compose.animation.core.RepeatMode.Restart), label = "fast")
-    Row(modifier, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        for ((label, mode, color) in items) {
-            val on = when (mode) {
-                LedMode.Off -> false
-                LedMode.Steady -> true
-                LedMode.Blink -> slow < 0.5f
-                LedMode.Fast -> fast < 0.5f
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier
-                        .size(6.dp)
-                        .drawBehind {
-                            if (on) drawCircle(color.copy(alpha = 0.55f * glow), size.minDimension * 1.6f)
-                        }
-                        .background(if (on) color else Color(0xFF2A2A2A), CircleShape)
-                        .border(0.5.dp, Color.Black, CircleShape),
+    val slow by t.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "slow")
+    val fast by t.animateFloat(0f, 1f, infiniteRepeatable(tween(220, easing = androidx.compose.animation.core.LinearEasing)), label = "fast")
+    val beat by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = androidx.compose.animation.core.LinearEasing)), label = "beat")
+    Canvas(modifier) {
+        val n = items.size
+        if (n == 0) return@Canvas
+        val slot = size.width / n
+        val r = (size.height * 0.34f).coerceAtMost(slot * 0.28f)
+        for ((i, spec) in items.withIndex()) {
+            val c = Offset(slot * (i + 0.5f), size.height / 2f)
+            val level = when (spec.mode) {
+                LedMode.Off -> 0f
+                LedMode.Dim -> 0.32f
+                LedMode.Steady -> 1f
+                LedMode.Blink -> if (slow < 0.5f) 1f else 0.06f
+                LedMode.Fast -> if (fast < 0.5f) 1f else 0.04f
+                LedMode.Pulse -> maxOf(
+                    (1f - kotlin.math.abs(beat - 0.10f) / 0.10f).coerceIn(0f, 1f),
+                    0.8f * (1f - kotlin.math.abs(beat - 0.30f) / 0.10f).coerceIn(0f, 1f),
+                    0.12f,
                 )
-                Text(label, color = Cd.TextDim, fontSize = 5.sp, fontWeight = FontWeight.Bold)
+            } * glow.coerceIn(0f, 1f)
+            // metal çerçeve
+            drawCircle(Brush.verticalGradient(listOf(Color(0xFF9AA0A8), Color(0xFF2B2F36)), c.y - r * 1.5f, c.y + r * 1.5f), r * 1.35f, c)
+            drawCircle(Color(0xFF05070A), r * 1.05f, c)
+            // hale
+            if (level > 0.05f) {
+                drawCircle(
+                    Brush.radialGradient(listOf(spec.color.copy(alpha = 0.55f * level), Color.Transparent), c, r * 4.2f),
+                    r * 4.2f, c, blendMode = androidx.compose.ui.graphics.BlendMode.Plus,
+                )
             }
+            // cam kubbe: kapalıyken koyu renkli cam
+            val dome = androidx.compose.ui.graphics.lerp(spec.color.copy(alpha = 1f).let { Color(it.red * 0.18f, it.green * 0.18f, it.blue * 0.18f, 1f) }, spec.color, level)
+            drawCircle(dome, r, c)
+            if (level > 0.15f) drawCircle(Color.White.copy(alpha = 0.75f * level), r * 0.42f, c)
+            // cam parlaması
+            drawCircle(Color.White.copy(alpha = 0.28f), r * 0.28f, Offset(c.x - r * 0.35f, c.y - r * 0.38f))
         }
     }
 }

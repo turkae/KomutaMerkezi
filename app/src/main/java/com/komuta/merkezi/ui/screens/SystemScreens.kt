@@ -6,6 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import kotlinx.coroutines.delay
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -240,27 +247,84 @@ fun InspectScreen() {
     val c = LocalContainer.current
     val deck = LocalDeck.current
     val flipper by c.flipper.connection.collectAsState()
+    val ble by c.bleRadar.state.collectAsState()
+    val wifiState by c.wifi.state.collectAsState()
+    val nfcState by c.nfc.state.collectAsState()
     val tick by deck.permissionTick.collectAsState()
-    val caps = remember(tick, flipper) { c.capabilities.snapshot() }
+    var caps by remember { mutableStateOf(c.capabilities.snapshot()) }
+    LaunchedEffect(tick) { while (true) { caps = c.capabilities.snapshot(); delay(1500) } }
     val stats by deck.stats.collectAsState()
+    val torch by c.torch.state.collectAsState()
 
-    fun yn(b: Boolean) = if (b) "● VAR" else "○ YOK"
-    fun col(b: Boolean) = if (b) Cd.Green else Cd.Red
+    val tr = android.os.Build.VERSION.RELEASE
+    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ScreenHeader("CİHAZ İNCELEME", "ANDROID $tr · API ${caps.sdk}")
+        MonoLine(caps.model.uppercase(), Cd.Amber, 10)
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                InspectRow("BLUETOOTH LE", if (!caps.hasBle) "YOK" else if (ble.scanning) "TARIYOR" else if (caps.bluetoothOn) "AÇIK" else "KAPALI",
+                    if (!caps.hasBle) InspectLevel.Missing else if (ble.scanning) InspectLevel.Active else if (caps.bluetoothOn) InspectLevel.Ok else InspectLevel.Warn)
+                InspectRow("NFC", if (!caps.hasNfc) "YOK" else if (nfcState.reading) "OKUYOR" else if (caps.nfcOn) "AÇIK" else "KAPALI",
+                    if (!caps.hasNfc) InspectLevel.Missing else if (nfcState.reading) InspectLevel.Active else if (caps.nfcOn) InspectLevel.Ok else InspectLevel.Warn)
+                InspectRow("WiFi", if (!caps.hasWifi) "YOK" else if (wifiState.scanning) "TARIYOR" else if (stats?.wifiRssi != null) "${stats?.wifiRssi} dBm" else if (caps.wifiOn) "BAĞLI DEĞİL" else "KAPALI",
+                    if (!caps.hasWifi) InspectLevel.Missing else if (wifiState.scanning) InspectLevel.Active else if (stats?.wifiRssi != null) InspectLevel.Ok else InspectLevel.Warn)
+                InspectRow("KIZILÖTESİ", if (caps.hasIr) "VERİCİ HAZIR" else "VERİCİ YOK", if (caps.hasIr) InspectLevel.Ok else InspectLevel.Missing)
+                InspectRow("KAMERA FLAŞI", if (!caps.hasFlash) "YOK" else if (torch.lit) "YANIYOR" else "HAZIR",
+                    if (!caps.hasFlash) InspectLevel.Missing else if (torch.lit) InspectLevel.Active else InspectLevel.Ok)
+                InspectRow("KONUM SERVİSİ", if (caps.locationOn) "AÇIK" else "KAPALI", if (caps.locationOn) InspectLevel.Ok else InspectLevel.Warn)
+                InspectRow("FLIPPER ZERO", when {
+                    flipper.status == FlipperStatus.READY -> "BAĞLI"
+                    flipper.status == FlipperStatus.ERROR -> "HATA"
+                    flipper.status == FlipperStatus.BONDING || flipper.status == FlipperStatus.CONNECTING || flipper.status == FlipperStatus.DISCOVERING -> "BAĞLANIYOR"
+                    else -> "BAĞLI DEĞİL"
+                }, when (flipper.status) {
+                    FlipperStatus.READY -> InspectLevel.Ok
+                    FlipperStatus.ERROR -> InspectLevel.Missing
+                    FlipperStatus.BONDING, FlipperStatus.CONNECTING, FlipperStatus.DISCOVERING -> InspectLevel.Active
+                    else -> InspectLevel.Warn
+                })
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                InspectRow("İZİN BLUETOOTH", if (c.permissions.bluetoothGranted) "VERİLDİ" else "EKSİK", if (c.permissions.bluetoothGranted) InspectLevel.Ok else InspectLevel.Missing)
+                InspectRow("İZİN WiFi/KONUM", if (c.permissions.wifiGranted) "VERİLDİ" else "EKSİK", if (c.permissions.wifiGranted) InspectLevel.Ok else InspectLevel.Missing)
+                val cpu = stats?.appCpuPercent ?: 0f
+                val ram = stats?.ramUsedPercent ?: 0
+                val bat = stats?.batteryPercent ?: 0
+                Meter("UYG. CPU", "%${"%.0f".format(cpu)}", cpu / 100f, Cd.Cyan)
+                Meter("RAM", "${stats?.ramUsedMb ?: 0}/${stats?.ramTotalMb ?: 0} MB", ram / 100f, Cd.Amber)
+                Meter(if (stats?.charging == true) "PİL ⚡" else "PİL", "%$bat · ${"%.1f".format(stats?.batteryTempC ?: 0f)}°C", bat / 100f, if (bat < 20) Cd.Red else Cd.Green)
+            }
+        }
+        KeyHint("CİHAZI İNCELE: kapat · gerçek zamanlı donanım durumu")
+    }
+}
 
-    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ScreenHeader("CİHAZ İNCELEME", Build.VERSION.RELEASE)
-        MonoLine("${caps.model}  ·  API ${caps.sdk}", Cd.Amber, 10)
-        MonoLine("BLE       ${yn(caps.hasBle)}  radyo ${if (caps.bluetoothOn) "AÇIK" else "KAPALI"}", col(caps.hasBle), 9)
-        MonoLine("NFC       ${yn(caps.hasNfc)}  radyo ${if (caps.nfcOn) "AÇIK" else "KAPALI"}", col(caps.hasNfc), 9)
-        MonoLine("WiFi      ${yn(caps.hasWifi)}  radyo ${if (caps.wifiOn) "AÇIK" else "KAPALI"}", col(caps.hasWifi), 9)
-        MonoLine("KIZILÖTESİ ${yn(caps.hasIr)}", col(caps.hasIr), 9)
-        MonoLine("KAMERA FLAŞI ${yn(caps.hasFlash)}", col(caps.hasFlash), 9)
-        MonoLine("KONUM SERVİSİ ${if (caps.locationOn) "AÇIK" else "KAPALI"}", if (caps.locationOn) Cd.Green else Cd.Amber, 9)
-        MonoLine("İZİN BLUETOOTH ${yn(c.permissions.bluetoothGranted).replace("VAR", "VERİLDİ").replace("YOK", "EKSİK")}", col(c.permissions.bluetoothGranted), 9)
-        MonoLine("İZİN WiFi/KONUM ${yn(c.permissions.wifiGranted).replace("VAR", "VERİLDİ").replace("YOK", "EKSİK")}", col(c.permissions.wifiGranted), 9)
-        MonoLine("FLIPPER  ${if (flipper.status == FlipperStatus.READY) "BAĞLI ${flipper.deviceName ?: ""}" else "BAĞLI DEĞİL - Flipper Zero Bekleniyor"}", if (flipper.status == FlipperStatus.READY) Cd.Green else Cd.Amber, 9)
-        MonoLine("UYG. CPU %${"%.0f".format(stats?.appCpuPercent ?: 0f)}  RAM %${stats?.ramUsedPercent ?: 0}  PİL %${stats?.batteryPercent ?: 0}  ${"%.1f".format(stats?.batteryTempC ?: 0f)}°C", Cd.Cyan, 9)
-        KeyHint("< geri · CİHAZI İNCELE tekrar basılınca normal görünüm")
+private enum class InspectLevel { Ok, Active, Warn, Missing }
+
+@Composable
+private fun InspectRow(label: String, value: String, level: InspectLevel) {
+    val color = when (level) { InspectLevel.Ok -> Cd.Green; InspectLevel.Active -> Cd.Cyan; InspectLevel.Warn -> Cd.Amber; InspectLevel.Missing -> Cd.Red }
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "inspect")
+    val blink by t.animateFloat(0.2f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(450), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
+    val alpha = if (level == InspectLevel.Active) blink else 1f
+    Row(
+        Modifier.fillMaxWidth().background(color.copy(alpha = 0.07f), RoundedCornerShape(2.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.layout.Box(Modifier.size(7.dp).background(color.copy(alpha = alpha), CircleShape))
+        Text(label, style = hudText(8, Cd.Text, mono = true), modifier = Modifier.padding(start = 5.dp).weight(1f), maxLines = 1)
+        Text(value, style = hudText(8, color, FontWeight.Bold, mono = true), maxLines = 1)
+    }
+}
+
+@Composable
+private fun Meter(label: String, value: String, fraction: Float, color: androidx.compose.ui.graphics.Color) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = hudText(8, Cd.Text, mono = true), maxLines = 1)
+            Text(value, style = hudText(8, color, FontWeight.Bold, mono = true), maxLines = 1)
+        }
+        BarMeter(fraction.coerceIn(0f, 1f), color, Modifier.fillMaxWidth())
     }
 }
 

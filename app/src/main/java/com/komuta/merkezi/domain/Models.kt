@@ -39,6 +39,8 @@ enum class DeckScreen(val title: String) {
     Security("GÜVENLİK"),
     Apps("UYGULAMALAR"),
     Errors("HATA RAPORU"),
+    Notepad("NOT DEFTERİ"),
+    Calculator("HESAP MAKİNESİ"),
 }
 
 /** Standby: tüm ekranlar kapalı. Booting: güç tuşuna basıldı, orta ekranda açılış. */
