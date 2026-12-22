@@ -90,6 +90,8 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     val infoError: StateFlow<String?> = _infoError.asStateFlow()
     @Volatile private var handshaking = false
     private var usbAttempt = 0
+    private var readyAttempt = 0
+    private val verifying = AtomicBoolean(false)
 
     private val _events = MutableStateFlow<List<String>>(emptyList())
     /** Bağlantı adımlarının son kayıtları (teşhis için ekranda ve günlükte gösterilir). */
@@ -147,6 +149,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         teardown()
         userStopped = false
         attempts = 0
+        readyAttempt = 0
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         if (adapter == null || !adapter.isEnabled) {
             fail("Bluetooth kapalı. Önce telefonun Bluetooth'unu açın.")
@@ -218,6 +221,8 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         assembler.reset()
         freeBuffer = DEFAULT_BUFFER
         _info.value = null
+        verifying.set(false)
+        handshaking = false
     }
 
     private fun closeGatt() {
@@ -252,6 +257,8 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         closeUsb()
         freeBuffer = DEFAULT_BUFFER
         _info.value = null
+        verifying.set(false)
+        handshaking = false
         _state.value = FlipperConnectionState(FlipperStatus.ERROR, targetName, target?.address ?: _state.value.address, message, canForget)
     }
 
@@ -279,6 +286,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         userStopped = false
         attempts = 0
         usbAttempt = 0
+        readyAttempt = 0
         _events.value = emptyList()
         _counts.value = 0L to 0L
         _infoError.value = null
@@ -454,7 +462,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 }
                 throw IllegalStateException("Flipper RPC yanıt vermiyor (TX ${_counts.value.first}B / RX ${_counts.value.second}B)")
             }
-            becomeReady()
+            becomeReady(alreadyVerified = true)
         } catch (e: Exception) {
             fail("USB bağlantısı kurulamadı: ${e.message}")
         }
@@ -612,9 +620,15 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         if (gatt !== g || !discovering.compareAndSet(false, true)) return
         _state.value = _state.value.copy(status = FlipperStatus.DISCOVERING, message = "Servisler keşfediliyor")
         ev("servis keşfi")
-        // Eski önbelleği temizle (Flipper yazılımı güncellenmişse eski servis listesi kalabilir)
-        try { g.javaClass.getMethod("refresh").invoke(g) } catch (_: Exception) { }
-        if (!g.discoverServices()) fail("Servis keşfi başlatılamadı")
+        // Eski önbelleği temizle (Flipper yazılımı güncellenmişse eski servis listesi kalabilir); temizlik
+        // anında servis listesi tutarsız dönebildiğinden kısa bir bekleme sonrası keşfet.
+        val refreshed = try { g.javaClass.getMethod("refresh").invoke(g) as? Boolean ?: false } catch (_: Exception) { false }
+        scope.launch {
+            if (refreshed) delay(300)
+            if (gatt === g) {
+                if (!g.discoverServices()) fail("Servis keşfi başlatılamadı")
+            }
+        }
     }
 
     /** Beklenmeyen kopma ya da bağlanamama: sınırlı sayıda yeniden dener, olmazsa hata verir. */
@@ -790,11 +804,20 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             if (next === notifyChar) fail("Bildirim tanımlayıcısı yok", true) else enableNextNotification(g)
             return
         }
+        // Bazı cihazlar bildirimi yalnız INDICATE olarak sunar; yanlış CCCD değeri yazılırsa
+        // Android yazmayı "başarılı" sayar ama karşı taraf hiç veri göndermez (sessiz kopma).
+        val cccdValue = if (next.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) {
+            BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        } else if (next.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0) {
+            BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+        } else {
+            BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        }
         val ok = if (Build.VERSION.SDK_INT >= 33) {
-            g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
+            g.writeDescriptor(cccd, cccdValue) == BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
-            cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            cccd.value = cccdValue
             @Suppress("DEPRECATION")
             g.writeDescriptor(cccd)
         }
@@ -809,14 +832,67 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         if (!isReady) becomeReady()
     }
 
-    private fun becomeReady() {
+    /**
+     * Bildirimler açıldı ve akış denetimi okundu; ama Android bir CCCD yazımını "başarılı" sayıp da
+     * Flipper hiç yanıt göndermeyebilir (örn. yanlış NOTIFY/INDICATE, önbellek sorunu, sessiz kopma).
+     * O yüzden "hazır" demeden önce gerçek bir ping ile round-trip doğrulanır; yanıt gelmezse GATT'ı
+     * tazeleyip yeniden dener, hâlâ olmazsa anlaşılır bir hata ile durur (USB'ye yönlendirme dahil).
+     */
+    private fun becomeReady(alreadyVerified: Boolean = false) {
         stepJob?.cancel()
-        timeoutJob?.cancel(); timeoutJob = null
-        attempts = 0
-        assembler.reset()
-        ev("RPC oturumu hazır (MTU $mtu, tampon $freeBuffer)")
-        _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address ?: _state.value.address, "RPC oturumu hazır")
-        scope.launch { refreshInfo() }
+        if (alreadyVerified) {
+            timeoutJob?.cancel(); timeoutJob = null
+            attempts = 0
+            readyAttempt = 0
+            assembler.reset()
+            ev("RPC oturumu hazır (MTU $mtu, tampon $freeBuffer)")
+            _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address ?: _state.value.address, "RPC oturumu hazır")
+            scope.launch { refreshInfo() }
+            return
+        }
+        if (!verifying.compareAndSet(false, true)) return
+        val dev = target
+        _state.value = _state.value.copy(message = "Bağlantı doğrulanıyor (ping)")
+        handshaking = true
+        scope.launch {
+            assembler.reset()
+            val ok = try {
+                call(FlipperRpc.F_PING_REQUEST, FlipperRpc.pingBody(byteArrayOf(0x4B, 0x4D, 0x43)), 4000)
+                true
+            } catch (e: Exception) {
+                ev("ping yanıtsız: ${e.message} (TX ${_counts.value.first}B RX ${_counts.value.second}B)")
+                false
+            }
+            handshaking = false
+            verifying.set(false)
+            if (userStopped) return@launch
+            if (ok) {
+                timeoutJob?.cancel(); timeoutJob = null
+                attempts = 0
+                readyAttempt = 0
+                assembler.reset()
+                ev("RPC oturumu hazır (MTU $mtu, tampon $freeBuffer)")
+                _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address ?: _state.value.address, "RPC oturumu hazır")
+                scope.launch { refreshInfo() }
+            } else if (dev != null && readyAttempt < MAX_READY_RETRY) {
+                readyAttempt++
+                ev("bildirimler açık ama yanıt yok; GATT yeniden kuruluyor ($readyAttempt/$MAX_READY_RETRY)")
+                _state.value = FlipperConnectionState(
+                    FlipperStatus.CONNECTING, targetName, dev.address,
+                    "Bildirim akışı doğrulanamadı: yeniden bağlanılıyor ($readyAttempt/$MAX_READY_RETRY)",
+                )
+                closeGatt()
+                failAllPending()
+                delay(700)
+                if (!userStopped) openGatt(dev, "Yeniden bağlanılıyor ($readyAttempt/$MAX_READY_RETRY)")
+            } else {
+                fail(
+                    "Flipper bağlandı ama yanıt vermiyor (bildirimler iletilmiyor). " +
+                        "Flipper'ı yeniden başlatıp tekrar deneyin, ya da USB kablosuyla bağlanın",
+                    isBonded(),
+                )
+            }
+        }
     }
 
     private fun updateFlow(value: ByteArray) {
@@ -1073,6 +1149,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         const val DEFAULT_BUFFER = 1024
         const val MAX_CHUNK = 486
         const val MAX_RETRY = 3
+        const val MAX_READY_RETRY = 2
         const val MAX_READ_BYTES = 256 * 1024L
     }
 }

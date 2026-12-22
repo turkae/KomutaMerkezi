@@ -57,9 +57,13 @@ import com.komuta.merkezi.ui.components.cyberdeck.ScreenHeader
 import com.komuta.merkezi.ui.components.cyberdeck.moveSelection
 import com.komuta.merkezi.ui.theme.Cd
 import com.komuta.merkezi.ui.theme.hudText
+import androidx.compose.ui.text.style.TextAlign
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private fun fmtSize(bytes: Long): String = when {
     bytes < 1024 -> "${bytes}B"
@@ -457,15 +461,34 @@ fun FlipperLiveScreen() {
     val queue = remember { Channel<Pair<Int, Boolean>>(8, BufferOverflow.DROP_OLDEST) }
     val scope = rememberCoroutineScope()
 
-    // Ekran akışı: bağlantı hazır olunca başlat, ekrandan çıkınca kapat
+    // Ekran akışı: bağlantı hazır olunca başlat, ekrandan çıkınca kapat.
+    // İlk kare birkaç saniyede gelmezse (Flipper kilitliyse ya da istek kaybolduysa) yeniden denenir;
+    // sonsuza dek "Görüntü bekleniyor" yazısında kalınmaz.
     LaunchedEffect(ready) {
         if (!ready) { frame = null; return@LaunchedEffect }
-        status = "Ekran akışı başlatılıyor…"
-        try {
-            c.flipper.client.startScreenStream()
-            status = null
-        } catch (e: Exception) {
-            status = "HATA: ${e.message}"
+        frame = null
+        var attempt = 0
+        while (isActive && ready) {
+            status = if (attempt == 0) "Ekran akışı başlatılıyor…" else "Görüntü gelmiyor, yeniden deneniyor ($attempt/3)…"
+            try {
+                c.flipper.client.startScreenStream()
+                if (frame == null) status = "Görüntü bekleniyor…" else status = null
+            } catch (e: Exception) {
+                status = "HATA: ${e.message}"
+            }
+            val arrived = withTimeoutOrNull(5000) {
+                while (frame == null) delay(120)
+                true
+            }
+            if (arrived == true) {
+                status = null
+                break
+            }
+            attempt++
+            if (attempt > 3) {
+                status = "Görüntü gelmiyor: Flipper ekranı kilitli olabilir, bir uygulama (ör. Infrared/Dosyalar) açıksa GERİ ile Ana Menü'ye dönün, ya da Yönetici'den Bağlantıyı Kes + tekrar bağlanın"
+                break
+            }
         }
     }
     LaunchedEffect(Unit) {
@@ -529,7 +552,12 @@ fun FlipperLiveScreen() {
                         }
                     }
                 } else {
-                    Text("Görüntü bekleniyor…", style = hudText(10, Cd.Amber, mono = true), modifier = Modifier.align(Alignment.Center))
+                    Text(
+                        status ?: "Görüntü bekleniyor…",
+                        style = hudText(10, Cd.Amber, mono = true),
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
             // Ekran üstü tuşlar (dokunmayla ve D-pad ile aynı işi yapar)
