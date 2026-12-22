@@ -136,10 +136,10 @@ object FlipperRpc {
     object InputKey { const val UP = 0; const val DOWN = 1; const val RIGHT = 2; const val LEFT = 3; const val OK = 4; const val BACK = 5 }
     object InputType { const val PRESS = 0; const val RELEASE = 1; const val SHORT = 2; const val LONG = 3 }
 
-    /** Flipper Zero'nun 5 pinli genişletme başlığındaki 8 dijital GPIO pini (gpio.proto PB_Gpio.GpioPin). */
+    /** Flipper Zero'nun 18 pinli genişletme başlığındaki 8 dijital GPIO pini (gpio.proto PB_Gpio.GpioPin). */
     object GpioPin { const val PC0 = 0; const val PC1 = 1; const val PC3 = 2; const val PB2 = 3; const val PB3 = 4; const val PA4 = 5; const val PA6 = 6; const val PA7 = 7 }
-    /** Başlıktaki sıraya göre (pin numarası, görünen ad). */
-    val GPIO_PINS = listOf(2 to "PA7", 3 to "PA6", 4 to "PA4", 5 to "PB3", 6 to "PB2", 7 to "PC3", 8 to "PC1", 9 to "PC0")
+    /** (başlık pin numarası, ad). 1 = 5V, 8/11/18 = GND, 9 = 3V3: bunlar GPIO değildir (furi_hal_resources.c). */
+    val GPIO_PINS = listOf(2 to "PA7", 3 to "PA6", 4 to "PA4", 5 to "PB3", 6 to "PB2", 7 to "PC3", 15 to "PC1", 16 to "PC0")
         .map { (header, name) -> Triple(header, name, when (name) { "PA7" -> GpioPin.PA7; "PA6" -> GpioPin.PA6; "PA4" -> GpioPin.PA4; "PB3" -> GpioPin.PB3; "PB2" -> GpioPin.PB2; "PC3" -> GpioPin.PC3; "PC1" -> GpioPin.PC1; else -> GpioPin.PC0 }) }
     object GpioPull { const val NO = 0; const val UP = 1; const val DOWN = 2 }
 

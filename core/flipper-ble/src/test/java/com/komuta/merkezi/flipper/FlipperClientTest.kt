@@ -195,7 +195,15 @@ class FlipperClientTest {
     }
 
     @Test
-    fun gpio3v3OtgAcilirKapanir() = runBlocking {
+    fun gpioBaslikPinNumaralariUrunYazilimiylaAyni() {
+        assertEquals(
+            listOf("PA7" to 2, "PA6" to 3, "PA4" to 4, "PB3" to 5, "PB2" to 6, "PC3" to 7, "PC1" to 15, "PC0" to 16),
+            FlipperRpc.GPIO_PINS.map { it.second to it.first },
+        )
+    }
+
+    @Test
+    fun gpio5vOtgAcilirKapanir() = runBlocking {
         connectReady()
         assertEquals(false, client.gpioGetOtgMode())
         client.gpioSetOtgMode(true)

@@ -54,8 +54,8 @@ private data class PinState(val isOutput: Boolean?, val value: Boolean?)
 
 /**
  * Flipper Zero'nun 8 pinli genişletme başlığını (GPIO) gerçek RPC ile kontrol eder: GİRİŞ/ÇIKIŞ modu,
- * çıkışta 0/1 yazma, girişte okuma ve 3V3 (OTG) güç çıkışı — harici modüllere (ör. WiFi geliştirme
- * kartı) güç vermek için. Kablosuz saldırı işlevi (deauth, sahte erişim noktası vb.) içermez/içermeyecek.
+ * çıkışta 0/1 yazma, girişte okuma ve başlığın 1 numaralı pinindeki 5V (OTG) çıkışı.
+ * Kablosuz saldırı işlevi (deauth, sahte erişim noktası vb.) içermez/içermeyecek.
  */
 @Composable
 fun FlipperGpioScreen() {
@@ -70,7 +70,7 @@ fun FlipperGpioScreen() {
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val rows = FlipperRpc.GPIO_PINS.size + 1 // + 3V3 OTG satırı
+    val rows = FlipperRpc.GPIO_PINS.size + 1 // + 5V (OTG) satırı
 
     suspend fun refreshAll() {
         try {
@@ -135,7 +135,7 @@ fun FlipperGpioScreen() {
             try {
                 c.flipper.client.gpioSetOtgMode(next)
                 otg = next
-                status = if (next) "3V3 çıkışı açıldı (harici modül beslemesi)" else "3V3 çıkışı kapatıldı"
+                status = if (next) "5V çıkışı AÇIK (pin 1). 3,3V modül bağlamayın" else "5V çıkışı kapatıldı"
                 feedback.confirm()
             } catch (e: Exception) {
                 status = "HATA: ${e.message}"; feedback.reject()
@@ -237,8 +237,8 @@ private fun OtgRow(otg: Boolean?, selected: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("3V3", style = hudText(12, Cd.Text, FontWeight.Bold, mono = true), modifier = Modifier.width(46.dp))
-        Text("güç çıkışı", style = hudText(8, Cd.TextDim, mono = true), modifier = Modifier.width(60.dp))
+        Text("5V", style = hudText(12, Cd.Text, FontWeight.Bold, mono = true), modifier = Modifier.width(46.dp))
+        Text("pin 1 güç", style = hudText(8, Cd.TextDim, mono = true), modifier = Modifier.width(60.dp))
         Box(Modifier.weight(1f))
         Box(Modifier.size(10.dp).background(if (otg == true) Cd.Green else Cd.TextDim, RoundedCornerShape(5.dp)))
         Text(if (otg == true) "AÇIK" else "KAPALI", style = hudText(11, if (otg == true) Cd.Green else Cd.TextDim, mono = true))
