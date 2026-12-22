@@ -6,6 +6,7 @@ import com.komuta.merkezi.data.marauder.MarauderState
 import com.komuta.merkezi.data.marauder.MarauderStatus
 import com.komuta.merkezi.data.marauder.MarauderTiming
 import com.komuta.merkezi.data.marauder.MarauderTool
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,7 +23,10 @@ import org.junit.Test
 class MarauderSessionTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val fake = FakeMarauder()
-    private val session = MarauderSession(scope, fake, MarauderTiming(replyTimeoutMs = 200, idleGapMs = 10, reconnectDelayMs = 20, reconnectAttempts = 3))
+    private val session = MarauderSession(
+        scope, fake,
+        MarauderTiming(replyTimeoutMs = 200, idleGapMs = 10, reconnectDelayMs = 20, reconnectAttempts = 3, waitDeviceMs = 2_000),
+    )
 
     @After
     fun tearDown() = scope.cancel()
@@ -105,11 +109,104 @@ class MarauderSessionTest {
     }
 
     @Test
-    fun geriGelmeyenKabloBaglantiYokGosterir() {
+    fun kabloTakiliDegilkenAcmaDenenmezTakilincaTekKezBaglanir() {
         connect()
-        fake.failOpen = "cihaz yok"
+        fake.present = false
+        fake.unplug()
+        await { it.status == MarauderStatus.WAITING_DEVICE }
+        Thread.sleep(150)
+        assertEquals(1, fake.attempts)
+        assertEquals("kopan port kapatılmalı", 1, fake.closes)
+        assertEquals(1, fake.opens)
+        fake.present = true
+        await { it.status == MarauderStatus.CONNECTED }
+        Thread.sleep(100)
+        assertEquals(2, fake.attempts)
+    }
+
+    @Test
+    fun kabloHicTakilmazsaBeklemeBiter() {
+        connect()
+        fake.present = false
         fake.unplug()
         await { it.status == MarauderStatus.DISCONNECTED && it.message == "USB kablosu çıkarıldı" }
+        assertEquals(1, fake.attempts)
+    }
+
+    @Test
+    fun takiliCihazAcilamazsaSinirliDenemeSonraHata() {
+        connect()
+        fake.failOpen = "USB arayüzü alınamadı"
+        fake.unplug()
+        val until = System.currentTimeMillis() + 3_000
+        while (fake.attempts < 4 && System.currentTimeMillis() < until) Thread.sleep(10)
+        await { it.status == MarauderStatus.ERROR }
+        Thread.sleep(150)
+        assertEquals(4, fake.attempts)
+        assertEquals("USB arayüzü alınamadı", session.state.value.message)
+    }
+
+    @Test
+    fun izinBeklerkenIkinciBaglantiAcilmaz() {
+        fake.gate = CompletableDeferred()
+        session.connect()
+        await { it.status == MarauderStatus.PERMISSION }
+        session.connect()
+        session.connect()
+        Thread.sleep(50)
+        assertEquals(1, fake.attempts)
+        fake.gate!!.complete(Unit)
+        await { it.status == MarauderStatus.CONNECTED }
+        session.connect()
+        Thread.sleep(50)
+        assertEquals(1, fake.opens)
+    }
+
+    @Test
+    fun izinBeklerkenVazgecilirse() {
+        val gate = CompletableDeferred<Unit>()
+        fake.gate = gate
+        session.connect()
+        await { it.status == MarauderStatus.PERMISSION }
+        session.disconnect()
+        gate.complete(Unit)
+        Thread.sleep(100)
+        assertEquals(MarauderStatus.DISCONNECTED, session.state.value.status)
+        assertEquals(0, fake.opens)
+        assertTrue(fake.sent.isEmpty())
+    }
+
+    @Test
+    fun reddedilenIzinKullaniciIsteyinceYenidenSorulur() {
+        fake.denyOpen = true
+        session.connect()
+        await { it.status == MarauderStatus.DENIED }
+        Thread.sleep(150)
+        assertEquals("kendiliğinden tekrar sorulmamalı", 1, fake.attempts)
+        fake.denyOpen = false
+        connect()
+        assertEquals(2, fake.attempts)
+    }
+
+    @Test
+    fun komutSurerkenYenisiReddedilir() {
+        connect()
+        fake.silent = true
+        fake.sent.clear()
+        session.send(MarauderRequests.simple(MarauderTool.LIST_AP))
+        session.send(MarauderRequests.simple(MarauderTool.LIST_CLIENTS))
+        assertTrue(session.state.value.message!!.startsWith("Önceki komut"))
+        await { !it.busy }
+        assertEquals(listOf("list -a"), fake.sent.toList())
+    }
+
+    @Test
+    fun yazilamayanHatBildirilir() {
+        connect()
+        fake.writeFails = true
+        session.send(MarauderRequests.simple(MarauderTool.LIST_AP))
+        val s = await { it.status == MarauderStatus.NO_RESPONSE }
+        assertEquals(MarauderSession.WRITE_FAILED, s.message)
     }
 
     @Test
@@ -117,10 +214,10 @@ class MarauderSessionTest {
         connect()
         fake.denyOpen = true
         fake.unplug()
-        await { it.status == MarauderStatus.ERROR }
+        await { it.status == MarauderStatus.DENIED }
         Thread.sleep(150) // üç yeniden deneme süresinden uzun
         assertEquals(2, fake.attempts)
-        assertEquals(MarauderStatus.ERROR, session.state.value.status)
+        assertEquals(MarauderStatus.DENIED, session.state.value.status)
     }
 
     @Test

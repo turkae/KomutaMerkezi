@@ -111,7 +111,7 @@ fun MarauderScreen() {
 
     fun send(request: MarauderRequest) {
         note = null
-        if (state.status == MarauderStatus.DISCONNECTED || state.status == MarauderStatus.ERROR) {
+        if (!state.linked) {
             note = "Önce KURULUM sekmesinden karta bağlanın"
             feedback.reject()
             return
@@ -170,12 +170,22 @@ fun MarauderScreen() {
             .onFailure { note = "Paylaşılamadı: ${it.message}" }
     }
 
-    val connected = state.status != MarauderStatus.DISCONNECTED && state.status != MarauderStatus.ERROR
+    val connected = state.linked
     val lines: List<Line> = when (tab) {
         TAB_SETUP -> buildList {
             add(Line("1 · Flipper'da köprüyü aç", "GPIO") { openBridge() })
-            if (connected) add(Line("Kartla bağlantıyı kes", "■") { session.disconnect() })
-            else add(Line("2 · USB'den karta bağlan", "115200") { connectBoard() })
+            when {
+                connected -> add(Line("Kartla bağlantıyı kes", "■") { session.disconnect() })
+                state.status == MarauderStatus.DENIED -> {
+                    add(Line("İzin iste ve yeniden dene", "USB") { connectBoard() })
+                    add(Line("USB izni olmadan karta erişilemez"))
+                }
+                state.connecting -> {
+                    add(Line("Vazgeç", "■") { session.disconnect() })
+                    if (state.status == MarauderStatus.WAITING_DEVICE) add(Line("Şimdi yeniden dene", "USB") { connectBoard() })
+                }
+                else -> add(Line("2 · USB'den karta bağlan", "115200") { connectBoard() })
+            }
             add(Line("Flipper ekranını göster", "▶") { deck.navigate(DeckScreen.FlipperLive) })
             if (connected) add(Line("Kart bilgisini iste", "info") { send(MarauderRequests.simple(MarauderTool.INFO)) })
             marauderWiring.forEach { add(Line(it)) }
@@ -252,7 +262,7 @@ fun MarauderScreen() {
             state.status.label.uppercase(),
             accent = when (state.status) {
                 MarauderStatus.CONNECTED -> Cd.Green
-                MarauderStatus.ERROR, MarauderStatus.NO_RESPONSE -> Cd.Red
+                MarauderStatus.ERROR, MarauderStatus.NO_RESPONSE, MarauderStatus.DENIED -> Cd.Red
                 else -> Cd.Amber
             },
         )
@@ -269,7 +279,11 @@ fun MarauderScreen() {
                 ) { Text(name, style = hudText(9, if (i == tab) Cd.Amber else Cd.Text, FontWeight.SemiBold)) }
             }
         }
-        val message = note ?: state.message
+        val message = note
+            ?: state.pendingTool?.let { "⏳ ${it.title} gönderiliyor…" }
+            ?: state.message
+            ?: state.running?.let { "● Çalışıyor: ${it.title}" }
+            ?: if (state.busy) "⏳ İşlem sürüyor…" else null
         if (message != null) Text(message, style = hudText(9, if (state.status == MarauderStatus.CONNECTED) Cd.Green else Cd.Amber), maxLines = 3)
         if (passwordFor != null) MonoLine("PAROLA: ${"•".repeat(password.length)}▌ (Enter: bağlan, Esc: vazgeç)", Cd.Amber, 9)
 

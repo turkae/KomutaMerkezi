@@ -195,7 +195,11 @@ class ScreenTest {
             settle()
         }
 
+        fake.denyOpen = true
         tap("USB'den karta bağlan")
+        waitText("USB izni verilmedi")
+        fake.denyOpen = false
+        tap("İzin iste ve yeniden dene")
         waitText("Marauder v1.22.0")
         tap("ARAÇLAR")
         press(DeckKey.Down) // ilk araç satırı

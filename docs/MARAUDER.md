@@ -97,14 +97,36 @@ komutları gönderilmez. Bu teknik bir engel değil, bilinçli karardır: başka
 onları kandıran ya da parola ele geçiren işlevler bu projede yazılmıyor. Karşılığında algılama araçları
 (deauth, Pineapple, sahte ikiz belirtisi) eklendi.
 
-## Gerçek cihazda doğrulama adımları
+## Bağlantı ve komut kuralları
 
-1. Kartta Marauder yüklü, Flipper'a takılı; telefon Flipper'a Bluetooth ile bağlı.
-2. MARAUDER > KURULUM > "Flipper'da köprüyü aç" → Flipper ekranında USB-UART görünmeli.
-3. Kabloyu tak > "USB'den karta bağlan" → izin ver → üstte "BAĞLI", "Marauder v…".
-4. ARAÇLAR > "Ağ yayınlarını dinle" → SONUÇ'ta ağlar; Flipper ekranında TX/RX sayaçları artmalı.
-5. Her araçtan sonra KAYIT > "Kaydı paylaş" ile ham çıktıyı saklayın. Ayrıştırılamayan satır varsa o
-   kayıt `app/src/test/resources/marauder/` altına eklenip ayrıştırıcı düzeltilmeli.
+| Konu | Davranış |
+|---|---|
+| USB izni | Yalnız kullanıcı bağlanmak istediğinde ya da kablo yeniden takıldığında sorulur. Reddedilirse durum "USB izni yok" olur, "İzin iste ve yeniden dene" seçilene kadar tekrar sorulmaz. |
+| Kablo çıkması | Port, alıcılar ve o bağlantının bütün işleri kapatılır. Durum "Kablo bekleniyor"; 10 dakika içinde takılırsa yeniden bağlanılır (açılamazsa en fazla 3 deneme). |
+| Yeniden bağlanma | Yalnız el sıkışma (`stopscan`, `info`) gönderilir. Yarım kalan ya da çalışan komut tekrar gönderilmez. |
+| Tek bağlantı | İkinci bağlan / kes isteği etkisizdir; eski port kapanmadan yenisi açılmaz. |
+| Tek komut | Yankısı beklenirken gelen dokunuş kuyruğa alınmaz, reddedilir. |
+| Kesme | Başladığı anda yeni yazma yapılmaz; başlamış yazma (en çok 1 sn) bitince port bırakılır. |
+| Yanıt eşleştirme | Veri ancak kartın `#komut` yankısından sonra o komuta yazılır; eski bağlantının baytları yok sayılır. |
+| Zaman aşımı | 3 sn içinde yankı yoksa "Yanıt yok" ve kontrol listesi gösterilir. |
+
+Sınır: Marauder protokolünde istek numarası yoktur. Zaman aşımına uğrayan bir komutun çok geç gelen
+yankısı, hemen ardından gönderilen **birebir aynı** komutun yankısından ayırt edilemez.
+
+## S23 Ultra'da deneme adımları
+
+1. Devboard'a Marauder'ın **Flipper Zero WiFi Dev Board** sürümünü yükleyin (kart S2 modunda; Blackmagic silinir).
+2. Flipper'ı kapatın, kartı takın, Flipper'ı açın.
+3. APK'yı kurun, uygulamadan Flipper'a Bluetooth ile bağlanın.
+4. WiFi > Marauder (Devboard) > KURULUM > **1 · Flipper'da köprüyü aç**. Flipper ekranında USB-UART Bridge görünmeli
+   (görünmezse Flipper'da elle: GPIO > USB-UART Bridge).
+5. Telefonu Flipper'a **veri aktaran** USB-C – USB-C kabloyla bağlayın.
+6. **2 · USB'den karta bağlan** > **İzin ver**. Beklenen: üstte "BAĞLI", "Marauder v…".
+7. ARAÇLAR > **Ağ yayınlarını dinle** > SONUÇ: ağlar listelenmeli, Flipper'da TX/RX sayacı artmalı.
+8. ■ DURDUR, sonra kabloyu çekip takın: "Kablo bekleniyor" ardından yeniden "BAĞLI" görünmeli.
+9. KAYIT > **Kaydı paylaş** ile ham kaydı saklayın (ağ adları ve MAC adresleri içerir).
+
+Ayrıştırılamayan satır varsa kayıt `app/src/test/resources/marauder/` altına eklenip ayrıştırıcı düzeltilmeli.
 
 ## Doğrulama durumu
 
@@ -112,13 +134,13 @@ onları kandıran ya da parola ele geçiren işlevler bu projede yazılmıyor. K
 |---|---|---|---|
 | Satır bölme, parçalı / bozuk veri | ✔ sahte veri | — | bekliyor |
 | Komut çıktılarını ayrıştırma | ✔ kaynaktan türetilmiş örnekler | ✔ | bekliyor |
-| Oturum: yoklama, zaman aşımı, kopma, yeniden bağlanma | ✔ sahte seri hat | — | bekliyor |
-| Ekranda canlı veri gösterimi | ✔ Robolectric + sahte kart | — | bekliyor |
-| USB izin, arayüz açma, okuma/yazma (`UsbMarauderLink.kt`) | ✘ yok | ✔ inceleme | bekliyor |
+| Her araç: başarılı, kart hatası, boş, beklenmeyen, yanıtsız | ✔ sahte kart (`MarauderScenarioTest`) | — | bekliyor |
+| İzin reddi, kablo çıkıp takılma, zaman aşımı | ✔ sahte seri hat (`MarauderSessionTest`) | — | bekliyor |
+| Yarış durumları (kesme, 10 dokunuş, geç yanıt) | ✔ sahte seri hat (`MarauderRaceTest`) | — | bekliyor |
+| Ekranda canlı veri, izin reddi ve yeniden deneme | ✔ Robolectric + sahte kart | — | bekliyor |
+| `UsbMarauderLink.kt`: cihaz yokken hata | ✔ Robolectric | ✔ inceleme | bekliyor |
+| `UsbMarauderLink.kt`: izin penceresi, arayüz, okuma/yazma, kopma | ✘ yok | ✔ inceleme | bekliyor |
 | Flipper'da köprüyü Bluetooth'tan açma | ✘ yok | ✔ menü sırası | bekliyor |
 | 115200 ve 13/14 hattı | ✘ | ✔ (kart izleri üçüncü taraf) | bekliyor |
 
 **Gerçek donanımda test edilen: hiçbir şey.**
-
-Kablo çıkınca uygulama yaklaşık 12 sn boyunca yeniden dener. Android her takışta USB iznini yeniden
-sorabilir; izin reddedilirse kendiliğinden tekrar denenmez.

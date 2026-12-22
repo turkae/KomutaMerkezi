@@ -54,6 +54,14 @@ class AppContainer(app: Application) {
     val hexFeed: StateFlow<ByteArray> = _hexFeed
 
     init {
+        // Aynı USB hattını iki oturum paylaşamaz: Flipper USB'den bağlanırsa Marauder seri hattı bırakılır
+        appScope.launch {
+            flipper.client.state.collect { s ->
+                if (s.address?.startsWith("usb:") == true && s.status != com.komuta.merkezi.flipper.FlipperStatus.DISCONNECTED &&
+                    s.status != com.komuta.merkezi.flipper.FlipperStatus.ERROR
+                ) marauder.disconnect()
+            }
+        }
         appScope.launch {
             flipper.client.traffic.collect { t -> _hexFeed.value = (_hexFeed.value + t.bytes).takeLast(512).toByteArray() }
         }

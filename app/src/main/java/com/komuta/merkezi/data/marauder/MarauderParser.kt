@@ -30,7 +30,8 @@ sealed interface MarauderEvent {
     data class Join(val state: JoinState, val value: String = "") : MarauderEvent
     data class Csi(val state: String, val motion: Int, val reliability: Int, val calibration: Int, val ap: String) : MarauderEvent
     data class CsiStarted(val ap: String, val channel: Int) : MarauderEvent
-    data class BoardError(val text: String) : MarauderEvent
+    /** [fatal]: kart komutu uygulamadı (çalışan akış yok). */
+    data class BoardError(val text: String, val fatal: Boolean) : MarauderEvent
 }
 
 enum class JoinState { CONNECTING, FAILED, IP, GATEWAY }
@@ -61,10 +62,9 @@ class MarauderParser {
         if (s.startsWith("#")) return MarauderEvent.Echo(s.substring(1))
         if (s.startsWith("Starting") || s.startsWith("Scanning for APs")) return MarauderEvent.Started(s)
         if (s.startsWith("Stopping ")) return MarauderEvent.Stopped
-        if (s.startsWith("Invalid AP index") || s.startsWith("You did not provide") || s.startsWith("CSI motion start failed") ||
-            s.startsWith("CSI motion is not running") || s.startsWith("There are no saved") || s.endsWith("List Full - Cannot add more")
-        ) {
-            return MarauderEvent.BoardError(s)
+        if (FATAL_ERRORS.any(s::startsWith)) return MarauderEvent.BoardError(s, fatal = true)
+        if (s.startsWith("CSI motion is not running") || s.startsWith("There are no saved") || s.endsWith("List Full - Cannot add more")) {
+            return MarauderEvent.BoardError(s, fatal = false)
         }
 
         join(s)?.let { return it }
@@ -198,6 +198,7 @@ class MarauderParser {
     private fun mac(s: String) = s.uppercase()
 
     private companion object {
+        val FATAL_ERRORS = listOf("Invalid AP index", "You did not provide", "CSI motion start failed")
         const val MAC = "([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})"
         val STATION_AP_FIRST = Regex("""\d+: ap: $MAC -> sta: $MAC""")
         val STATION_STA_FIRST = Regex("""\d+: sta: $MAC -> ap: $MAC""")

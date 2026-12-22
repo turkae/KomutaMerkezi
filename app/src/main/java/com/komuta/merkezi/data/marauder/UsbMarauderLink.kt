@@ -13,8 +13,6 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -27,22 +25,31 @@ class UsbMarauderOpener(context: Context) : MarauderLinkOpener {
     private val context = context.applicationContext
     private val manager = this.context.getSystemService(Context.USB_SERVICE) as? UsbManager
 
-    override suspend fun open(listener: MarauderLinkListener): MarauderLink = withContext(Dispatchers.IO) {
+    override fun devicePresent(): Boolean = manager?.let { pick(it.deviceList.values) } != null
+
+    // Bilerek withContext yok: açma biter bitmez iptal gelirse port sahipsiz kalmasın
+    override suspend fun open(listener: MarauderLinkListener): MarauderLink {
         val um = manager ?: throw IllegalStateException("Bu telefonda USB host desteği yok")
         val device = pick(um.deviceList.values) ?: throw IllegalStateException(
             "USB seri cihaz bulunamadı. Flipper'ı veri kablosuyla telefona takın (USB-C - USB-C ya da OTG)",
         )
-        if (!um.hasPermission(device) && !requestPermission(um, device)) {
-            throw UsbDeniedException()
+        if (!um.hasPermission(device)) {
+            listener.onPermissionPrompt()
+            when (requestPermission(um, device)) {
+                true -> {}
+                false -> throw UsbDeniedException()
+                null -> throw UsbDeniedException("İzin penceresi yanıtsız kaldı. Tekrar denemek için dokunun")
+            }
         }
-        openPort(um, device, listener)
+        return openPort(um, device, listener)
     }
 
     private fun pick(devices: Collection<UsbDevice>): UsbDevice? =
         devices.firstOrNull { it.vendorId == FLIPPER_VID && it.productId == FLIPPER_PID }
             ?: devices.firstOrNull { d -> (0 until d.interfaceCount).any { d.getInterface(it).interfaceClass == UsbConstants.USB_CLASS_CDC_DATA } }
 
-    private suspend fun requestPermission(um: UsbManager, device: UsbDevice): Boolean {
+    /** true: verildi, false: reddedildi, null: süre doldu. */
+    private suspend fun requestPermission(um: UsbManager, device: UsbDevice): Boolean? {
         val answer = CompletableDeferred<Boolean>()
         val action = "${context.packageName}.MARAUDER_USB"
         val receiver = object : BroadcastReceiver() {
@@ -55,7 +62,7 @@ class UsbMarauderOpener(context: Context) : MarauderLinkOpener {
         return try {
             val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             um.requestPermission(device, PendingIntent.getBroadcast(context, 1, Intent(action).setPackage(context.packageName), flags))
-            withTimeoutOrNull(60_000) { answer.await() } == true
+            withTimeoutOrNull(60_000) { answer.await() }
         } finally {
             runCatching { context.unregisterReceiver(receiver) }
         }
@@ -90,10 +97,11 @@ class UsbMarauderOpener(context: Context) : MarauderLinkOpener {
         val coding = byteArrayOf(0x00, 0xC2.toByte(), 0x01, 0x00, 0x00, 0x00, 0x08)
         connection.controlTransfer(0x21, 0x20, 0, controlId, coding, coding.size, 500)
         connection.controlTransfer(0x21, 0x22, 0x03, controlId, null, 0, 500)
-        return Port(um, device, connection, claimed, inEp, outEp, listener)
+        return Port(context, um, device, connection, claimed, inEp, outEp, listener)
     }
 
     private class Port(
+        private val context: Context,
         private val um: UsbManager,
         private val device: UsbDevice,
         private val connection: UsbDeviceConnection,
@@ -103,6 +111,28 @@ class UsbMarauderOpener(context: Context) : MarauderLinkOpener {
         listener: MarauderLinkListener,
     ) : MarauderLink {
         private val closed = AtomicBoolean(false)
+        /** Yazma sürerken arayüz bırakılmasın. */
+        private val writeLock = Any()
+        private val reported = AtomicBoolean(false)
+
+        /** Kablo çıkınca okuma hatasını beklemeden haber verir. */
+        private val detach = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                val gone = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+                if (gone?.deviceName == device.deviceName) unplugged(listener)
+            }
+        }
+
+        init {
+            val filter = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(detach, filter, Context.RECEIVER_EXPORTED)
+            else context.registerReceiver(detach, filter)
+        }
+
+        private fun unplugged(listener: MarauderLinkListener) {
+            if (!closed.get() && reported.compareAndSet(false, true)) listener.onClosed("USB kablosu çıkarıldı ya da köprü kapandı")
+        }
 
         private val reader = thread(name = "marauder-usb", isDaemon = true) {
             val buffer = ByteArray(4096)
@@ -114,28 +144,32 @@ class UsbMarauderOpener(context: Context) : MarauderLinkOpener {
                     listener.onBytes(buffer, n)
                 } else if (n < 0 && ++misses % 5 == 0 && um.deviceList[device.deviceName] == null) {
                     // Zaman aşımı da -1 döner; kopma yalnız cihaz listeden düştüyse sayılır
-                    if (!closed.get()) listener.onClosed("USB kablosu çıkarıldı ya da köprü kapandı")
+                    unplugged(listener)
                     break
                 }
             }
         }
 
-        override fun write(bytes: ByteArray): Boolean {
+        override fun write(bytes: ByteArray): Boolean = synchronized(writeLock) {
             var sent = 0
             while (sent < bytes.size && !closed.get()) {
                 val chunk = bytes.copyOfRange(sent, minOf(bytes.size, sent + output.maxPacketSize))
                 val n = connection.bulkTransfer(output, chunk, chunk.size, 1_000)
-                if (n <= 0) return false
+                if (n <= 0) return@synchronized false
                 sent += n
             }
-            return sent == bytes.size
+            sent == bytes.size
         }
 
         override fun close() {
             if (!closed.compareAndSet(false, true)) return
+            runCatching { context.unregisterReceiver(detach) }
+            // Okuma en geç 200 ms, süren yazma parçası en geç 1 sn içinde döner
             if (Thread.currentThread() !== reader) runCatching { reader.join(500) }
-            claimed.forEach { runCatching { connection.releaseInterface(it) } }
-            connection.close()
+            synchronized(writeLock) {
+                claimed.forEach { runCatching { connection.releaseInterface(it) } }
+                connection.close()
+            }
         }
     }
 
