@@ -28,6 +28,7 @@ fun CenterRouter(screen: DeckScreen) {
             DeckScreen.FlipperManager -> FlipperManagerScreen()
             DeckScreen.FlipperLive -> FlipperLiveScreen()
             DeckScreen.FlipperFiles -> FlipperFilesScreen()
+            DeckScreen.FlipperApps -> FlipperAppsScreen()
             DeckScreen.Terminal -> TerminalScreen()
             DeckScreen.Inspect -> InspectScreen()
             DeckScreen.Logs -> LogsScreen()

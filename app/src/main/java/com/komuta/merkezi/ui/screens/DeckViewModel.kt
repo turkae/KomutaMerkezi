@@ -361,7 +361,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
     private val leftConsumers = setOf(
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared,
-        DeckScreen.Remote, DeckScreen.Security, DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.FlipperLive, DeckScreen.FlipperFiles, DeckScreen.Hex, DeckScreen.Logs, DeckScreen.Inspect,
+        DeckScreen.Remote, DeckScreen.Security, DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.FlipperLive, DeckScreen.FlipperFiles, DeckScreen.FlipperApps, DeckScreen.Hex, DeckScreen.Logs, DeckScreen.Inspect,
     )
 
     fun press(key: DeckKey) {

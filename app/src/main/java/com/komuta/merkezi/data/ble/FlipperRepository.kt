@@ -47,6 +47,8 @@ class FlipperRepository(private val context: Context, private val scope: Corouti
     val bluetoothEnabled: Boolean get() = scanner.isBluetoothEnabled
 
     val events: StateFlow<List<String>> = client.events
+    val infoError: StateFlow<String?> = client.infoError
+    val byteCounts: StateFlow<Pair<Long, Long>> = client.byteCounts
 
     init {
         scope.launch {

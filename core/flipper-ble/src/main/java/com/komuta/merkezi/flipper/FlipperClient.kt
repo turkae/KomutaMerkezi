@@ -81,6 +81,16 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     /** Ekran akışı kareleri ([startScreenStream] sonrası). */
     val screenFrames: SharedFlow<FlipperScreenFrame> = _frames.asSharedFlow()
 
+    private val _counts = MutableStateFlow(0L to 0L)
+    /** Oturum boyunca (gönderilen, alınan) bayt sayısı: RPC yanıt gelip gelmediğini ekrandan görmek için. */
+    val byteCounts: StateFlow<Pair<Long, Long>> = _counts.asStateFlow()
+
+    private val _infoError = MutableStateFlow<String?>(null)
+    /** Cihaz bilgisi okunamadıysa nedeni. */
+    val infoError: StateFlow<String?> = _infoError.asStateFlow()
+    @Volatile private var handshaking = false
+    private var usbAttempt = 0
+
     private val _events = MutableStateFlow<List<String>>(emptyList())
     /** Bağlantı adımlarının son kayıtları (teşhis için ekranda ve günlükte gösterilir). */
     val events: StateFlow<List<String>> = _events.asStateFlow()
@@ -153,6 +163,8 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             target = device
             triedExplicitBond = false
             _events.value = emptyList()
+            _counts.value = 0L to 0L
+            _infoError.value = null
             ev("bağlanılıyor: $targetName ${device.address} (eşleşme: ${if (device.bondState == BluetoothDevice.BOND_BONDED) "var" else "yok"})")
             watchBond(device)
             // Resmi uygulama gibi: önce doğrudan GATT bağlantısı. Flipper şifreli özelliğe erişimde Android eşleşme (PIN) penceresini kendisi açar.
@@ -266,7 +278,10 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         teardown()
         userStopped = false
         attempts = 0
+        usbAttempt = 0
         _events.value = emptyList()
+        _counts.value = 0L to 0L
+        _infoError.value = null
         val um = context.getSystemService(Context.USB_SERVICE) as? UsbManager
         val dev = um?.deviceList?.get(deviceName)
         targetName = displayName ?: "Flipper Zero (USB)"
@@ -415,6 +430,30 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 if (rest!!.isNotEmpty()) handleRx(rest!!)
             }
             timeoutJob?.cancel(); timeoutJob = null
+            // RPC gerçekten yanıt veriyor mu? Yanıt yoksa bağlantıyı "hazır" saymadan yeniden dener
+            handshaking = true
+            val pingOk = try {
+                call(FlipperRpc.F_PING_REQUEST, FlipperRpc.pingBody(byteArrayOf(1, 2, 3)), 3000)
+                true
+            } catch (e: Exception) {
+                ev("ping yanıtsız: ${e.message} (TX ${_counts.value.first}B RX ${_counts.value.second}B)")
+                false
+            } finally {
+                handshaking = false
+            }
+            if (!pingOk) {
+                if (usbAttempt < 2) {
+                    usbAttempt++
+                    ev("USB oturumu yeniden başlatılıyor ($usbAttempt/2)")
+                    closeUsb()
+                    failAllPending()
+                    delay(600)
+                    watchUsbDetach(dev)
+                    openUsb(um, dev)
+                    return
+                }
+                throw IllegalStateException("Flipper RPC yanıt vermiyor (TX ${_counts.value.first}B / RX ${_counts.value.second}B)")
+            }
             becomeReady()
         } catch (e: Exception) {
             fail("USB bağlantısı kurulamadı: ${e.message}")
@@ -439,7 +478,10 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             if (r < 0) throw IllegalStateException("USB yazma hatası")
             off += len
         }
-        if (usbRpc) _traffic.tryEmit(FlipperTraffic(true, data))
+        if (usbRpc) {
+            _counts.value = _counts.value.let { it.first + data.size to it.second }
+            _traffic.tryEmit(FlipperTraffic(true, data))
+        }
     }
 
     private fun closeUsb() {
@@ -794,6 +836,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
 
     private fun handleRx(bytes: ByteArray) {
         _traffic.tryEmit(FlipperTraffic(false, bytes))
+        _counts.value = _counts.value.let { it.first to it.second + bytes.size }
         for (message in assembler.feed(bytes)) {
             val frame = FlipperRpc.parseFrame(message)
             if (frame.field == FlipperRpc.F_GUI_SCREEN_FRAME) {
@@ -834,6 +877,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 val result = withTimeout(4000) { writeResults.receive() }
                 if (result != BluetoothGatt.GATT_SUCCESS) throw IllegalStateException("BLE yazma hatası: $result")
                 freeBuffer = (freeBuffer - chunk.size).coerceAtLeast(0)
+                _counts.value = _counts.value.let { it.first + chunk.size to it.second }
                 _traffic.tryEmit(FlipperTraffic(true, chunk))
                 offset = end
             }
@@ -856,7 +900,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
      * Birden çok RPC isteğini tek yazmada gönderir ve her birinin (has_next zinciri dahil) tüm yanıt çerçevelerini toplar.
      */
     suspend fun callBatch(requests: List<Pair<Int, ByteArray>>, timeoutMs: Long = 10_000): List<List<RpcFrame>> {
-        if (!isReady) throw IllegalStateException("Flipper bağlı değil")
+        if (!isReady && !handshaking) throw IllegalStateException("Flipper bağlı değil")
         val ids = requests.map { nextId.incrementAndGet() }
         val channels = ids.map { Channel<RpcFrame>(Channel.UNLIMITED) }
         ids.forEachIndexed { i, id -> pending[id] = channels[i] }
@@ -892,21 +936,32 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
 
     // ---- Yüksek seviye komutlar ----------------------------------------------------------------
 
-    suspend fun refreshInfo(): FlipperInfo? = try {
-        val device = FlipperRpc.parseKeyValue(call(FlipperRpc.F_DEVICE_INFO_REQUEST))
-        val power = try {
-            FlipperRpc.parseKeyValue(call(FlipperRpc.F_POWER_INFO_REQUEST))
-        } catch (_: Exception) {
-            emptyMap()
+    suspend fun refreshInfo(): FlipperInfo? {
+        var lastError: String? = null
+        repeat(3) { attempt ->
+            try {
+                val device = FlipperRpc.parseKeyValue(call(FlipperRpc.F_DEVICE_INFO_REQUEST))
+                val power = try {
+                    FlipperRpc.parseKeyValue(call(FlipperRpc.F_POWER_INFO_REQUEST))
+                } catch (_: Exception) {
+                    emptyMap()
+                }
+                val sd = try {
+                    FlipperRpc.parseStorageInfo(call(FlipperRpc.F_STORAGE_INFO_REQUEST, FlipperRpc.pathBody("/ext")))
+                } catch (_: Exception) {
+                    null
+                }
+                _infoError.value = null
+                ev("bilgi okundu: ${device.size} alan")
+                return FlipperInfo(device + power, sd?.first?.takeIf { it > 0 }, sd?.second).also { _info.value = it }
+            } catch (e: Exception) {
+                lastError = e.message ?: e.javaClass.simpleName
+                ev("bilgi okuma ${attempt + 1}/3 başarısız: $lastError (TX ${_counts.value.first}B RX ${_counts.value.second}B)")
+                delay(800)
+            }
         }
-        val sd = try {
-            FlipperRpc.parseStorageInfo(call(FlipperRpc.F_STORAGE_INFO_REQUEST, FlipperRpc.pathBody("/ext")))
-        } catch (_: Exception) {
-            null
-        }
-        FlipperInfo(device + power, sd?.first?.takeIf { it > 0 }, sd?.second).also { _info.value = it }
-    } catch (e: Exception) {
-        null
+        _infoError.value = "$lastError (TX ${_counts.value.first}B / RX ${_counts.value.second}B)"
+        return null
     }
 
     /** Gidiş-dönüş süresi (ms); yanıt gelmezse null. */

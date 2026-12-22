@@ -77,6 +77,8 @@ fun FlipperManagerScreen() {
     val info by c.flipper.info.collectAsState()
     val scan by c.flipper.scan.collectAsState()
     val trail by c.flipper.events.collectAsState()
+    val infoErr by c.flipper.infoError.collectAsState()
+    val counts by c.flipper.byteCounts.collectAsState()
     val granted = rememberPermission { c.permissions.bluetoothGranted }
     var selected by remember { mutableIntStateOf(0) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -108,6 +110,12 @@ fun FlipperManagerScreen() {
         if (ready) {
             add(Triple("Flipper Ekranı (Canlı Kumanda)", "EKRAN", { deck.navigate(DeckScreen.FlipperLive) }))
             add(Triple("Dosya Gezgini (SD Kart)", null, { deck.navigate(DeckScreen.FlipperFiles) }))
+            add(Triple("Yüklü Uygulamalar (.fap)", null, { deck.navigate(DeckScreen.FlipperApps) }))
+            for ((label, app) in listOf("Kızılötesi uygulamasını aç" to "Infrared", "iButton uygulamasını aç" to "iButton", "GPIO uygulamasını aç" to "GPIO")) {
+                add(Triple(label, "EKRAN", {
+                    task("$app açılıyor") { c.flipper.client.startApp(app); deck.navigate(DeckScreen.FlipperLive); "$app açıldı" }
+                }))
+            }
             add(Triple("Kayıtlı IR Kumandalar", null, { deck.navigate(DeckScreen.Remote) }))
             add(Triple("Flipper'ı Bul (uyarı çaldır)", null, {
                 task("Uyarı gönderiliyor") { c.flipper.client.findDevice(); "Flipper uyarı verdi: ses, ışık, titreşim" }
@@ -186,6 +194,8 @@ fun FlipperManagerScreen() {
                     if (i?.sdPresent == true) "SD KART  ${(i.sdFree ?: 0) / 1_048_576}/${(i.sdTotal ?: 0) / 1_048_576} MB boş" else "SD KART  yok / okunamadı",
                     Cd.Amber, 9,
                 )
+                if (i == null) MonoLine("BİLGİ OKUNAMADI: ${infoErr ?: "okunuyor…"}", Cd.Red, 8)
+                MonoLine("TRAFİK   gönderilen ${counts.first}B · alınan ${counts.second}B", Cd.TextDim, 8)
             }
             conn.status == FlipperStatus.BONDING -> Notice("EŞLEŞME: ${conn.message}\n(Flipper'daki 6 haneli kodu telefon penceresine girin)", Cd.Cyan)
             busy -> Notice("${conn.status.name}: ${conn.message ?: "Bağlanıyor…"}", Cd.Cyan)
@@ -237,7 +247,7 @@ private fun hexLines(b: ByteArray): List<String> = b.toList().chunked(8).mapInde
  * seçilen düğme Flipper'ın Infrared uygulaması üzerinden (uzaktan kumanda modunda) tetiklenir.
  */
 @Composable
-fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean) {
+fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMode: Boolean = false) {
     val c = LocalContainer.current
     val deck = LocalDeck.current
     val feedback = LocalFeedback.current
@@ -279,6 +289,20 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean) {
 
     fun openFile(f: FlipperFile) {
         val full = "$path/${f.name}"
+        if (appMode) {
+            if (!f.name.endsWith(".fap", true)) { status = "Yalnızca .fap uygulamaları açılır"; return }
+            scope.launch {
+                status = "Flipper'da açılıyor: ${f.name}"
+                try {
+                    c.flipper.client.startApp(full)
+                    deck.navigate(DeckScreen.FlipperLive)
+                } catch (e: Exception) {
+                    status = "HATA: ${e.message}"
+                    feedback.reject()
+                }
+            }
+            return
+        }
         scope.launch {
             status = "Okunuyor: ${f.name}"
             try {
@@ -394,6 +418,10 @@ fun FlipperNfcFilesScreen() = FlipperBrowserScreen("FLIPPER NFC / RFID", "/ext/n
 
 @Composable
 fun FlipperFilesScreen() = FlipperBrowserScreen("FLIPPER DOSYALARI", "/ext", false)
+
+/** Flipper'a kurulu .fap uygulamalarını gezip uzaktan başlatır; ardından canlı ekran açılır. */
+@Composable
+fun FlipperAppsScreen() = FlipperBrowserScreen("FLIPPER UYGULAMALARI", "/ext/apps", false, appMode = true)
 
 // ---- Canlı ekran -----------------------------------------------------------------------------------
 
