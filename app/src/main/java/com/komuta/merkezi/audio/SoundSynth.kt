@@ -131,8 +131,8 @@ object SoundSynth {
         /** Tek bir mandal/kilit "tık"ı: keskin klik + metal tınısı + gövde vuruşu. */
         fun snap(t0: Float, pitch: Float, amp: Float, heavy: Float, seed: Int) {
             band(t0, 0.006f, amp, 2200f, 11000f, 0f, 750f, seed)
-            ping(t0, 2300f * pitch, 90f, amp * 0.30f)
-            ping(t0 + 0.0008f, 3900f * pitch, 140f, amp * 0.18f)
+            ping(t0, 2300f * pitch, 140f, amp * 0.10f)
+            ping(t0 + 0.0008f, 3900f * pitch, 200f, amp * 0.06f)
             tone(t0, 0.045f, 190f * pitch, 100f * pitch, amp * (0.55f + 0.4f * heavy), 70f)
             band(t0 + 0.004f, 0.05f, amp * 0.14f, 700f, 3200f, 0f, 70f, seed + 1)
         }
@@ -143,36 +143,39 @@ object SoundSynth {
             band(o + 0.000f, 0.26f, 0.34f, 600f, 3600f, 0.035f, 10f, 31)
             tone(o + 0.000f, 0.09f, 130f, 80f, 0.40f, 32f)
             lowNoise(o + 0.10f, 1.20f, 0.10f, 0.12f, 0.2f, 0.25f, 32)
-            creak(o + 0.12f, o + 1.25f, 0.19f, 33)
+            creak(o + 0.12f, o + 1.25f, 0.10f, 33)
             band(o + 1.30f, 0.05f, 0.7f, 90f, 1900f, 0f, 110f, 34)
             tone(o + 1.30f, 0.20f, 105f, 52f, 1.0f, 24f)
             tone(o + 1.30f, 0.09f, 240f, 130f, 0.5f, 55f)
-            ping(o + 1.305f, 640f, 38f, 0.13f)
+            band(o + 1.31f, 0.03f, 0.12f, 800f, 3000f, 0f, 90f, 38)
         }
 
         /** Kapak kapanışı parçaları ([o] sn ofsetle): gıcırtı, hava sıkışması, ağır "tok", conta. */
         fun closePieces(o: Float) {
             lowNoise(o + 0.02f, 1.05f, 0.09f, 0.12f, 0.15f, 0.25f, 51)
-            creak(o + 0.05f, o + 0.95f, 0.17f, 52)
+            creak(o + 0.05f, o + 0.95f, 0.09f, 52)
             lowNoise(o + 0.82f, 0.36f, 0.34f, 0.07f, 0.28f, 0.02f, 53)
             band(o + 1.12f, 0.035f, 0.85f, 70f, 1700f, 0f, 150f, 54)
             tone(o + 1.12f, 0.24f, 88f, 40f, 1.0f, 20f)
             tone(o + 1.12f, 0.10f, 215f, 120f, 0.65f, 48f)
             tone(o + 1.12f, 0.35f, 56f, 38f, 0.55f, 11f)
             band(o + 1.125f, 0.14f, 0.28f, 250f, 1500f, 0.004f, 30f, 55)
-            ping(o + 1.13f, 880f, 34f, 0.13f)
+            band(o + 1.135f, 0.03f, 0.12f, 800f, 3000f, 0f, 90f, 39)
         }
 
-        /** Menteşe sürtünmesi: kopup-yapışan (stick-slip) gıcırtı olayları. */
+        /**
+         * Menteşe sürtünmesi: yalnızca filtrelenmiş gürültü (sürtünme "rrrk"). Saf sinüs/ton YOK: tonlu parçalar
+         * "ding-duu" gibi bip dizisi gibi duyulur, gerçek menteşe ise tonsuz hışırtı + hafif çıtırtıdır.
+         */
         fun creak(t0: Float, t1: Float, amp: Float, seed: Int) {
             val rnd = Random(seed)
             var t = t0
             while (t < t1) {
-                val d = 0.035f + rnd.nextFloat() * 0.07f
-                val f = 620f + rnd.nextFloat() * 520f
-                tone(t, d, f, f * (0.92f + rnd.nextFloat() * 0.16f), amp * (0.4f + rnd.nextFloat() * 0.6f), 22f)
-                band(t, d, amp * 0.5f, 400f, 2600f, 0.004f, 30f, seed + (t * 1000).toInt())
-                t += d + 0.015f + rnd.nextFloat() * 0.07f
+                val d = 0.06f + rnd.nextFloat() * 0.12f
+                val lo = 300f + rnd.nextFloat() * 300f
+                val hi = lo + 500f + rnd.nextFloat() * 700f
+                band(t, d, amp * (0.35f + rnd.nextFloat() * 0.65f), lo, hi, 0.018f, 9f, seed + (t * 1000).toInt())
+                t += d * 0.7f + 0.02f + rnd.nextFloat() * 0.06f
             }
         }
 
@@ -299,7 +302,7 @@ object SoundSynth {
             band(0.000f, 0.26f, 0.34f, 600f, 3600f, 0.035f, 10f, 31)           // conta havası
             tone(0.000f, 0.09f, 130f, 80f, 0.40f, 32f)
             lowNoise(0.10f, 1.20f, 0.10f, 0.12f, 0.2f, 0.25f, 32)              // sürtünme hışırtısı
-            creak(0.12f, 1.25f, 0.19f, 33)
+            creak(0.12f, 1.25f, 0.10f, 33)
             band(1.30f, 0.05f, 0.7f, 90f, 1900f, 0f, 110f, 34)                  // dayanak "tok"
             tone(1.30f, 0.20f, 105f, 52f, 1.0f, 24f)
             tone(1.30f, 0.09f, 240f, 130f, 0.5f, 55f)
@@ -325,7 +328,7 @@ object SoundSynth {
         }.toPcm(0.95f)
         Sfx.CASE_CLOSE -> Track(1.9f).apply {
             lowNoise(0.02f, 1.05f, 0.09f, 0.12f, 0.15f, 0.25f, 51)
-            creak(0.05f, 0.95f, 0.17f, 52)
+            creak(0.05f, 0.95f, 0.09f, 52)
             lowNoise(0.82f, 0.36f, 0.34f, 0.07f, 0.28f, 0.02f, 53)              // sıkışan hava "vuuf"
             band(1.12f, 0.035f, 0.85f, 70f, 1700f, 0f, 150f, 54)                // kapanma darbesi
             tone(1.12f, 0.24f, 88f, 40f, 1.0f, 20f)                             // ağır gövde "tok"
