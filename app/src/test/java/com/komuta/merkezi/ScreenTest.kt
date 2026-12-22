@@ -211,6 +211,16 @@ class ScreenTest {
     }
 
     @Test
+    fun anaMenudenFlipperAracMerkeziAcilir() {
+        open(DeckScreen.Home)
+        vm.homeIndex = 0
+        press(DeckKey.Up) // en üst satırdan yukarı: alttaki geniş düğme
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.FlipperControl, vm.current)
+        rule.onNode(hasText("Canlı Ekran")).assertExists()
+    }
+
+    @Test
     fun tamKonumYaklasikKonumlaBirlikteIstenir() {
         val checker = (RuntimeEnvironment.getApplication() as KomutaApp).container.permissions
         for (g in PermissionGroup.entries) {

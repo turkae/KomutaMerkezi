@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Contactless
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.ElectricalServices
 import androidx.compose.material.icons.filled.Folder
@@ -61,29 +63,33 @@ import com.komuta.merkezi.ui.theme.Cd
 import com.komuta.merkezi.ui.theme.hudText
 import kotlinx.coroutines.launch
 
-private data class ControlTile(val label: String, val icon: ImageVector, val action: suspend ControlCtx.() -> Unit)
-
-/** Dokunuşla etkileşim için elde taşınan bağlam: ekrana geçiş veya Flipper'da uygulama açma. */
-private class ControlCtx(val c: com.komuta.merkezi.di.AppContainer, val deck: DeckViewModel) {
-    fun goto(s: DeckScreen) = deck.navigate(s)
-}
+private data class ControlTile(
+    val label: String,
+    val hint: String,
+    val icon: ImageVector,
+    /** Flipper'da başlatılacak uygulama (ardından Türkçe canlı ekran açılır). */
+    val app: String? = null,
+    val screen: DeckScreen = DeckScreen.FlipperLive,
+)
 
 private val controlTiles = listOf(
-    ControlTile("Kızılötesi", Icons.Filled.Sensors) { goto(DeckScreen.Infrared) },
-    ControlTile("RFID / NFC", Icons.Filled.Nfc) { goto(DeckScreen.Rfid) },
-    ControlTile("Radyo", Icons.Filled.SettingsInputAntenna) { goto(DeckScreen.FlipperSubGhz) },
-    ControlTile("iButton", Icons.Filled.Key) { goto(DeckScreen.FlipperIButton) },
-    ControlTile("Pinler", Icons.Filled.ElectricalServices) { goto(DeckScreen.FlipperGpio) },
-    ControlTile("WiFi Kartı", Icons.Filled.Router) { goto(DeckScreen.Devboard) },
-    ControlTile("Dosyalar", Icons.Filled.Folder) { goto(DeckScreen.FlipperFiles) },
-    ControlTile("Uygulamalar", Icons.Filled.Apps) { goto(DeckScreen.FlipperApps) },
-    ControlTile("Kumandalar", Icons.Filled.SettingsRemote) { goto(DeckScreen.Remote) },
-    ControlTile("Canlı Ekran", Icons.Filled.DesktopWindows) { goto(DeckScreen.FlipperLive) },
+    ControlTile("Canlı Ekran", "Türkçe · dokunmatik", Icons.Filled.DesktopWindows),
+    ControlTile("NFC Oku", "Flipper'da", Icons.Filled.Nfc, app = "NFC"),
+    ControlTile("RFID Oku", "125 kHz", Icons.Filled.Contactless, app = "125 kHz RFID"),
+    ControlTile("Radyo Tara", "oku · kaydet", Icons.Filled.Radar, app = "Sub-GHz"),
+    ControlTile("Radyo Gönder", "kayıtlılar", Icons.Filled.SettingsInputAntenna, screen = DeckScreen.FlipperSubGhz),
+    ControlTile("Kumandalar", "kayıtlı .ir", Icons.Filled.SettingsRemote, screen = DeckScreen.Remote),
+    ControlTile("TV Kumandası", "kızılötesi", Icons.Filled.Sensors, screen = DeckScreen.Infrared),
+    ControlTile("iButton", "kayıtlı anahtar", Icons.Filled.Key, screen = DeckScreen.FlipperIButton),
+    ControlTile("Pinler", "GPIO · 5V", Icons.Filled.ElectricalServices, screen = DeckScreen.FlipperGpio),
+    ControlTile("WiFi Kartı", "Devboard", Icons.Filled.Router, screen = DeckScreen.Devboard),
+    ControlTile("Uygulamalar", "tüm .fap", Icons.Filled.Apps, screen = DeckScreen.FlipperApps),
+    ControlTile("Dosyalar", "SD kart", Icons.Filled.Folder, screen = DeckScreen.FlipperFiles),
 )
 
 /**
- * Flipper bağlıyken açılan, Saat ekranı gibi ayrı bir dokunmatik araç paneli: her araç tek dokunuşla
- * açılır (gerekirse önce Flipper'da ilgili uygulama RPC ile başlatılıp canlı ekrana geçilir).
+ * Saat ekranı gibi ayrı, dokunmatik araç paneli: her araç tek dokunuşla açılır. Flipper'ın kendi
+ * uygulaması gereken araçlar RPC ile başlatılıp Türkçe canlı ekrana geçilir.
  */
 @Composable
 fun FlipperControlScreen() {
@@ -97,15 +103,18 @@ fun FlipperControlScreen() {
     var note by remember { mutableStateOf<String?>(null) }
     var noteBad by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val ctx = remember(c, deck) { ControlCtx(c, deck) }
-    val cols = 3
+    val cols = 4
 
     fun activate(i: Int) {
         feedback.confirm()
-        note = null
+        val tile = controlTiles[i]
+        if (!ready && tile.app != null) { deck.navigate(DeckScreen.FlipperManager); return }
+        note = tile.app?.let { "${tile.label}: Flipper'da açılıyor…" }
+        noteBad = false
         scope.launch {
             try {
-                controlTiles[i].action(ctx)
+                tile.app?.let { c.flipper.client.startApp(it) }
+                deck.navigate(tile.screen)
             } catch (e: Exception) {
                 note = "HATA: ${e.message}"; noteBad = true
                 feedback.reject()
@@ -114,7 +123,6 @@ fun FlipperControlScreen() {
     }
 
     OnDeckKey { key ->
-        if (!ready) return@OnDeckKey
         when (key) {
             DeckKey.Up -> selected = (selected - cols + controlTiles.size) % controlTiles.size
             DeckKey.Down -> selected = (selected + cols) % controlTiles.size
@@ -128,12 +136,10 @@ fun FlipperControlScreen() {
         ScreenHeader("FLIPPER KONTROL MERKEZİ", if (ready) "BAĞLI · ${conn.deviceName ?: "Flipper"}" else "BAĞLI DEĞİL")
         if (!ready) {
             Notice(
-                "Flipper bağlı değil.\nÖnce Flipper Zero Yöneticisi'nden bağlanın.",
+                "Flipper bağlı değil — bağlanmak için buraya dokunun.",
                 Cd.Amber,
                 Modifier.clickable(remember { MutableInteractionSource() }, null) { deck.navigate(DeckScreen.FlipperManager) },
             )
-            KeyHint("OK/dokun: Flipper Zero Yöneticisi'ne git")
-            return@Column
         }
         info?.let {
             MonoLine(
@@ -151,17 +157,18 @@ fun FlipperControlScreen() {
                         if (i >= controlTiles.size) { Box(Modifier.weight(1f)); continue }
                         val tile = controlTiles[i]
                         val sel = selected == i
-                        Row(
+                        Column(
                             Modifier.weight(1f).fillMaxHeight()
                                 .background(if (sel) Cd.Amber.copy(alpha = 0.18f) else Color(0xFF0B1A24), RoundedCornerShape(5.dp))
                                 .border(if (sel) 1.4.dp else 0.8.dp, if (sel) Cd.Amber else Cd.Cyan.copy(alpha = 0.4f), RoundedCornerShape(5.dp))
                                 .clickable(remember { MutableInteractionSource() }, null) { selected = i; activate(i) }
-                                .padding(horizontal = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .padding(horizontal = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(tile.icon, null, tint = if (sel) Cd.Amber else Cd.Cyan, modifier = Modifier.size(15.dp))
-                            Text(tile.label, style = hudText(9, Cd.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(tile.icon, null, tint = if (sel) Cd.Amber else Cd.Cyan, modifier = Modifier.size(22.dp))
+                            Text(tile.label, style = hudText(10, Cd.Text, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tile.hint, style = hudText(7, Cd.TextDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

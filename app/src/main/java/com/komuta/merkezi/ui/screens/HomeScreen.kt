@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Apps
@@ -83,7 +84,10 @@ private val homeItems = listOf(
     HomeItem("Y. Başlat", Icons.Filled.PowerSettingsNew, null),
 )
 
-/** Ana menü ızgarası (5x2) — referans görsel 1000188214.jpg. */
+/** Izgaranın altındaki geniş "Flipper araçları" düğmesinin seçim sırası. */
+private val flipperBar = homeItems.size
+
+/** Ana menü ızgarası (5x3) ve altında Flipper araç merkezi düğmesi. */
 @Composable
 fun HomeScreen() {
     val deck = LocalDeck.current
@@ -95,15 +99,16 @@ fun HomeScreen() {
 
     fun activate(i: Int) {
         deck.homeIndex = i
+        if (i == flipperBar) { deck.navigate(DeckScreen.FlipperControl); return }
         val item = homeItems[i]
         if (item.target == null) deck.shutdown() else deck.navigate(item.target)
     }
 
     OnDeckKey { key ->
         when (key) {
-            DeckKey.Up -> deck.homeIndex = (deck.homeIndex - 5 + homeItems.size) % homeItems.size
-            DeckKey.Down -> deck.homeIndex = (deck.homeIndex + 5) % homeItems.size
-            DeckKey.Left, DeckKey.Right -> deck.homeIndex = moveSelection(key, deck.homeIndex, homeItems.size)
+            DeckKey.Up -> deck.homeIndex = deck.homeIndex.let { if (it == flipperBar) 12 else if (it < 5) flipperBar else it - 5 }
+            DeckKey.Down -> deck.homeIndex = deck.homeIndex.let { if (it == flipperBar) 2 else if (it >= 10) flipperBar else it + 5 }
+            DeckKey.Left, DeckKey.Right -> deck.homeIndex = moveSelection(key, deck.homeIndex, homeItems.size + 1)
             DeckKey.Ok, DeckKey.Enter -> activate(deck.homeIndex)
             else -> {}
         }
@@ -158,6 +163,16 @@ fun HomeScreen() {
                     }
                 }
             }
+        }
+        val barSelected = deck.homeIndex == flipperBar
+        Box(
+            Modifier.fillMaxWidth().height(34.dp)
+                .background(if (barSelected) th.accent2.copy(alpha = 0.28f) else Color(0xE6140D02))
+                .border(if (barSelected) 1.8.dp else 1.2.dp, if (barSelected) th.accent2 else Cd.Amber)
+                .clickable(src, null) { feedback.dial(); activate(flipperBar) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("🐬  FLIPPER ARAÇ MERKEZİ", style = hudText(12, Cd.Amber, FontWeight.Bold), maxLines = 1)
         }
         KeyHint("▲▼◀▶ seç  ·  OK aç  ·  TEMA: ${th.label}")
     }
