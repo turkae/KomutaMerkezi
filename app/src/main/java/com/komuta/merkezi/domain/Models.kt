@@ -38,6 +38,8 @@ enum class DeckScreen(val title: String) {
     SystemMenu("SİSTEM"),
     Settings("AYARLAR"),
     FlipperManager("FLIPPER ZERO"),
+    FlipperLive("FLIPPER CANLI EKRAN"),
+    FlipperFiles("FLIPPER DOSYALARI"),
     Terminal("TERMİNAL"),
     Inspect("CİHAZ İNCELEME"),
     Logs("SİSTEM GÜNLÜĞÜ"),

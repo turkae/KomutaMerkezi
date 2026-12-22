@@ -1,10 +1,21 @@
 package com.komuta.merkezi.ui.screens
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -16,11 +27,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.komuta.merkezi.domain.DeckKey
 import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.flipper.FlipperFile
+import com.komuta.merkezi.flipper.FlipperRpc
+import com.komuta.merkezi.flipper.FlipperScreenFrame
 import com.komuta.merkezi.flipper.FlipperStatus
 import com.komuta.merkezi.ui.components.cyberdeck.KeyHint
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
@@ -35,7 +57,15 @@ import com.komuta.merkezi.ui.components.cyberdeck.ScreenHeader
 import com.komuta.merkezi.ui.components.cyberdeck.moveSelection
 import com.komuta.merkezi.ui.theme.Cd
 import com.komuta.merkezi.ui.theme.hudText
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+
+private fun fmtSize(bytes: Long): String = when {
+    bytes < 1024 -> "${bytes}B"
+    bytes < 1024 * 1024 -> "${bytes / 1024}KB"
+    else -> "${bytes / (1024 * 1024)}MB"
+}
 
 /** Flipper Zero BLE eşleştirme / bağlantı yöneticisi. Bağlı değilken sahte başarı göstermez. */
 @Composable
@@ -48,36 +78,83 @@ fun FlipperManagerScreen() {
     val scan by c.flipper.scan.collectAsState()
     val granted = rememberPermission { c.permissions.bluetoothGranted }
     var selected by remember { mutableIntStateOf(0) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var noteBad by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     DisposableEffect(Unit) { onDispose { c.flipper.stopScan() } }
 
     val ready = conn.status == FlipperStatus.READY
     val busy = conn.status == FlipperStatus.BONDING || conn.status == FlipperStatus.CONNECTING || conn.status == FlipperStatus.DISCOVERING
+    val btOn = c.flipper.bluetoothEnabled
+
+    /** Flipper'a bir komut gönderip sonucu alt satırda gösterir. */
+    fun task(label: String, block: suspend () -> String) {
+        note = "$label…"; noteBad = false
+        scope.launch {
+            try {
+                note = block(); noteBad = false
+                feedback.confirm()
+            } catch (e: Exception) {
+                note = "HATA: ${e.message}"; noteBad = true
+                feedback.reject()
+            }
+        }
+    }
 
     // (etiket, ayrıntı, eylem)
     val actions: List<Triple<String, String?, () -> Unit>> = buildList {
         if (ready) {
-            add(Triple("Bilgileri Yenile", null) { scope.launch { c.flipper.client.refreshInfo() } })
-            add(Triple("Dosya Gezgini (WiFi / Kayıtlar)", null) { deck.navigate(DeckScreen.FlipperWifiFiles) })
-            add(Triple("Kayıtlı IR Kumandalar", null) { deck.navigate(DeckScreen.Remote) })
-            add(Triple("Bağlantıyı Kes", null) { c.flipper.disconnect() })
+            add(Triple("Flipper Ekranı (Canlı Kumanda)", "EKRAN", { deck.navigate(DeckScreen.FlipperLive) }))
+            add(Triple("Dosya Gezgini (SD Kart)", null, { deck.navigate(DeckScreen.FlipperFiles) }))
+            add(Triple("Kayıtlı IR Kumandalar", null, { deck.navigate(DeckScreen.Remote) }))
+            add(Triple("Flipper'ı Bul (uyarı çaldır)", null, {
+                task("Uyarı gönderiliyor") { c.flipper.client.findDevice(); "Flipper uyarı verdi: ses, ışık, titreşim" }
+            }))
+            add(Triple("Saati Eşitle", null, {
+                task("Saat eşitleniyor") { c.flipper.client.syncClock(); "Flipper saati telefonla eşitlendi" }
+            }))
+            add(Triple("Bağlantıyı Test Et", null, {
+                task("Ping") {
+                    val ms = c.flipper.client.ping() ?: throw IllegalStateException("yanıt yok")
+                    "Flipper yanıt verdi: $ms ms"
+                }
+            }))
+            add(Triple("Bilgileri Yenile", null, {
+                task("Bilgiler okunuyor") {
+                    c.flipper.client.refreshInfo() ?: throw IllegalStateException("bilgi okunamadı")
+                    "Bilgiler güncellendi"
+                }
+            }))
+            add(Triple("Bağlantıyı Kes", null, { c.flipper.disconnect() }))
         } else if (busy) {
-            add(Triple("İptal Et", conn.status.name) { c.flipper.disconnect() })
+            add(Triple("İptal Et", conn.status.name, { c.flipper.disconnect() }))
         } else {
-            add(Triple(if (scan.scanning) "Taramayı Durdur" else "Flipper Zero Tara", null) {
+            if (conn.status == FlipperStatus.ERROR && conn.address != null) {
+                add(Triple("Tekrar Dene", conn.deviceName, { c.flipper.retry() }))
+                if (conn.canForget) {
+                    add(Triple("Eşleşmeyi Unut ve Yeniden Eşleştir", null, {
+                        if (!c.flipper.forgetAndRepair()) {
+                            note = "Otomatik silinemedi: Android Bluetooth ayarlarından Flipper'ı unutun"; noteBad = true
+                        }
+                    }))
+                }
+            }
+            if (!btOn && granted) add(Triple("Bluetooth Ayarlarını Aç", null, { c.flipper.openBluetoothSettings() }))
+            add(Triple(if (scan.scanning) "Taramayı Durdur" else "Flipper Zero Tara", null, {
                 if (!granted) deck.permissionRequester?.invoke()
                 else if (scan.scanning) c.flipper.stopScan() else c.flipper.startScan()
-            })
+            }))
             scan.devices.forEach { d ->
-                add(Triple(d.name, (d.rssi?.let { "${it}dBm" } ?: "") + if (d.bonded) " EŞLİ" else "") { c.flipper.connect(d) })
+                add(Triple(d.name, (d.rssi?.let { "${it}dBm" } ?: "") + if (d.bonded) " EŞLİ" else "", { c.flipper.connect(d) }))
             }
         }
-        add(Triple("Yerel Android donanımını kullan", null) { deck.home() })
+        add(Triple("Yerel Android donanımını kullan", null, { deck.home() }))
     }
 
-    LaunchedEffect(Unit) { if (granted && conn.status == FlipperStatus.DISCONNECTED) c.flipper.startScan() }
+    LaunchedEffect(granted) { if (granted && conn.status == FlipperStatus.DISCONNECTED) c.flipper.startScan() }
     LaunchedEffect(actions.size) { if (selected >= actions.size) selected = 0 }
+    LaunchedEffect(ready) { if (!ready) note = null }
 
     OnDeckKey { key ->
         when (key) {
@@ -95,22 +172,32 @@ fun FlipperManagerScreen() {
                 val i = info
                 MonoLine("DONANIM  ${i?.hardwareName ?: "—"} ${i?.hardwareModel ?: ""} v${i?.hardwareVersion ?: "—"}", Cd.Text, 9)
                 MonoLine("YAZILIM  ${i?.firmwareVersion ?: "—"} ${i?.firmwareOrigin ?: ""}", Cd.Text, 9)
-                MonoLine("PİL      ${i?.batteryPercent?.let { "%$it" } ?: "—"}   RADYO ${i?.radioStack ?: "—"}", Cd.Cyan, 9)
+                MonoLine(
+                    "PİL      ${i?.batteryPercent?.let { "%$it" } ?: "—"}${i?.batteryState?.let { " ($it)" } ?: ""}   RADYO ${i?.radioStack ?: "—"}",
+                    Cd.Cyan, 9,
+                )
                 MonoLine(
                     if (i?.sdPresent == true) "SD KART  ${(i.sdFree ?: 0) / 1_048_576}/${(i.sdTotal ?: 0) / 1_048_576} MB boş" else "SD KART  yok / okunamadı",
                     Cd.Amber, 9,
                 )
             }
-            busy -> Notice(conn.message ?: "Bağlanıyor…", Cd.Cyan)
+            conn.status == FlipperStatus.BONDING -> Notice("EŞLEŞME: ${conn.message}\n(Flipper'daki 6 haneli kodu telefon penceresine girin)", Cd.Cyan)
+            busy -> Notice("${conn.status.name}: ${conn.message ?: "Bağlanıyor…"}", Cd.Cyan)
             conn.status == FlipperStatus.ERROR -> Notice("HATA: ${conn.message}", Cd.Red)
-            else -> Notice("BAĞLI DEĞİL - Flipper Zero Bekleniyor", Cd.Amber)
+            else -> Notice(
+                "BAĞLI DEĞİL - Flipper Zero Bekleniyor\nHazırlık: Flipper'da Ayarlar > Bluetooth AÇIK olsun, telefonun Bluetooth'u da açık olsun. Listeden Flipper'ı seçin.",
+                Cd.Amber,
+            )
         }
         if (!granted) PermissionNotice("Bluetooth taraması ve bağlantısı")
+        else if (!btOn && !busy && !ready) MonoLine("Telefonun Bluetooth'u kapalı", Cd.Red, 9)
+        if (scan.scanning && scan.devices.isEmpty() && !busy && !ready) MonoLine("Aranıyor… Flipper'ı telefona yaklaştırın", Cd.TextDim, 9)
         scan.message?.let { MonoLine(it, Cd.Red, 9) }
         MenuList(
             actions.map { MenuEntry(it.first, it.second) },
             selected, Modifier.weight(1f), { selected = it }, { i -> selected = i; actions[i].third() },
         )
+        note?.let { MonoLine(it, if (noteBad) Cd.Red else Cd.Green, 9) }
         KeyHint("↑↓ seç · OK uygula · Flipper'da PIN çıkarsa telefona girin")
     }
 }
@@ -126,9 +213,21 @@ private sealed interface Listing {
     data class Failed(val message: String) : Listing
 }
 
+/** Metin değilse (kontrol karakterleri çoksa) hex dökümü olarak gösterilir. */
+private fun looksBinary(b: ByteArray): Boolean {
+    if (b.isEmpty()) return false
+    val sample = b.take(512)
+    val bad = sample.count { val v = it.toInt() and 0xFF; v < 9 || (v in 14..31) || v == 127 }
+    return bad * 20 > sample.size
+}
+
+private fun hexLines(b: ByteArray): List<String> = b.toList().chunked(8).mapIndexed { i, row ->
+    "%04X ".format(i * 8) + row.joinToString(" ") { "%02X".format(it) }
+}
+
 /**
  * Flipper Zero dosya gezgini (storage RPC). [irMode] açıkken .ir dosyaları düğme listesi olarak açılır ve
- * seçilen düğme Flipper'ın Infrared uygulaması üzerinden tetiklenir.
+ * seçilen düğme Flipper'ın Infrared uygulaması üzerinden (uzaktan kumanda modunda) tetiklenir.
  */
 @Composable
 fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean) {
@@ -139,13 +238,18 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean) {
     val ready = conn.status == FlipperStatus.READY
     var path by remember { mutableStateOf(rootPath) }
     var listing by remember { mutableStateOf<Listing>(Listing.Loading) }
+    var reload by remember { mutableIntStateOf(0) }
     var selected by remember { mutableIntStateOf(0) }
     var viewer by remember { mutableStateOf<Viewer?>(null) }
     var scroll by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
+    var irOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(path, ready) {
+    // Ekrandan çıkarken Flipper'da açık bıraktığımız Infrared uygulamasını kapat
+    DisposableEffect(Unit) { onDispose { if (irOpen) c.flipper.client.exitAppAsync() } }
+
+    LaunchedEffect(path, ready, reload) {
         if (!ready) return@LaunchedEffect
         listing = Listing.Loading
         selected = 0
@@ -156,21 +260,51 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean) {
         }
     }
 
+    fun closeViewer() {
+        if (viewer is Viewer.IrView && irOpen) {
+            irOpen = false
+            c.flipper.client.exitAppAsync()
+        }
+        viewer = null
+        selected = 0
+        status = null
+    }
+
     fun openFile(f: FlipperFile) {
         val full = "$path/${f.name}"
         scope.launch {
             status = "Okunuyor: ${f.name}"
             try {
-                val text = String(c.flipper.client.readFile(full), Charsets.UTF_8)
+                val data = c.flipper.client.readFile(full)
                 scroll = 0
-                viewer = if (irMode && f.name.endsWith(".ir", true)) {
+                if (irMode && f.name.endsWith(".ir", true)) {
+                    val text = String(data, Charsets.UTF_8)
                     val names = text.lines().filter { it.startsWith("name:") }.map { it.removePrefix("name:").trim() }.distinct()
-                    Viewer.IrView(full, names)
+                    status = "Flipper'da kumanda açılıyor…"
+                    c.flipper.client.openInfraredRemote(full)
+                    irOpen = true
+                    viewer = Viewer.IrView(full, names)
+                    status = "Kumanda hazır: düğmeye OK"
                 } else {
-                    Viewer.TextView(f.name, text.lines())
+                    viewer = if (looksBinary(data)) Viewer.TextView("${f.name} (hex)", hexLines(data)) else Viewer.TextView(f.name, String(data, Charsets.UTF_8).lines())
+                    status = null
                 }
                 selected = 0
-                status = null
+            } catch (e: Exception) {
+                status = "HATA: ${e.message}"
+                feedback.reject()
+            }
+        }
+    }
+
+    fun pressButton(v: Viewer.IrView, idx: Int) {
+        val name = v.buttons.getOrNull(idx) ?: return
+        scope.launch {
+            status = "Gönderiliyor: $name"
+            try {
+                c.flipper.client.pressInfraredButton(name)
+                status = "TETİKLENDİ: $name"
+                feedback.confirm()
             } catch (e: Exception) {
                 status = "HATA: ${e.message}"
                 feedback.reject()
@@ -184,25 +318,12 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean) {
         val v = viewer
         if (v != null) {
             when (key) {
-                DeckKey.Left -> viewer = null
+                DeckKey.Left -> closeViewer()
                 DeckKey.Up, DeckKey.Down -> when (v) {
                     is Viewer.TextView -> scroll = (scroll + if (key == DeckKey.Down) 1 else -1).coerceIn(0, (v.lines.size - 1).coerceAtLeast(0))
                     is Viewer.IrView -> selected = moveSelection(key, selected, v.buttons.size)
                 }
-                DeckKey.Ok -> if (v is Viewer.IrView && v.buttons.isNotEmpty()) {
-                    val idx = selected
-                    scope.launch {
-                        status = "Flipper'da tetikleniyor: ${v.buttons[idx]}"
-                        try {
-                            c.flipper.client.triggerInfraredButton(v.path, idx)
-                            status = "TETİKLENDİ: ${v.buttons[idx]}"
-                            feedback.confirm()
-                        } catch (e: Exception) {
-                            status = "HATA: ${e.message}"
-                            feedback.reject()
-                        }
-                    }
-                }
+                DeckKey.Ok, DeckKey.Enter -> if (v is Viewer.IrView) pressButton(v, selected)
                 else -> {}
             }
             return@OnDeckKey
@@ -211,6 +332,7 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean) {
             DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, files.size)
             DeckKey.Ok, DeckKey.Enter -> {
                 if (!ready) deck.navigate(DeckScreen.FlipperManager)
+                else if (listing is Listing.Failed) reload++
                 else files.getOrNull(selected)?.let { if (it.isDirectory) path = "$path/${it.name}" else openFile(it) }
             }
             DeckKey.Left ->
@@ -236,28 +358,21 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean) {
                     if (v.buttons.isEmpty()) MonoLine("Bu dosyada düğme bulunamadı", Cd.TextDim, 10)
                     MenuList(v.buttons.map { MenuEntry(it) }, selected, Modifier.weight(1f), { selected = it }, { i ->
                         selected = i
-                        scope.launch {
-                            try {
-                                c.flipper.client.triggerInfraredButton(v.path, i)
-                                status = "TETİKLENDİ: ${v.buttons[i]}"
-                            } catch (e: Exception) {
-                                status = "HATA: ${e.message}"
-                            }
-                        }
+                        pressButton(v, i)
                     })
                 }
                 listing is Listing.Loading -> MonoLine("Yükleniyor…", Cd.TextDim, 10)
-                listing is Listing.Failed -> Notice((listing as Listing.Failed).message, Cd.Red)
+                listing is Listing.Failed -> Notice("${(listing as Listing.Failed).message}\nOK ile yeniden dene · ◀ geri", Cd.Red)
                 files.isEmpty() -> MonoLine("(boş dizin)", Cd.TextDim, 10)
                 else -> MenuList(
-                    files.map { MenuEntry(if (it.isDirectory) "▸ ${it.name}" else it.name, if (it.isDirectory) null else "${it.size}B") },
+                    files.map { MenuEntry(if (it.isDirectory) "▸ ${it.name}" else it.name, if (it.isDirectory) null else fmtSize(it.size)) },
                     selected, Modifier.weight(1f), { selected = it },
                     { i -> selected = i; files.getOrNull(i)?.let { f -> if (f.isDirectory) path = "$path/${f.name}" else openFile(f) } },
                 )
             }
         }
         status?.let { MonoLine(it, if (it.startsWith("HATA")) Cd.Red else Cd.Green, 9) }
-        KeyHint("↑↓ seç · OK aç · ◀ üst dizin/geri")
+        KeyHint(if (viewer is Viewer.IrView) "↑↓ düğme · OK gönder · ◀ kumandayı kapat" else "↑↓ seç · OK aç · ◀ üst dizin/geri")
     }
 }
 
@@ -270,3 +385,147 @@ fun FlipperWifiFilesScreen() = FlipperBrowserScreen("FLIPPER WiFi KAYITLARI", "/
 @Composable
 fun FlipperNfcFilesScreen() = FlipperBrowserScreen("FLIPPER NFC / RFID", "/ext/nfc", false)
 
+@Composable
+fun FlipperFilesScreen() = FlipperBrowserScreen("FLIPPER DOSYALARI", "/ext", false)
+
+// ---- Canlı ekran -----------------------------------------------------------------------------------
+
+/** Flipper ekran akışı karesini (128x64, sayfa-sütun düzeni, LSB üstte) bitmap'e çevirir. */
+private fun decodeFlipperFrame(f: FlipperScreenFrame): ImageBitmap? {
+    if (f.data.size < 1024) return null
+    val px = IntArray(128 * 64)
+    val flip = f.orientation == 1
+    val bg = 0xFFFF8C1A.toInt()   // Flipper LCD turuncu arka ışık
+    val fg = 0xFF1A0A00.toInt()
+    for (y in 0 until 64) {
+        for (x in 0 until 128) {
+            val on = (f.data[(y shr 3) * 128 + x].toInt() shr (y and 7)) and 1 == 1
+            val tx = if (flip) 127 - x else x
+            val ty = if (flip) 63 - y else y
+            px[ty * 128 + tx] = if (on) fg else bg
+        }
+    }
+    return Bitmap.createBitmap(px, 128, 64, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/** Flipper'ın ekranını canlı yansıtır; yön tuşları/OK/GERİ Flipper'a iletilir (gerçek uzaktan kontrol). */
+@Composable
+fun FlipperLiveScreen() {
+    val c = LocalContainer.current
+    val feedback = LocalFeedback.current
+    val conn by c.flipper.connection.collectAsState()
+    val ready = conn.status == FlipperStatus.READY
+    var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var longArmed by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var pressed by remember { mutableIntStateOf(-1) }
+    val queue = remember { Channel<Pair<Int, Boolean>>(8, BufferOverflow.DROP_OLDEST) }
+    val scope = rememberCoroutineScope()
+
+    // Ekran akışı: bağlantı hazır olunca başlat, ekrandan çıkınca kapat
+    LaunchedEffect(ready) {
+        if (!ready) { frame = null; return@LaunchedEffect }
+        status = "Ekran akışı başlatılıyor…"
+        try {
+            c.flipper.client.startScreenStream()
+            status = null
+        } catch (e: Exception) {
+            status = "HATA: ${e.message}"
+        }
+    }
+    LaunchedEffect(Unit) {
+        c.flipper.client.screenFrames.collect { f -> decodeFlipperFrame(f)?.let { frame = it; if (status?.startsWith("Ekran") == true) status = null } }
+    }
+    DisposableEffect(Unit) { onDispose { c.flipper.client.stopScreenStreamAsync() } }
+
+    // Tuş kuyruğu: sırayla gönderilir, taşarsa en eski düşer
+    LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
+        for ((key, long) in queue) {
+            try {
+                c.flipper.client.pressKey(key, long)
+            } catch (e: Exception) {
+                status = "HATA: ${e.message}"
+            }
+        }
+    }
+
+    fun send(key: Int) {
+        if (!ready) { feedback.reject(); return }
+        pressed = key
+        val long = longArmed
+        longArmed = false
+        queue.trySend(key to long)
+        scope.launch { kotlinx.coroutines.delay(140); if (pressed == key) pressed = -1 }
+    }
+
+    OnDeckKey { key ->
+        when (key) {
+            DeckKey.Up -> send(FlipperRpc.InputKey.UP)
+            DeckKey.Down -> send(FlipperRpc.InputKey.DOWN)
+            DeckKey.Left -> send(FlipperRpc.InputKey.LEFT)
+            DeckKey.Right -> send(FlipperRpc.InputKey.RIGHT)
+            DeckKey.Ok, DeckKey.Enter -> send(FlipperRpc.InputKey.OK)
+            DeckKey.Esc -> send(FlipperRpc.InputKey.BACK)
+            else -> {}
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        ScreenHeader("FLIPPER EKRANI", if (ready) "CANLI" else "BAĞLI DEĞİL")
+        if (!ready) {
+            Notice("BAĞLI DEĞİL - Flipper Zero Bekleniyor\nFlipper yöneticisinden bağlanın", Cd.Amber)
+        } else {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(2f)
+                    .background(Color(0xFF0A0600), RoundedCornerShape(4.dp))
+                    .border(1.dp, Cd.Amber.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                    .padding(2.dp),
+            ) {
+                val img = frame
+                if (img != null) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawIntoCanvas {
+                            drawImage(
+                                img, IntOffset.Zero, IntSize(128, 64),
+                                IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()),
+                                filterQuality = FilterQuality.None,
+                            )
+                        }
+                    }
+                } else {
+                    Text("Görüntü bekleniyor…", style = hudText(10, Cd.Amber, mono = true), modifier = Modifier.align(Alignment.Center))
+                }
+            }
+            // Ekran üstü tuşlar (dokunmayla ve D-pad ile aynı işi yapar)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                PadKey("◀", pressed == FlipperRpc.InputKey.LEFT, Modifier.weight(1f)) { send(FlipperRpc.InputKey.LEFT) }
+                PadKey("▲", pressed == FlipperRpc.InputKey.UP, Modifier.weight(1f)) { send(FlipperRpc.InputKey.UP) }
+                PadKey("▼", pressed == FlipperRpc.InputKey.DOWN, Modifier.weight(1f)) { send(FlipperRpc.InputKey.DOWN) }
+                PadKey("▶", pressed == FlipperRpc.InputKey.RIGHT, Modifier.weight(1f)) { send(FlipperRpc.InputKey.RIGHT) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                PadKey("GERİ", pressed == FlipperRpc.InputKey.BACK, Modifier.weight(1f)) { send(FlipperRpc.InputKey.BACK) }
+                PadKey("OK", pressed == FlipperRpc.InputKey.OK, Modifier.weight(1f)) { send(FlipperRpc.InputKey.OK) }
+                PadKey(if (longArmed) "UZUN ●" else "UZUN", longArmed, Modifier.weight(1f)) { longArmed = !longArmed }
+            }
+        }
+        status?.let { MonoLine(it, if (it.startsWith("HATA")) Cd.Red else Cd.Cyan, 9) }
+        KeyHint("↑↓◀▶ yön · OK · ESC=Flipper GERİ · UZUN: sonraki tuş uzun basılır")
+    }
+}
+
+@Composable
+private fun PadKey(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .height(30.dp)
+            .background(if (active) Cd.Amber.copy(alpha = 0.35f) else Color(0xFF10161E), RoundedCornerShape(4.dp))
+            .border(1.dp, if (active) Cd.Amber else Cd.Cyan.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+            .clickable(src, null) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = hudText(11, if (active) Cd.Amber else Cd.Cyan, FontWeight.Bold, mono = true))
+    }
+}
