@@ -12,8 +12,20 @@ android {
         applicationId = "com.turkae.uygulamam"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI her çalışmada artan numara verir: güncelleme APK'sı eskisinin üstüne kurulabilir
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = run
+        versionName = "1.0.$run"
+    }
+
+    // Sabit imza: her CI APK'sı aynı debug anahtarıyla imzalanır, böylece güncelleme veriyi silmeden eskisinin üstüne kurulur.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

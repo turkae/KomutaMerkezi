@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -144,6 +145,18 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.renderDeck(
             for ((i, ex) in listOf(4f, 2.8f, 1.6f, 0.6f).withIndex()) {
                 val sh = listOf(V3(-20f - ex, -0.85f, -13f - ex), V3(20f + ex, -0.85f, -13f - ex), V3(20f + ex, -0.85f, 33f + ex), V3(-20f - ex, -0.85f, 33f + ex)).map { proj.project(it) }
                 if (sh.all { it != null }) drawIntoPath(sh.map { Offset(it!!.first, it.second) }) { p -> drawPath(p, Color.Black.copy(alpha = 0.16f + i * 0.02f)) }
+            }
+
+            // ekran ışığı zemine vurur: kapak açıldıkça önde yumuşak camgöbeği/amber yansıma (gerçekçi ışık sızması)
+            if (grid) {
+                val k = (state.lidAngleDeg / 100f).coerceIn(0f, 1f)
+                val c = proj.project(V3(0f, -0.8f, 20f)); val e = proj.project(V3(30f, -0.8f, 20f))
+                if (k > 0.05f && c != null && e != null) {
+                    val rx = kotlin.math.abs(e.first - c.first)
+                    scale(1f, 0.34f, Offset(c.first, c.second)) {
+                        drawCircle(Brush.radialGradient(listOf(Cd.Cyan.copy(alpha = 0.16f * k), Cd.Amber.copy(alpha = 0.05f * k), Color.Transparent), Offset(c.first, c.second), rx), rx, Offset(c.first, c.second), blendMode = BlendMode.Plus)
+                    }
+                }
             }
 
             withNative { cv ->

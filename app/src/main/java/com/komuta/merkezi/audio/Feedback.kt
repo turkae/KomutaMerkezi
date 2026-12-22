@@ -23,9 +23,34 @@ class Feedback(
             @Suppress("DEPRECATION") context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
 
+    /**
+     * Titreşim: sistemin "dokunma titreşimi" ayarından bağımsız, doğrudan motor üzerinden; mümkünse cihazın hazır
+     * etkileri (TICK/CLICK/HEAVY_CLICK) kullanılır. Eski çağrılar (HapticFeedbackConstants) bu türlere eşlenir.
+     */
     private fun haptic(constant: Int) {
         if (!settings.hapticOn.value) return
-        try { view.performHapticFeedback(constant) } catch (_: Exception) {}
+        val kind = when (constant) {
+            HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.CLOCK_TICK -> 0
+            HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.REJECT -> 2
+            else -> 1
+        }
+        if (!effect(kind)) { try { view.performHapticFeedback(constant) } catch (_: Exception) {} }
+    }
+
+    /** 0 = hafif tık, 1 = tık, 2 = ağır tık. Başarılıysa true. */
+    private fun effect(kind: Int): Boolean {
+        val v = vibrator ?: return false
+        if (!v.hasVibrator()) return false
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                v.vibrate(VibrationEffect.createPredefined(when (kind) { 0 -> VibrationEffect.EFFECT_TICK; 1 -> VibrationEffect.EFFECT_CLICK; else -> VibrationEffect.EFFECT_HEAVY_CLICK }))
+            } else if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(VibrationEffect.createOneShot(when (kind) { 0 -> 8L; 1 -> 15L; else -> 26L }, when (kind) { 0 -> 110; 1 -> 180; else -> 255 }))
+            } else {
+                @Suppress("DEPRECATION") v.vibrate(longArrayOf(0, when (kind) { 0 -> 8L; 1 -> 15L; else -> 26L }), -1)
+            }
+            true
+        } catch (_: Exception) { false }
     }
 
     fun keyTap() {
@@ -97,15 +122,16 @@ class Feedback(
         pattern(longArrayOf(0, 90, 50, 40, 40, 20), 120)
     }
 
+    /** Çift mandal "tak-tık": iki keskin, kısa vuruş (sesle aynı anda). */
     fun latchOpen() {
         sound.play(Sfx.LATCH_OPEN)
-        haptic(HapticFeedbackConstants.LONG_PRESS)
-        pattern(longArrayOf(0, 18, 30, 45), 255)
+        pattern(longArrayOf(0, 11, 80, 12), 255)
     }
 
+    /** Mandal kapanışı: iki ağır "çak". */
     fun latchClose() {
         sound.play(Sfx.LATCH_CLOSE)
-        pattern(longArrayOf(0, 55, 25, 20), 255)
+        pattern(longArrayOf(0, 55, 24, 28, 25, 30), 255)
     }
 
     fun powerLatch() {
@@ -118,14 +144,16 @@ class Feedback(
         pattern(longArrayOf(0, 22, 18, 12), 160)
     }
 
+    /** Kapak açılışı: conta bırakır (hafif tık) -> menteşe sürtünmesi (hafif uğultu) -> sınırda "tok" (sesle eşzamanlı, ~1.3 sn). */
     fun caseOpen() {
         sound.play(Sfx.CASE_OPEN)
-        pattern(longArrayOf(0, 25, 60, 18, 40, 18, 500, 45), 160)
+        pattern(longArrayOf(0, 14, 90, 1080, 100, 46, 40, 16), intArrayOf(0, 200, 0, 38, 0, 255, 0, 120))
     }
 
+    /** Kapak kapanışı: menteşe sürtünmesi -> ağır "tok" (~1.13 sn) -> küçük geri tepme. */
     fun caseClose() {
         sound.play(Sfx.CASE_CLOSE)
-        pattern(longArrayOf(0, 18, 60, 18, 40, 18, 450, 60), 200)
+        pattern(longArrayOf(0, 1050, 70, 60, 50, 18), intArrayOf(0, 36, 0, 255, 0, 110))
     }
 
     fun lidMotor() {
@@ -153,6 +181,17 @@ class Feedback(
     fun glitch() {
         if (!settings.hapticOn.value) return
         pattern(longArrayOf(0, 12, 20, 8), 90)
+    }
+
+    private fun pattern(timings: LongArray, amps: IntArray) {
+        if (!settings.hapticOn.value) return
+        val v = vibrator ?: return
+        if (!v.hasVibrator()) return
+        if (Build.VERSION.SDK_INT >= 26) {
+            try { v.vibrate(VibrationEffect.createWaveform(timings, amps, -1)) } catch (_: Exception) {}
+        } else {
+            @Suppress("DEPRECATION") try { v.vibrate(timings, -1) } catch (_: Exception) {}
+        }
     }
 
     private fun pattern(timings: LongArray, amplitude: Int) {

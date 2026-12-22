@@ -209,7 +209,7 @@ object CyberdeckModel {
         b.carbonSurface(V3(-W2, 0f, -D2), V3(1f, 0f, 0f), V3(0f, 1f, 0f), Dim.W, HB, V3(0f, 0f, -1f))
         // üst yüzey (kapak açıkken görünen iç): karbon taban
         b.quad(
-            listOf(V3(-W2, HB, -D2), V3(-W2, HB, D2), V3(W2, HB, D2), V3(W2, HB, -D2)), V3(0f, 1f, 0f), 0xFF181C22.toInt(), shine = 0.2f, tag = "baseTop",
+            listOf(V3(-W2, HB, -D2), V3(-W2, HB, D2), V3(W2, HB, D2), V3(W2, HB, -D2)), V3(0f, 1f, 0f), 0xFF262C35.toInt(), shine = 0.25f, tag = "baseTop",
         ).let { top ->
             // klavye güvertesi: referans görsel (boru, topuz, klavye, güç tuşu, iz topu)
             val deckD = 23.0f
@@ -368,7 +368,7 @@ object CyberdeckModel {
         )
         // iç yüz: karbon + üç ekran
         val inner = b.quad(
-            listOf(lid(V3(-W2, 0f, 0f)), lid(V3(W2, 0f, 0f)), lid(V3(W2, 0f, D)), lid(V3(-W2, 0f, D))), lidDir(V3(0f, -1f, 0f)), 0xFF181C22.toInt(), shine = 0.2f, tag = "lidInner",
+            listOf(lid(V3(-W2, 0f, 0f)), lid(V3(W2, 0f, 0f)), lid(V3(W2, 0f, D)), lid(V3(-W2, 0f, D))), lidDir(V3(0f, -1f, 0f)), 0xFF262C35.toInt(), shine = 0.25f, tag = "lidInner",
         )
         val sh = Dim.W / 2.2f
         val zs0 = 3.0f; val zs1 = zs0 + sh
@@ -394,6 +394,55 @@ object CyberdeckModel {
             val x0 = if (sx > 0) W2 - 2.3f else -W2; val x1 = if (sx > 0) W2 else -W2 + 2.3f
             val z0 = if (sz > 0) D - 2.3f else 0f; val z1 = if (sz > 0) D else 2.3f
             b.box(x0, 0f, z0, x1, HL + 0.5f, z1, Palette.STEEL, shine = 0.5f, xf = ::lid, outXf = ::lidDir)
+        }
+        // ---------------------------------------------------------------- Kapak iç yüzü: çerçeve, plakalar, ızgaralar
+        // (önden bakınca boşluk/siyah alan kalmasın: ekranların çevresi gerçek bir kapak iç döşemesi gibi dolu)
+        run {
+            val rail = Palette.STEEL; val plate = 0xFF343B46.toInt(); val plateDk = 0xFF1B2027.toInt()
+            fun lb(x0: Float, y0: Float, z0: Float, x1: Float, y1: Float, z1: Float, c: Int, sh: Float = 0.5f) =
+                b.box(x0, y0, z0, x1, y1, z1, c, shine = sh, skip = setOf("+y"), xf = ::lid, outXf = ::lidDir)
+            // yan raylar, üst ve alt (menteşe) şeritleri
+            lb(-W2, -0.5f, 0f, -W2 + 1.4f, 0f, D, rail); lb(W2 - 1.4f, -0.5f, 0f, W2, 0f, D, rail)
+            lb(-W2 + 1.4f, -0.5f, D - 1.5f, W2 - 1.4f, 0f, D, rail)
+            lb(-W2 + 1.4f, -0.5f, 0f, W2 - 1.4f, 0f, 2.2f, rail)
+            // ekranların üstündeki bant: iki fırçalı çelik plaka + havalandırma ızgarası, ortada fener yuvası
+            val zt0 = zs1 + 0.25f; val zt1 = D - 1.7f
+            for (sx in listOf(-1f, 1f)) {
+                val xa = if (sx > 0) 3.4f else -W2 + 1.6f; val xb = if (sx > 0) W2 - 1.6f else -3.4f
+                lb(xa, -0.25f, zt0, xb, 0f, zt1, plate, 0.45f)
+                for (i in 0 until 9) {
+                    val x = xa + 0.9f + i * ((xb - xa - 1.8f) / 9f)
+                    b.box(x, -0.31f, zt0 + 0.6f, x + 0.55f, -0.25f, zt1 - 0.6f, Palette.BLACK, shine = 0f, skip = setOf("+y"), xf = ::lid, outXf = ::lidDir)
+                }
+                for (rz in listOf(zt0 + 0.1f, zt1 - 0.5f)) b.box(xa + 0.3f, -0.34f, rz, xa + 0.7f, -0.25f, rz + 0.4f, Palette.BRASS, shine = 0.7f, skip = setOf("+y"), xf = ::lid, outXf = ::lidDir)
+            }
+            // menteşe tarafındaki alt bant: koyu plaka + perçinler
+            lb(-W2 + 1.6f, -0.2f, 2.2f, W2 - 1.6f, 0f, zs0 - 0.2f, plateDk, 0.3f)
+            for (i in -6..6) b.box(i * 2.9f - 0.25f, -0.32f, 2.9f - 0.25f + 0f, i * 2.9f + 0.25f, -0.2f, 2.9f + 0.25f, Palette.BRASS, shine = 0.7f, skip = setOf("+y"), xf = ::lid, outXf = ::lidDir)
+            // ekranlar arası dikey ayırıcı çubuklar (yan ekran / orta ekran)
+            for (sx in listOf(-1f, 1f)) lb(sx * 13.55f - 0.35f, -0.4f, zs0, sx * 13.55f + 0.35f, -0.05f, zs1, rail)
+            // iç köşe takviyeleri
+            for (sx in listOf(-1f, 1f)) for (sz in listOf(0f, 1f)) {
+                val xa = if (sx > 0) W2 - 3.2f else -W2; val xb = if (sx > 0) W2 else -W2 + 3.2f
+                val za = if (sz > 0) D - 3.2f else 0f; val zb = if (sz > 0) D else 3.2f
+                lb(xa, -0.8f, za, xb, 0f, zb, Palette.STEEL_DARK, 0.6f)
+                b.box((xa + xb) / 2f - 0.3f, -0.95f, (za + zb) / 2f - 0.3f, (xa + xb) / 2f + 0.3f, -0.8f, (za + zb) / 2f + 0.3f, Palette.BRASS, shine = 0.8f, skip = setOf("+y"), xf = ::lid, outXf = ::lidDir)
+            }
+        }
+        // ---------------------------------------------------------------- Taban üstü: arka şerit ve yan çıtalar
+        run {
+            val z1d = D2 - 0.3f; val z0d = z1d - 23.0f
+            val plate = 0xFF343B46.toInt()
+            // arka bant (menteşe ile klavye güvertesi arası): çelik plaka + perçin sırası
+            b.box(-W2 + 0.4f, HB, -D2 + 0.4f, W2 - 0.4f, HB + 0.18f, z0d - 0.05f, plate, shine = 0.45f, skip = setOf("-y"))
+            for (i in -6..6) b.box(i * 3f - 0.25f, HB + 0.18f, -D2 + 0.9f, i * 3f + 0.25f, HB + 0.38f, -D2 + 1.4f, Palette.BRASS, shine = 0.7f)
+            // yan çıtalar (güverte ile yan duvar arasındaki boşluğu kapatır)
+            for (sx in listOf(-1f, 1f)) {
+                val xa = if (sx > 0) W2 - 0.4f else -W2; val xb = if (sx > 0) W2 else -W2 + 0.4f
+                b.box(xa, HB, -D2, xb, HB + 0.45f, D2, Palette.STEEL, shine = 0.55f)
+            }
+            // ön kenar çıtası
+            b.box(-W2, HB, z1d, W2, HB + 0.45f, D2, Palette.STEEL, shine = 0.55f)
         }
         // ---------------------------------------------------------------- Canta ayrintilari (arka, yanlar, menteseler)
         val steel = Palette.STEEL; val steelD = Palette.STEEL_DARK; val brass = Palette.BRASS

@@ -48,7 +48,7 @@ enum class Sfx(val fileName: String) {
  * Mekanik switch (Cherry MX Blue tarzı çift "klik" + gövde "thock"), metal toggle, röle vb.
  */
 object SoundSynth {
-    const val RATE = 22050
+    const val RATE = 32000
 
     private class Track(seconds: Float) {
         val data = FloatArray((seconds * RATE).toInt())
@@ -95,6 +95,56 @@ object SoundSynth {
                 val env = (minOf(1f, t / rise) * minOf(1f, (dur - t) / fall)).coerceAtLeast(0f)
                 y += ((rnd.nextFloat() * 2f - 1f) - y) * alpha
                 data[idx] += y * amp * env
+            }
+        }
+
+
+        /** Bant geçiren gürültü patlaması: [lo]..[hi] Hz arası, [attack] sn yükselme, [decay] üstel sönme. */
+        fun band(t0: Float, dur: Float, amp: Float, lo: Float, hi: Float, attack: Float, decay: Float, seed: Int) {
+            val rnd = Random(seed)
+            val start = (t0 * RATE).toInt()
+            val n = (dur * RATE).toInt()
+            val aHi = 1f - exp(-2f * PI.toFloat() * hi / RATE)
+            val aLo = 1f - exp(-2f * PI.toFloat() * lo / RATE)
+            var yh = 0f; var yl = 0f
+            for (i in 0 until n) {
+                val idx = start + i
+                if (idx >= data.size) break
+                val t = i / RATE.toFloat()
+                val x = rnd.nextFloat() * 2f - 1f
+                yh += (x - yh) * aHi
+                yl += (x - yl) * aLo
+                val env = (if (attack > 0f) minOf(1f, t / attack) else 1f) * exp(-decay * t)
+                data[idx] += (yh - yl) * amp * env * 1.6f
+            }
+        }
+
+        /** Metal yankı: birkaç uyumsuz (inharmonik) kiriş modu; sert vuruşta tınlayan metal. */
+        fun ping(t0: Float, f: Float, decay: Float, amp: Float) {
+            tone(t0, 6f / decay, f, f, amp, decay)
+            tone(t0, 4f / decay, f * 2.76f, f * 2.76f, amp * 0.45f, decay * 1.5f)
+            tone(t0, 3f / decay, f * 5.4f, f * 5.4f, amp * 0.2f, decay * 2.2f)
+        }
+
+        /** Tek bir mandal/kilit "tık"ı: keskin klik + metal tınısı + gövde vuruşu. */
+        fun snap(t0: Float, pitch: Float, amp: Float, heavy: Float, seed: Int) {
+            band(t0, 0.006f, amp, 2200f, 11000f, 0f, 750f, seed)
+            ping(t0, 2300f * pitch, 90f, amp * 0.30f)
+            ping(t0 + 0.0008f, 3900f * pitch, 140f, amp * 0.18f)
+            tone(t0, 0.045f, 190f * pitch, 100f * pitch, amp * (0.55f + 0.4f * heavy), 70f)
+            band(t0 + 0.004f, 0.05f, amp * 0.14f, 700f, 3200f, 0f, 70f, seed + 1)
+        }
+
+        /** Menteşe sürtünmesi: kopup-yapışan (stick-slip) gıcırtı olayları. */
+        fun creak(t0: Float, t1: Float, amp: Float, seed: Int) {
+            val rnd = Random(seed)
+            var t = t0
+            while (t < t1) {
+                val d = 0.035f + rnd.nextFloat() * 0.07f
+                val f = 620f + rnd.nextFloat() * 520f
+                tone(t, d, f, f * (0.92f + rnd.nextFloat() * 0.16f), amp * (0.4f + rnd.nextFloat() * 0.6f), 22f)
+                band(t, d, amp * 0.5f, 400f, 2600f, 0.004f, 30f, seed + (t * 1000).toInt())
+                t += d + 0.015f + rnd.nextFloat() * 0.07f
             }
         }
 
@@ -199,50 +249,54 @@ object SoundSynth {
             tone(0f, 0.12f, 220f, 200f, 0.8f, 8f)
             tone(0.14f, 0.14f, 165f, 150f, 0.8f, 8f)
         }.toPcm(0.6f)
-        Sfx.LATCH_OPEN -> Track(0.45f).apply {
-            noise(0f, 0.005f, 1.0f, 450f, 21, true)             // mandal "tık"
-            tone(0f, 0.03f, 2400f, 1800f, 0.8f, 120f)
-            tone(0.01f, 0.08f, 140f, 70f, 1.0f, 38f)            // yay boşalması
-            noise(0.09f, 0.006f, 0.9f, 450f, 22, true)         // metal "klank"
-            tone(0.09f, 0.22f, 520f, 380f, 0.6f, 14f)
-            tone(0.09f, 0.28f, 1130f, 980f, 0.35f, 12f)
-        }.toPcm(0.9f)
-        Sfx.LATCH_CLOSE -> Track(0.4f).apply {
-            tone(0f, 0.05f, 300f, 200f, 0.6f, 40f)
-            noise(0.07f, 0.007f, 1.0f, 400f, 23, true)
-            tone(0.07f, 0.12f, 95f, 55f, 1.0f, 30f)             // ağır kilit "klank"
-            tone(0.07f, 0.25f, 610f, 450f, 0.55f, 13f)
-            tone(0.07f, 0.3f, 1330f, 1100f, 0.3f, 11f)
-        }.toPcm(0.9f)
+        // Çanta mandalı açılır: yaylı iki "tak-tık" (önce sol, sonra sağ mandal)
+        Sfx.LATCH_OPEN -> Track(0.5f).apply {
+            snap(0.000f, 1.00f, 1.0f, 0.2f, 21)
+            snap(0.095f, 1.12f, 0.9f, 0.2f, 23)
+            band(0.02f, 0.06f, 0.10f, 900f, 3800f, 0.005f, 45f, 25)   // yay boşalması
+        }.toPcm(0.92f)
+        // Mandal kapanır: sürgü kayar, ağır metal "çak" ile oturur (iki mandal)
+        Sfx.LATCH_CLOSE -> Track(0.6f).apply {
+            band(0.000f, 0.05f, 0.10f, 600f, 2600f, 0.04f, 25f, 41)
+            snap(0.055f, 0.82f, 1.0f, 0.9f, 42)
+            band(0.110f, 0.05f, 0.10f, 600f, 2600f, 0.04f, 25f, 43)
+            snap(0.165f, 0.90f, 0.95f, 0.9f, 44)
+        }.toPcm(0.95f)
         Sfx.LID_MOTOR -> Track(1.2f).apply {
             hum(0f, 1.1f, 90f, 0.35f)
             tone(0f, 1.1f, 160f, 420f, 0.25f, 1.6f)
             noise(0f, 1.1f, 0.05f, 2f, 24, false)
         }.toPcm(0.55f)
         // Çanta kapağı açılırken: lastik conta "pşşt" + menteşe gıcırtısı + sınırda yumuşak dayanma
-        Sfx.CASE_OPEN -> Track(1.7f).apply {
-            noise(0f, 0.16f, 0.30f, 9f, 31, false)               // conta havası
-            tone(0.00f, 0.05f, 150f, 90f, 0.7f, 40f)             // mandal sonrası ilk oynama
-            noise(0.12f, 1.15f, 0.07f, 0.8f, 32, false)          // menteşe sürtünmesi
-            tone(0.14f, 0.35f, 310f, 380f, 0.10f, 2.2f)          // gıcırtı
-            tone(0.46f, 0.40f, 360f, 300f, 0.09f, 2.0f)
-            tone(0.80f, 0.40f, 280f, 340f, 0.08f, 2.4f)
-            noise(1.32f, 0.006f, 1.0f, 380f, 33, true)           // dayanak darbesi
-            tone(1.32f, 0.16f, 120f, 55f, 1.0f, 26f)
-            tone(1.34f, 0.30f, 540f, 420f, 0.35f, 12f)           // metal titreşimi
-            tone(1.34f, 0.34f, 1180f, 1000f, 0.18f, 11f)
-        }.toPcm(0.9f)
+        // Çanta kapağı açılır: conta "pfft" -> menteşe gıcırtısı -> sınırda yumuşak, dolgun "tok"
+        Sfx.CASE_OPEN -> Track(1.9f).apply {
+            band(0.000f, 0.26f, 0.34f, 600f, 3600f, 0.035f, 10f, 31)           // conta havası
+            tone(0.000f, 0.09f, 130f, 80f, 0.40f, 32f)
+            lowNoise(0.10f, 1.20f, 0.10f, 0.12f, 0.2f, 0.25f, 32)              // sürtünme hışırtısı
+            creak(0.12f, 1.25f, 0.19f, 33)
+            band(1.30f, 0.05f, 0.7f, 90f, 1900f, 0f, 110f, 34)                  // dayanak "tok"
+            tone(1.30f, 0.20f, 105f, 52f, 1.0f, 24f)
+            tone(1.30f, 0.09f, 240f, 130f, 0.5f, 55f)
+            ping(1.305f, 640f, 38f, 0.13f)
+            band(1.33f, 0.04f, 0.16f, 1500f, 7000f, 0f, 120f, 35)              // mandal takımı tıkırtısı
+            band(1.38f, 0.03f, 0.10f, 1500f, 7000f, 0f, 120f, 36)
+            band(1.45f, 0.025f, 0.06f, 1500f, 7000f, 0f, 120f, 37)
+        }.toPcm(0.92f)
         // Çanta kapağı kapanırken: yavaş gıcırtı + ağır "tok" kapanma + conta
-        Sfx.CASE_CLOSE -> Track(1.7f).apply {
-            noise(0f, 1.1f, 0.07f, 0.9f, 34, false)
-            tone(0.02f, 0.40f, 340f, 290f, 0.09f, 2.0f)
-            tone(0.44f, 0.40f, 300f, 360f, 0.09f, 2.0f)
-            tone(0.84f, 0.30f, 380f, 300f, 0.08f, 2.4f)
-            noise(1.18f, 0.008f, 1.0f, 330f, 35, true)           // kapanma darbesi
-            tone(1.18f, 0.20f, 95f, 45f, 1.0f, 22f)
-            tone(1.20f, 0.30f, 460f, 360f, 0.35f, 13f)
-            noise(1.22f, 0.14f, 0.18f, 14f, 36, false)           // conta sıkışması
-        }.toPcm(0.9f)
+        // Çanta kapağı kapanır: gıcırtı -> kapanırken hava sıkışması -> ağır, tok kapanma -> conta oturması
+        Sfx.CASE_CLOSE -> Track(1.9f).apply {
+            lowNoise(0.02f, 1.05f, 0.09f, 0.12f, 0.15f, 0.25f, 51)
+            creak(0.05f, 0.95f, 0.17f, 52)
+            lowNoise(0.82f, 0.36f, 0.34f, 0.07f, 0.28f, 0.02f, 53)              // sıkışan hava "vuuf"
+            band(1.12f, 0.035f, 0.85f, 70f, 1700f, 0f, 150f, 54)                // kapanma darbesi
+            tone(1.12f, 0.24f, 88f, 40f, 1.0f, 20f)                             // ağır gövde "tok"
+            tone(1.12f, 0.10f, 215f, 120f, 0.65f, 48f)
+            tone(1.12f, 0.35f, 56f, 38f, 0.55f, 11f)                            // kasa içi boşluk uğultusu
+            band(1.125f, 0.14f, 0.28f, 250f, 1500f, 0.004f, 30f, 55)            // conta "fup"
+            ping(1.13f, 880f, 34f, 0.13f); ping(1.13f, 1710f, 50f, 0.08f)       // metal aksam titreşimi
+            tone(1.235f, 0.07f, 95f, 55f, 0.20f, 40f)                           // küçük geri tepme
+            band(1.24f, 0.03f, 0.10f, 1500f, 7000f, 0f, 130f, 56)
+        }.toPcm(0.95f)
         // Kasa tuş takımı hata: iki kısa alçak vızıltı + kilit rölesi geri tepmesi
         Sfx.LOCK_ERROR -> Track(0.6f).apply {
             for (st in listOf(0f, 0.22f)) {
