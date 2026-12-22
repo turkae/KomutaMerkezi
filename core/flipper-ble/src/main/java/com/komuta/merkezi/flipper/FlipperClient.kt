@@ -1085,6 +1085,12 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     suspend fun fileSize(path: String): Long? =
         FlipperRpc.parseStatSize(call(FlipperRpc.F_STORAGE_STAT_REQUEST, FlipperRpc.pathBody(path)))
 
+    /** Küçük bir dosyayı tek istekte yazar (varsa üzerine). */
+    suspend fun writeFile(path: String, data: ByteArray) {
+        require(data.size <= 4096) { "Dosya tek istekte yazılamayacak kadar büyük" }
+        call(FlipperRpc.F_STORAGE_WRITE_REQUEST, FlipperRpc.writeFileBody(path, data), 15_000)
+    }
+
     suspend fun readFile(path: String): ByteArray {
         val size = try { fileSize(path) } catch (_: Exception) { null }
         if (size != null && size > MAX_READ_BYTES) {

@@ -1,5 +1,7 @@
 package com.komuta.merkezi.ui.screens
 
+import com.komuta.merkezi.flipper.FlipperStatus
+import com.komuta.merkezi.data.hardware.FlipperIrSender
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -215,9 +217,35 @@ fun InfraredScreen() {
     var sweepJob by remember { mutableStateOf<Job?>(null) }
     var sweepProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val scope = rememberCoroutineScope()
+    // Telefonda verici yoksa ve Flipper bağlıysa komutlar Flipper'dan gönderilir
+    val flipper by c.flipper.connection.collectAsState()
+    val viaFlipper = !ir.available && flipper.status == FlipperStatus.READY
+    val canSend = ir.available || viaFlipper
+    val sender = remember { FlipperIrSender(c.flipper.client) }
+    var sending by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { sender.close() } }
 
     fun parse(s: String) = s.toIntOrNull(16) ?: 0
+    fun sendViaFlipper(i: Int) {
+        if (sending) return
+        sending = true
+        val buttons = presets + IrPreset("Özel", parse(addr), parse(cmd))
+        status = "Flipper'dan gönderiliyor…"
+        scope.launch {
+            try {
+                sender.send(buttons, i)
+                status = "GÖNDERİLDİ (Flipper)  ${buttons[i].name}"
+                feedback.confirm()
+            } catch (e: Exception) {
+                status = "HATA: ${e.message}"
+                feedback.reject()
+            } finally {
+                sending = false
+            }
+        }
+    }
     fun send(i: Int) {
+        if (viaFlipper) { sendViaFlipper(i); return }
         if (!ir.available) { feedback.reject(); status = "IR vericisi yok"; return }
         val (a, k) = if (i < presets.size) presets[i].address to presets[i].command else parse(addr) to parse(cmd)
         val r = ir.sendNec(a, k)
@@ -234,15 +262,28 @@ fun InfraredScreen() {
 
     /** "Toplu TV Kapat": yaygın marka güç kodlarını ~220ms arayla sırayla gönderir; ESC ile durur. */
     fun startSweep() {
-        if (!ir.available) { feedback.reject(); status = "IR vericisi yok"; return }
-        if (sweepJob?.isActive == true) return
+        if (!canSend) { feedback.reject(); status = "IR vericisi yok"; return }
+        if (sweepJob?.isActive == true || sending) return
         sweepJob = scope.launch {
             val list = ir.universalPower
             for ((i, p) in list.withIndex()) {
                 if (!isActive) break
                 sweepProgress = (i + 1) to list.size
-                ir.sendNec(p.address, p.command)
                 status = "GÖNDERİLİYOR ${i + 1}/${list.size}: ${p.name}"
+                if (viaFlipper) {
+                    try {
+                        sender.send(list, i)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        sweepProgress = null
+                        status = "HATA: ${e.message}"
+                        feedback.reject()
+                        return@launch
+                    }
+                } else {
+                    ir.sendNec(p.address, p.command)
+                }
                 delay(220)
             }
             sweepProgress = null
@@ -286,17 +327,18 @@ fun InfraredScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ScreenHeader("KIZILÖTESİ (IR)", "${if (ir.available) "VERİCİ HAZIR" else "VERİCİ YOK"}  ★${favorites.size}")
-        if (!ir.available) Notice("Bu cihazda IR vericisi yok. Kayıtlı .ir dosyalarını Flipper Zero ile tetikleyebilirsiniz.", Cd.Amber)
+        ScreenHeader("KIZILÖTESİ (IR)", "${if (ir.available) "VERİCİ HAZIR" else if (viaFlipper) "FLIPPER İLE" else "VERİCİ YOK"}  ★${favorites.size}")
+        if (viaFlipper) Notice("Telefonda IR vericisi yok: komutlar Flipper Zero'dan gönderilir.", Cd.Cyan)
+        else if (!ir.available) Notice("Bu cihazda IR vericisi yok. Flipper Zero'yu bağlayın; komutlar ondan gönderilir.", Cd.Amber)
         if (sweepProgress != null) {
             val (done, total) = sweepProgress!!
             Notice("TOPLU TV KAPAT çalışıyor: $done/$total\nESC ile durdurun", Cd.Cyan)
             BarMeter(done.toFloat() / total, Cd.Cyan, Modifier.fillMaxWidth())
         } else {
             val entries = buildList {
-                presets.forEach { add(MenuEntry((if (it.name in favorites) "★ " else "") + it.name, "0x%02X/0x%02X".format(it.address, it.command), ir.available)) }
-                add(MenuEntry("Özel NEC kodu", "ADRES ${addr.padStart(2, '0')} KOMUT ${cmd.padStart(2, '0')}", ir.available))
-                add(MenuEntry("Toplu TV Kapat", "${ir.universalPower.size} marka", ir.available))
+                presets.forEach { add(MenuEntry((if (it.name in favorites) "★ " else "") + it.name, "0x%02X/0x%02X".format(it.address, it.command), canSend)) }
+                add(MenuEntry("Özel NEC kodu", "ADRES ${addr.padStart(2, '0')} KOMUT ${cmd.padStart(2, '0')}", canSend))
+                add(MenuEntry("Toplu TV Kapat", "${ir.universalPower.size} marka", canSend))
                 add(MenuEntry("Flipper Kumanda'yı Aç"))
             }
             MenuList(entries, selected, Modifier.weight(1f), { selected = it }, { i ->

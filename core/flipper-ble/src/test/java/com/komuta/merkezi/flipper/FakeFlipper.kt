@@ -55,6 +55,7 @@ object FakeFlipper {
     /** ÇIKIŞ pinlerinde yazılan değer, GİRİŞ pinlerinde testin önceden ayarladığı (dış dünya) değer. */
     val pinValue = java.util.Collections.synchronizedMap(HashMap<Int, Boolean>())
     @Volatile var otgMode = false
+    val written = java.util.Collections.synchronizedMap(HashMap<String, ByteArray>())
     private var assembler = FrameAssembler()
 
     fun reset() {
@@ -63,7 +64,7 @@ object FakeFlipper {
         mtu = 247; connectCount = 0; budget = BUFFER; violations = 0; txCccd = null; flowCccd = null
         muteConnections = 0; dropOnFirstRequest = false; appOpen = null; rpcApp = false; loadedFile = null
         backsNeeded = 0; streaming = false; listFrames = 2; listFrameDelayMs = 0; buttons.clear()
-        subghzSent.clear(); pinMode.clear(); pinValue.clear(); otgMode = false
+        subghzSent.clear(); pinMode.clear(); pinValue.clear(); otgMode = false; written.clear()
         assembler = FrameAssembler()
         service = BluetoothGattService(FlipperUuids.SERIAL_SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
         rx = BluetoothGattCharacteristic(
@@ -201,6 +202,11 @@ object FakeFlipper {
                 ok()
             }
             FlipperRpc.F_GPIO_SET_INPUT_PULL -> ok()
+            FlipperRpc.F_STORAGE_WRITE_REQUEST -> {
+                val file = args.first { it.number == 2 }.bytes
+                written[str(1)] = ProtoReader.parse(file).first { it.number == 4 }.bytes
+                ok()
+            }
             FlipperRpc.F_GPIO_GET_PIN_MODE -> {
                 val isOutput = pinMode[num(1)] == true
                 listOf(frame(id, FlipperRpc.F_GPIO_GET_PIN_MODE_RESPONSE, ProtoWriter().apply { uint(1, if (isOutput) 0L else 1L) }.toByteArray()))

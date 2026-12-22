@@ -106,6 +106,7 @@ object FlipperRpc {
     const val F_PING_REQUEST = 5
     const val F_STORAGE_LIST_REQUEST = 7
     const val F_STORAGE_READ_REQUEST = 9
+    const val F_STORAGE_WRITE_REQUEST = 11
     const val F_APP_START_REQUEST = 16
     const val F_GUI_START_STREAM = 20
     const val F_GUI_STOP_STREAM = 21
@@ -194,6 +195,12 @@ object FlipperRpc {
     }
 
     fun pathBody(path: String): ByteArray = ProtoWriter().apply { string(1, path) }.toByteArray()
+
+    /** Storage.WriteRequest { path = 1; file = 2 { data = 4 } } */
+    fun writeFileBody(path: String, data: ByteArray): ByteArray = ProtoWriter().apply {
+        string(1, path)
+        message(2) { bytes(4, data) }
+    }.toByteArray()
 
     fun appStartBody(name: String, args: String): ByteArray =
         ProtoWriter().apply {

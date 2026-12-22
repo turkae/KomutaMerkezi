@@ -4,7 +4,15 @@ import android.content.Context
 import android.hardware.ConsumerIrManager
 import com.komuta.merkezi.data.log.LogBus
 
-data class IrPreset(val name: String, val address: Int, val command: Int)
+data class IrPreset(
+    val name: String,
+    val address: Int,
+    val command: Int,
+    /** Flipper üzerinden gönderimde kullanılan protokol ve değerler. */
+    val protocol: String = "NEC",
+    val flipperAddress: Int = address,
+    val flipperCommand: Int = command,
+)
 
 /** Android ConsumerIrManager ile gerçek NEC kızılötesi sinyali gönderir. */
 class InfraredController(context: Context, private val log: LogBus) {
@@ -13,11 +21,11 @@ class InfraredController(context: Context, private val log: LogBus) {
     val available: Boolean get() = manager?.hasIrEmitter() == true
 
     val presets = listOf(
-        IrPreset("TV Güç (Samsung)", 0x07, 0x02),
+        IrPreset("TV Güç (Samsung)", 0x07, 0x02, "Samsung32"),
         IrPreset("TV Güç (LG)", 0x04, 0x08),
         IrPreset("Ses +  (LG)", 0x04, 0x02),
         IrPreset("Ses -  (LG)", 0x04, 0x03),
-        IrPreset("TV Güç (Sony NEC benzeri)", 0x10, 0x15),
+        IrPreset("TV Güç (Sony)", 0x10, 0x15, "SIRC", 0x01, 0x15),
     )
 
     /**
@@ -26,9 +34,9 @@ class InfraredController(context: Context, private val log: LogBus) {
      * adres/komut çiftleridir; marka/modele göre çalışmayabilir, bu normaldir.
      */
     val universalPower = listOf(
-        IrPreset("Samsung", 0x07, 0x02),
+        IrPreset("Samsung", 0x07, 0x02, "Samsung32"),
         IrPreset("LG", 0x04, 0x08),
-        IrPreset("Sony (NEC benzeri)", 0x10, 0x15),
+        IrPreset("Sony", 0x10, 0x15, "SIRC", 0x01, 0x15),
         IrPreset("Toshiba", 0x40, 0x12),
         IrPreset("Sharp", 0x5A, 0x3D),
         IrPreset("Panasonic", 0x40, 0x0C),

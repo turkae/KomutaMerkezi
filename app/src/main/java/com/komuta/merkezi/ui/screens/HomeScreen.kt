@@ -1,5 +1,7 @@
 package com.komuta.merkezi.ui.screens
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -179,7 +181,7 @@ fun ClockScreen() {
     val th = DeckTheme.of(c.settings.deckTheme.collectAsState().value)
     Box(Modifier.fillMaxSize()) {
     ThemeWallpaper(th, Modifier.fillMaxSize(), dim = 0.45f)
-    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ScreenHeader("SAAT / SİSTEM  ·  ${th.label}", stats?.let { "%${it.batteryPercent}" })
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
             Text(hm, style = hudText(44, if (th.plain) Cd.Amber else th.accent, FontWeight.Black, glow = 1f, mono = true))
@@ -203,11 +205,9 @@ fun ClockScreen() {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (flipper.status == FlipperStatus.READY) {
-                MonoLine("FLIPPER ZERO: BAĞLI  ${flipper.deviceName ?: ""}", Cd.Green, 9)
-                MonoLine("FW ${info?.firmwareVersion ?: "—"}  PİL ${info?.batteryPercent?.let { "%$it" } ?: "—"}", Cd.Text, 9)
+                MonoLine("FLIPPER ${flipper.deviceName ?: ""}  PİL ${info?.batteryPercent?.let { "%$it" } ?: "—"}  FW ${info?.firmwareVersion ?: "—"}", Cd.Green, 9)
             } else {
-                MonoLine("FLIPPER ZERO: BAĞLI DEĞİL", Cd.TextDim, 9)
-                MonoLine("Sistem > Flipper Zero bölümünden bağlanın", Cd.TextDim, 8)
+                MonoLine("FLIPPER BAĞLI DEĞİL · Sistem'den bağlanın", Cd.TextDim, 9)
             }
         }
     }

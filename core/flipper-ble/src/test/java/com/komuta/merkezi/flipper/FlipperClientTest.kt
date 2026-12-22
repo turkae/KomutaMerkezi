@@ -140,6 +140,15 @@ class FlipperClientTest {
     }
 
     @Test
+    fun dosyaYazilir() = runBlocking {
+        connectReady()
+        val data = ByteArray(1500) { (it % 251).toByte() }
+        client.writeFile("/ext/infrared/x.ir", data)
+        assertArrayEquals(data, FakeFlipper.written["/ext/infrared/x.ir"])
+        assertEquals(0, FakeFlipper.violations)
+    }
+
+    @Test
     fun subGhzTekSinyalGonderir() = runBlocking {
         connectReady()
         client.openSubGhzRemote("/ext/subghz/a.sub")
