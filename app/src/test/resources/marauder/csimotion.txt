@@ -1,0 +1,3 @@
+#csimotion start 0
+CSI motion started: AP="Ev Agim" BSSID=A4:2B:8C:01:02:03 channel=6; keep the device still for 30 seconds. Stop with stopscan.
+> CSI motion | state=IDLE | motion=3 | reliability=88 | amp=2 | phase=1 | corr=4 | rate=90/s | dropped=0 | calibration=100% | AP="Ev Agim" | channel=6

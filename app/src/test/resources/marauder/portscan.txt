@@ -1,0 +1,5 @@
+#portscan -a -t 0
+StartingSelected: 192.168.1.1. Stop with stopscan
+> 192.168.1.1: 53
+192.168.1.1: 80
+Checking IP: 192.168.1.1 Port: 1000

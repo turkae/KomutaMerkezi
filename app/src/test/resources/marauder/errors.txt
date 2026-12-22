@@ -1,0 +1,5 @@
+Invalid AP index. Run sniffbeacon, stopscan, then list -a.
+Connecting to WiFi....................
+Could not connect to WiFi network
+There are no saved WiFi credentials
+You did not provide the proper args

@@ -80,6 +80,7 @@ fun WifiMenuScreen() {
         MenuEntry("Kanal Analizi"),
         MenuEntry("Flipper WiFi Kayıtları"),
         MenuEntry("WiFi Geliştirme Kartı"),
+        MenuEntry("Marauder (Devboard)"),
         MenuEntry("Ana Menü"),
     )
     fun activate(i: Int) = when (i) {
@@ -87,6 +88,7 @@ fun WifiMenuScreen() {
         1 -> deck.navigate(DeckScreen.WifiChannels)
         2 -> deck.navigate(DeckScreen.FlipperWifiFiles)
         3 -> deck.navigate(DeckScreen.Devboard)
+        4 -> deck.navigate(DeckScreen.Marauder)
         else -> deck.home()
     }
     OnDeckKey { key ->

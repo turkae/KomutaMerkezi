@@ -1,0 +1,13 @@
+#sniffraw
+StartingRaw sniff. Stop with stopscan
+>      Mgmt: 120
+     Data: 340
+  Channel: 6
+   Beacon: 90
+Probe Req: 12
+Probe Res: 9
+   Deauth: 0
+    EAPOL: 2
+     RSSI: -90 - -30
+
+DEAUTH TX: FALSE

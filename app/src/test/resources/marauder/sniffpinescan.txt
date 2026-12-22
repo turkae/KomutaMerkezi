@@ -1,0 +1,4 @@
+#sniffpinescan
+StartingPinescan sniff. Stop with stopscan
+> MAC: 00:13:37:aa:bb:cc CH: 6 RSSI: -40 DET: SUSP_OUI SSID: Free WiFi
+

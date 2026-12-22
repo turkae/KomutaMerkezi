@@ -1,0 +1,7 @@
+#list -c
+[0] Ev Agim -42:
+  [0] 3c:5a:b4:aa:bb:cc
+  [1] 9c:b6:d0:11:22:33
+[1] Kafe 2G -77:
+0 selected
+> 

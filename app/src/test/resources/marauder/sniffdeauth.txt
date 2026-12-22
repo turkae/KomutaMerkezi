@@ -1,0 +1,4 @@
+#sniffdeauth
+StartingDeauth sniff. Stop with stopscan
+> -48 Ch: 6 a4:2b:8c:01:02:03 -> ff:ff:ff:ff:ff:ff
+-49 Ch: 6 a4:2b:8c:01:02:03 -> 3c:5a:b4:aa:bb:cc

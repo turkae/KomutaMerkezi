@@ -1,0 +1,4 @@
+#sniffsae
+StartingCommit sniff. Stop with stopscan
+> 3c:5a:b4:aa:bb:cc -> a4:2b:8c:01:02:03 Frame Len: 132
+3c:5a:b4:aa:bb:cc -> a4:2b:8c:01:02:03 ACT: 0A 1B FF Frame Len: 164

@@ -1,0 +1,4 @@
+#pingscan
+StartingPing Scan. Stop with stopscan
+> 192.168.1.1
+192.168.1.34

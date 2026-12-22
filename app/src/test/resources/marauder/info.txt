@@ -1,0 +1,13 @@
+#info
+Firmware: Marauder
+Version: v1.22.0
+Hardware: Flipper Zero Dev Board
+FCC ID: N/A
+App partition: app0
+ESP-IDF: v4.4.6
+WSL Bypass: disabled
+Station MAC: aa:bb:cc:00:11:22
+AP MAC: aa:bb:cc:00:11:23
+SD Card: Not Connected
+SD Card Size: 0
+> 

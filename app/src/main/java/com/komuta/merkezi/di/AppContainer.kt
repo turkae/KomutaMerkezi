@@ -39,6 +39,10 @@ class AppContainer(app: Application) {
     val wifi = WifiScanner(app, log)
     val devboard = com.komuta.merkezi.data.devboard.DevboardClient(app)
     val bleRadar = BleRadar(app, log)
+    /** Testte sahte seri hatla değiştirilebilir. */
+    var marauder = com.komuta.merkezi.data.marauder.MarauderSession(
+        appScope, com.komuta.merkezi.data.marauder.UsbMarauderOpener(app),
+    )
     val nfc = NfcReaderSource(app, log)
     val torch = TorchController(app, appScope, log, capabilities)
     val infrared = InfraredController(app, log)

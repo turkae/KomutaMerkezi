@@ -1,0 +1,404 @@
+package com.komuta.merkezi.ui.screens
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.komuta.merkezi.data.marauder.MarauderData
+import com.komuta.merkezi.data.marauder.MarauderGroup
+import com.komuta.merkezi.data.marauder.MarauderRequest
+import com.komuta.merkezi.data.marauder.MarauderRequests
+import com.komuta.merkezi.data.marauder.MarauderState
+import com.komuta.merkezi.data.marauder.MarauderStatus
+import com.komuta.merkezi.data.marauder.MarauderTool
+import com.komuta.merkezi.domain.DeckKey
+import com.komuta.merkezi.domain.DeckScreen
+import com.komuta.merkezi.flipper.FlipperRpc
+import com.komuta.merkezi.flipper.FlipperStatus
+import com.komuta.merkezi.ui.components.cyberdeck.KeyHint
+import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
+import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
+import com.komuta.merkezi.ui.components.cyberdeck.LocalFeedback
+import com.komuta.merkezi.ui.components.cyberdeck.MenuEntry
+import com.komuta.merkezi.ui.components.cyberdeck.MenuList
+import com.komuta.merkezi.ui.components.cyberdeck.MonoLine
+import com.komuta.merkezi.ui.components.cyberdeck.OnDeckKey
+import com.komuta.merkezi.ui.components.cyberdeck.ScreenHeader
+import com.komuta.merkezi.ui.theme.Cd
+import com.komuta.merkezi.ui.theme.hudText
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val tabs = listOf("KURULUM", "ARAÇLAR", "SONUÇ", "KAYIT")
+private const val TAB_SETUP = 0
+private const val TAB_TOOLS = 1
+private const val TAB_RESULTS = 2
+private const val TAB_LOG = 3
+
+/** Listedeki satır; [run] yoksa yalnız bilgi gösterir. */
+private class Line(val label: String, val detail: String? = null, val run: (() -> Unit)? = null)
+
+/** Donanım bağlantısı. Kaynak: Flipper furi_hal pin tablosu, devboard UART0 (GPIO43/44), Marauder Flipper derlemesi. */
+internal val marauderWiring = listOf(
+    "Flipper 13 (TX) → kart GPIO44 (RX)",
+    "Flipper 14 (RX) ← kart GPIO43 (TX)",
+    "GND: başlık pinleri 8 / 11 / 18 (ortak)",
+    "Besleme: başlıktan 3,3 V (pin 9)",
+    "Mantık seviyesi: iki taraf da 3,3 V",
+    "Seri hız: 115200 8N1",
+    "Telefon: USB host (OTG) + veri kablosu",
+)
+
+/**
+ * ESP32 Marauder (WiFi Devboard) kontrol ekranı. Komutlar Flipper'ın USB-UART köprüsü üzerinden gider;
+ * sonuçlar yalnız karttan gelen satırlardan dolar.
+ */
+@Composable
+fun MarauderScreen() {
+    val c = LocalContainer.current
+    val deck = LocalDeck.current
+    val feedback = LocalFeedback.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val session = c.marauder
+    val state by session.state.collectAsState()
+    val flipper by c.flipper.connection.collectAsState()
+
+    var tab by remember { mutableIntStateOf(TAB_SETUP) }
+    var selected by remember { mutableIntStateOf(0) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var apMenu by remember { mutableStateOf<Int?>(null) }
+    /** Parola girilen ağın `list -a` numarası. */
+    var passwordFor by remember { mutableStateOf<Int?>(null) }
+    var password by remember { mutableStateOf("") }
+
+    DisposableEffect(Unit) { onDispose { deck.setKeyboardFocus(false) } }
+
+    fun openTab(i: Int) {
+        tab = i
+        selected = 0
+        apMenu = null
+        passwordFor = null
+        deck.setKeyboardFocus(false)
+    }
+
+    fun send(request: MarauderRequest) {
+        note = null
+        if (state.status == MarauderStatus.DISCONNECTED || state.status == MarauderStatus.ERROR) {
+            note = "Önce KURULUM sekmesinden karta bağlanın"
+            feedback.reject()
+            return
+        }
+        session.send(request)
+    }
+
+    fun openBridge() {
+        note = null
+        when {
+            flipper.address?.startsWith("usb:") == true -> {
+                c.flipper.disconnect()
+                note = "Flipper USB bağlantısı kapatıldı (köprü USB'yi kullanacak). Bluetooth'tan bağlanıp tekrar dokunun"
+            }
+            flipper.status != FlipperStatus.READY ->
+                note = "Flipper'a Bluetooth ile bağlanın ya da Flipper'da GPIO > USB-UART Bridge'i elle açın"
+            else -> scope.launch {
+                note = "Flipper'da köprü açılıyor…"
+                try {
+                    c.flipper.client.startApp("GPIO")
+                    delay(700)
+                    c.flipper.client.pressKey(FlipperRpc.InputKey.OK)
+                    note = "Köprü komutu gönderildi. Flipper ekranında 'USB-UART' görünmeli; sonra kabloyu takıp bağlanın"
+                } catch (e: Exception) {
+                    note = "HATA: ${e.message}"
+                    feedback.reject()
+                }
+            }
+        }
+    }
+
+    fun connectBoard() {
+        note = null
+        // Uygulamanın kendi USB RPC bağlantısı hattı tutuyorsa bırakılır
+        if (flipper.address?.startsWith("usb:") == true) c.flipper.disconnect()
+        session.connect()
+    }
+
+    fun commitPassword() {
+        val index = passwordFor ?: return
+        try {
+            send(MarauderRequests.join(index, password))
+            passwordFor = null
+            password = ""
+            deck.setKeyboardFocus(false)
+        } catch (e: IllegalArgumentException) {
+            note = e.message
+            feedback.reject()
+        }
+    }
+
+    fun share() {
+        val text = state.log.joinToString("\n") { (if (it.outgoing) "> " else "  ") + it.text }
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        runCatching { context.startActivity(Intent.createChooser(intent, "Seri kaydı paylaş").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { note = "Paylaşılamadı: ${it.message}" }
+    }
+
+    val connected = state.status != MarauderStatus.DISCONNECTED && state.status != MarauderStatus.ERROR
+    val lines: List<Line> = when (tab) {
+        TAB_SETUP -> buildList {
+            add(Line("1 · Flipper'da köprüyü aç", "GPIO") { openBridge() })
+            if (connected) add(Line("Kartla bağlantıyı kes", "■") { session.disconnect() })
+            else add(Line("2 · USB'den karta bağlan", "115200") { connectBoard() })
+            add(Line("Flipper ekranını göster", "▶") { deck.navigate(DeckScreen.FlipperLive) })
+            if (connected) add(Line("Kart bilgisini iste", "info") { send(MarauderRequests.simple(MarauderTool.INFO)) })
+            marauderWiring.forEach { add(Line(it)) }
+            add(Line("Kartta ESP32 Marauder yüklü olmalı"))
+            add(Line("Marauder yüklenince Blackmagic (hata ayıklama) kalkar"))
+        }
+        TAB_TOOLS -> buildList {
+            if (state.running != null) add(Line("■ DURDUR: ${state.running!!.title}", "stopscan") { session.stop() })
+            MarauderGroup.entries.forEach { group ->
+                add(Line("— ${group.title} —"))
+                MarauderTool.buttons.filter { it.group == group }.forEach { tool ->
+                    val mark = if (state.running == tool) "● " else ""
+                    add(Line(mark + tool.title, tool.command.substringBefore(' ')) { send(MarauderRequests.simple(tool)) })
+                }
+                if (group == MarauderGroup.ANALYSIS) {
+                    listOf(1, 6, 11).forEach { ch -> add(Line("Kanal $ch'e geç", "channel") { send(MarauderRequests.setChannel(ch)) }) }
+                }
+            }
+            add(Line("Yayın yapan saldırı komutları uygulamada yoktur"))
+        }
+        TAB_RESULTS -> resultLines(
+            state = state,
+            apMenu = apMenu,
+            onAp = { apMenu = it; selected = 0 },
+            onJoin = { index ->
+                passwordFor = index
+                password = ""
+                deck.setKeyboardFocus(true)
+            },
+            send = ::send,
+            onClear = { session.clearResults() },
+        )
+        else -> buildList {
+            add(Line("Kaydı paylaş", "${state.log.size} satır") { share() })
+            add(Line("Sonuçları ve kaydı temizle", "") { session.clearResults() })
+        }
+    }
+
+    OnDeckKey { key ->
+        if (passwordFor != null) {
+            when (key) {
+                is DeckKey.Text -> password = (password + key.value).take(63)
+                DeckKey.Backspace -> password = password.dropLast(1)
+                DeckKey.Ok, DeckKey.Enter -> commitPassword()
+                DeckKey.Esc -> {
+                    passwordFor = null
+                    deck.setKeyboardFocus(false)
+                }
+                else -> {}
+            }
+            return@OnDeckKey
+        }
+        when (key) {
+            DeckKey.Left -> if (tab == TAB_SETUP) deck.back() else openTab(tab - 1)
+            DeckKey.Right -> openTab((tab + 1) % tabs.size)
+            DeckKey.Up, DeckKey.Down -> {
+                // Başlık / bilgi satırları atlanır ki OK hep bir işe denk gelsin
+                val step = if (key == DeckKey.Up) -1 else 1
+                var i = selected
+                for (n in lines.indices) {
+                    i = Math.floorMod(i + step, lines.size.coerceAtLeast(1))
+                    if (lines.getOrNull(i)?.run != null) break
+                }
+                selected = i
+            }
+            DeckKey.Ok, DeckKey.Enter -> lines.getOrNull(selected)?.run?.invoke()
+            else -> {}
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ScreenHeader(
+            "MARAUDER",
+            state.status.label.uppercase(),
+            accent = when (state.status) {
+                MarauderStatus.CONNECTED -> Cd.Green
+                MarauderStatus.ERROR, MarauderStatus.NO_RESPONSE -> Cd.Red
+                else -> Cd.Amber
+            },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            tabs.forEachIndexed { i, name ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .background(if (i == tab) Cd.Amber.copy(alpha = 0.18f) else Cd.Cyan.copy(alpha = 0.06f), RoundedCornerShape(3.dp))
+                        .border(0.8.dp, if (i == tab) Cd.Amber else Cd.Cyan.copy(alpha = 0.3f), RoundedCornerShape(3.dp))
+                        .clickable { openTab(i) }
+                        .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(name, style = hudText(9, if (i == tab) Cd.Amber else Cd.Text, FontWeight.SemiBold)) }
+            }
+        }
+        val message = note ?: state.message
+        if (message != null) Text(message, style = hudText(9, if (state.status == MarauderStatus.CONNECTED) Cd.Green else Cd.Amber), maxLines = 3)
+        if (passwordFor != null) MonoLine("PAROLA: ${"•".repeat(password.length)}▌ (Enter: bağlan, Esc: vazgeç)", Cd.Amber, 9)
+
+        MenuList(
+            lines.map { MenuEntry(it.label, it.detail, enabled = it.run != null) },
+            selected.coerceIn(0, (lines.size - 1).coerceAtLeast(0)),
+            Modifier.weight(if (tab == TAB_LOG) 0.4f else 1f).fillMaxWidth(),
+            { selected = it },
+            { i -> selected = i; lines.getOrNull(i)?.run?.invoke() },
+        )
+        if (tab == TAB_LOG) LogView(state, Modifier.weight(0.6f).fillMaxWidth())
+        KeyHint("◀▶ sekme · ▲▼ seç · OK · RX ${state.rxLines} satır" + if (state.corruptLines > 0) " · bozuk ${state.corruptLines}" else "")
+    }
+}
+
+/** Ham seri kayıt: ">" giden komut, "!" bozuk satır. Yeni satır geldikçe sona kayar. */
+@Composable
+private fun LogView(state: MarauderState, modifier: Modifier) {
+    val list = rememberLazyListState()
+    LaunchedEffect(state.log.size) { if (state.log.isNotEmpty()) list.scrollToItem(state.log.size - 1) }
+    LazyColumn(modifier, state = list) {
+        items(state.log) { line ->
+            val prefix = when {
+                line.outgoing -> "> "
+                line.corrupt -> "! "
+                else -> "  "
+            }
+            MonoLine(prefix + line.text, if (line.outgoing) Cd.Cyan else if (line.corrupt) Cd.Red else Cd.Text, 9)
+        }
+    }
+}
+
+private fun resultLines(
+    state: MarauderState,
+    apMenu: Int?,
+    onAp: (Int?) -> Unit,
+    onJoin: (Int) -> Unit,
+    send: (MarauderRequest) -> Unit,
+    onClear: () -> Unit,
+): List<Line> {
+    val d: MarauderData = state.data
+    val ap = apMenu?.let { index -> d.apList.firstOrNull { it.index == index } }
+    if (ap != null) {
+        return listOf(
+            Line("Ağ: ${ap.ssid}", "CH${ap.channel} ${ap.rssi}"),
+            Line("Bu ağa bağlan (kendi ağınız)", "join") { onJoin(ap.index) },
+            Line("Hareket algılamayı başlat", "csi") { send(MarauderRequests.csiStart(ap.index)) },
+            Line("‹ Sonuçlara dön") { onAp(null) },
+        )
+    }
+    return buildList {
+        state.running?.let { add(Line("● Çalışıyor: ${it.title}")) }
+        d.boardError?.let { add(Line("⚠ $it")) }
+
+        if (d.deauthCount > 0) {
+            add(Line("⚠ Bağlantı kesme çerçevesi görüldü", "${d.deauthCount}"))
+            d.recentDeauth.firstOrNull()?.let { add(Line("  ${it.source} → ${it.destination}", "CH${it.channel}")) }
+        }
+        d.pineapples.values.forEach { add(Line("⚠ Pineapple şüphesi: ${it.ssid}", "CH${it.channel} ${it.detection}")) }
+        d.multiSsid.values.forEach { add(Line("⚠ Çok ağ adlı cihaz: ${it.mac}", "${it.count} ad")) }
+        d.pwnagotchis.forEach { (name, pwned) -> add(Line("⚠ Pwnagotchi: $name", pwned?.let { "pwnd $it" })) }
+        d.duplicateNames.forEach { (ssid, list) -> add(Line("Aynı adlı erişim noktası: $ssid", "${list.size} adet")) }
+        if (d.saeCount > 0) add(Line("WPA3 SAE commit çerçevesi", "${d.saeCount}"))
+
+        if (d.counters.isNotEmpty()) {
+            add(Line("— PAKET SAYAÇLARI —"))
+            d.counters.forEach { (k, v) -> add(Line(k, v)) }
+        }
+        if (d.apList.isNotEmpty()) {
+            add(Line("— AĞ LİSTESİ (dokun: işlemler) —"))
+            d.apList.forEach { e -> add(Line("[${e.index}] ${e.ssid}", "CH${e.channel} ${e.rssi}") { onAp(e.index) }) }
+        }
+        if (d.networks.isNotEmpty()) {
+            add(Line("— DUYULAN AĞLAR: ${d.networks.size} —"))
+            d.networks.values.sortedByDescending { it.rssi }.forEach {
+                add(Line(if (it.hidden) "(gizli) ${it.bssid}" else it.ssid, "CH${it.channel} ${it.rssi}"))
+            }
+            if (d.apList.isEmpty()) add(Line("Ağ listesi'ni getir (bağlanmak için)", "list -a") { send(MarauderRequests.simple(MarauderTool.LIST_AP)) })
+        }
+        if (d.channelUse.isNotEmpty()) {
+            add(Line("— KANAL KULLANIMI —"))
+            d.channelUse.forEach { (ch, n) -> add(Line("Kanal $ch", "${"▮".repeat(n.coerceAtMost(12))} $n")) }
+        }
+        d.channel?.let { add(Line("Kartın dinlediği kanal", "$it")) }
+        if (d.clients.isNotEmpty()) {
+            add(Line("— BAĞLI CİHAZLAR: ${d.clients.size} —"))
+            d.clients.forEach { (station, bssid) ->
+                add(Line(station, d.networks[bssid]?.ssid?.ifEmpty { null } ?: bssid))
+            }
+        }
+        if (d.clientList.isNotEmpty()) {
+            add(Line("— CİHAZ LİSTESİ —"))
+            d.clientList.forEach { (ap2, stations) ->
+                add(Line(ap2, "${stations.size}"))
+                stations.forEach { add(Line("  $it")) }
+            }
+        }
+        if (d.probes.isNotEmpty()) {
+            add(Line("— ARANAN AĞLAR —"))
+            d.probes.values.sortedByDescending { it.count }.forEach {
+                add(Line(it.ssid.ifEmpty { "(adsız arama)" }, "${it.count}× · ${it.clients.size} cihaz"))
+            }
+        }
+        if (d.listEntries.isNotEmpty()) {
+            add(Line("— KARTTAKİ LİSTE —"))
+            d.listEntries.forEach { add(Line("[${it.index}] ${it.text}")) }
+        }
+        d.join?.let { add(Line(it)) }
+        if (d.hosts.isNotEmpty()) {
+            add(Line("— AĞDA BULUNAN: ${d.hosts.size} —"))
+            d.hosts.forEach { add(Line(it)) }
+            if (d.hostList.isEmpty()) add(Line("IP listesini getir (port taraması için)", "list -i") { send(MarauderRequests.simple(MarauderTool.LIST_IP)) })
+        }
+        if (d.hostList.isNotEmpty()) {
+            add(Line("— IP LİSTESİ (dokun: port tara) —"))
+            d.hostList.sortedBy { it.index }.forEach { h -> add(Line("[${h.index}] ${h.ip}", "portscan") { send(MarauderRequests.portScan(h.index)) }) }
+        }
+        d.openPorts.forEach { add(Line("Açık port: ${it.ip}", "${it.port}")) }
+        d.portProgress?.let { add(Line("Taranıyor: ${it.ip}", "port ${it.port}")) }
+        d.csi?.let {
+            add(Line("— HAREKET ALGILAMA (${it.ap}) —"))
+            add(Line("Durum: ${it.state}", "ayar %${it.calibration}"))
+            add(Line("Hareket skoru", "${it.motion} · güven ${it.reliability}"))
+        }
+        if (d.info.isNotEmpty()) {
+            add(Line("— KART —"))
+            d.info.forEach { (k, v) -> add(Line(k, v)) }
+        }
+        if (isEmpty()) add(Line("Henüz veri yok: ARAÇLAR'dan bir tarama başlatın"))
+        else add(Line("Sonuçları temizle", "") { onClear() })
+    }
+}

@@ -1,0 +1,5 @@
+#list -a
+[0][CH:6] Ev Agim -42
+[1][CH:11] Kafe 2G -77 (selected)
+1 selected
+> 

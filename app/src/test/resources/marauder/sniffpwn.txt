@@ -1,0 +1,4 @@
+#sniffpwn
+StartingPwnagotchi sniff. Stop with stopscan
+> Name: deneme
+Pwnd #: 7

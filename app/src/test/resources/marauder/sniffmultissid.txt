@@ -1,0 +1,4 @@
+#sniffmultissid
+StartingMultiSSID sniff. Stop with stopscan
+> MAC: 02:11:22:33:44:55 CH: 1 RSSI: -58 SSIDs: 4 SSID: Airport
+

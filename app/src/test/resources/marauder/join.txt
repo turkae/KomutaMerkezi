@@ -1,0 +1,8 @@
+#join -a 0 -p "gizli-parola-123"
+Using SSID: Ev Agim
+Connecting to WiFi........
+IP address: 192.168.1.50
+Gateway: 192.168.1.1
+Netmask: 255.255.255.0
+MAC: AA:BB:CC:00:11:22
+> 

@@ -1,0 +1,5 @@
+#sniffprobe
+StartingProbe sniff. Stop with stopscan
+> -55 Ch: 6 Client: 3c:5a:b4:aa:bb:cc Requesting: Ev Agim
+-70 Ch: 6 Client: 9c:b6:d0:11:22:33 Requesting: 
+-54 Ch: 6 Client: 9c:b6:d0:11:22:33 Requesting: Ev Agim

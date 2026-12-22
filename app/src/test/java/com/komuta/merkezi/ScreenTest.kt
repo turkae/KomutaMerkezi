@@ -22,6 +22,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.komuta.merkezi.audio.Feedback
 import com.komuta.merkezi.data.hardware.PermissionGroup
+import com.komuta.merkezi.data.marauder.MarauderSession
+import com.komuta.merkezi.data.marauder.MarauderTiming
 import com.komuta.merkezi.domain.DeckKey
 import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.domain.Phase
@@ -163,12 +165,45 @@ class ScreenTest {
             DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth, DeckScreen.FlipperControl,
             DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
             DeckScreen.FlipperGpio, // ◀ pin modunu değiştirir (GİRİŞ/ÇIKIŞ), geri gitmez
+            DeckScreen.Marauder, // ◀▶ sekme değiştirir; ilk sekmede ◀ geri döner
         )
         for (s in DeckScreen.entries - own) {
             open(s)
             press(DeckKey.Left)
             assertEquals("$s ekranında ◀ tepkisiz", DeckScreen.Home, vm.current)
         }
+    }
+
+    @Test
+    fun marauderCanliVeriyiGosterir() {
+        val container = (RuntimeEnvironment.getApplication() as KomutaApp).container
+        val fake = FakeMarauder()
+        container.marauder = MarauderSession(container.appScope, fake, MarauderTiming(idleGapMs = 10))
+        open(DeckScreen.Marauder)
+
+        fun waitText(text: String) {
+            val until = System.currentTimeMillis() + 5_000
+            while (rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isEmpty()) {
+                if (System.currentTimeMillis() > until) throw AssertionError("ekranda yok: $text\n" + rule.onRoot().printToString())
+                Thread.sleep(20)
+                settle(50)
+            }
+        }
+        fun tap(text: String) {
+            waitText(text)
+            rule.onAllNodesWithText(text, substring = true)[0].performClick()
+            settle()
+        }
+
+        tap("USB'den karta bağlan")
+        waitText("Marauder v1.22.0")
+        tap("ARAÇLAR")
+        press(DeckKey.Down) // ilk araç satırı
+        tap("Ağ yayınlarını dinle")
+        tap("SONUÇ")
+        waitText("Ev Agim")
+        tap("KAYIT")
+        waitText("sniffbeacon")
     }
 
     @Test

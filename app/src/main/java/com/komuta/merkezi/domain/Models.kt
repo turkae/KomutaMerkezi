@@ -46,6 +46,7 @@ enum class DeckScreen(val title: String) {
     FlipperIButton("İBUTTON (FLIPPER)"),
     FlipperGpio("PİNLER (FLIPPER)"),
     Devboard("WiFi GELİŞTİRME KARTI"),
+    Marauder("MARAUDER"),
     Terminal("TERMİNAL"),
     Inspect("CİHAZ İNCELEME"),
     Logs("SİSTEM GÜNLÜĞÜ"),
