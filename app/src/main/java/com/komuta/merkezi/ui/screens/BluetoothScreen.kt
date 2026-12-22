@@ -71,12 +71,14 @@ fun BluetoothScreen() {
     val state by c.bleRadar.state.collectAsState()
     val granted = rememberPermission { c.permissions.bluetoothGranted }
     var selected by remember { mutableIntStateOf(0) }
+    var showBonded by remember { mutableStateOf(false) }
     val angle = remember { Animatable(0f) }
     val devicesNow by rememberUpdatedState(state.devices)
     val listState = rememberLazyListState()
+    val bonded = remember(showBonded, granted) { if (granted) c.bleRadar.bondedDevices() else emptyList() }
 
-    DisposableEffect(granted) {
-        if (granted) c.bleRadar.start()
+    DisposableEffect(granted, showBonded) {
+        if (granted && !showBonded) c.bleRadar.start() else c.bleRadar.stop()
         onDispose { c.bleRadar.stop() }
     }
     LaunchedEffect(Unit) {
@@ -92,9 +94,12 @@ fun BluetoothScreen() {
 
     OnDeckKey { key ->
         when (key) {
-            DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, state.devices.size)
+            DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, if (showBonded) bonded.size else state.devices.size)
+            DeckKey.Right -> { showBonded = true; selected = 0 }
+            DeckKey.Left -> if (showBonded) { showBonded = false; selected = 0 } else deck.back()
             DeckKey.Ok -> {
-                if (!granted) deck.permissionRequester?.invoke()
+                if (showBonded) { /* bilgi amaçlı liste: bağlanma Flipper/Uygulama Yöneticisi üzerinden */ }
+                else if (!granted) deck.permissionRequester?.invoke()
                 else if (state.scanning) c.bleRadar.stop() else c.bleRadar.start()
             }
             else -> {}
@@ -102,7 +107,24 @@ fun BluetoothScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        ScreenHeader("BLUETOOTH", if (state.scanning) "TARANIYOR" else "DURDU", Cd.Cyan)
+        ScreenHeader(if (showBonded) "BLUETOOTH · KAYITLI CİHAZLAR" else "BLUETOOTH", if (showBonded) "${bonded.size} CİHAZ" else if (state.scanning) "TARANIYOR" else "DURDU", Cd.Cyan)
+        if (showBonded) {
+            if (!granted) PermissionNotice("Bluetooth")
+            else if (bonded.isEmpty()) Notice("Telefonda eşleşmiş Bluetooth cihazı yok", Cd.TextDim)
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                itemsIndexed(bonded) { i, d ->
+                    Column(
+                        Modifier.fillMaxWidth().background(if (i == selected) Cd.Amber.copy(alpha = 0.14f) else Color(0xFF0B1A24), RoundedCornerShape(3.dp))
+                            .clickable(remember { MutableInteractionSource() }, null) { selected = i }.padding(6.dp),
+                    ) {
+                        Text(d.name, style = hudText(11, Cd.Cyan, FontWeight.Bold, mono = true))
+                        Text("${d.address}  ·  ${d.typeLabel}", style = hudText(9, Cd.TextDim, mono = true))
+                    }
+                }
+            }
+            KeyHint("↑↓ seç · ◀ taramaya dön")
+            return@Column
+        }
         Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(112.dp)) {
                 val r = size.minDimension / 2f
@@ -148,7 +170,7 @@ fun BluetoothScreen() {
         LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             itemsIndexed(state.devices) { i, d -> BleRow(d, i == selected) { selected = i } }
         }
-        KeyHint("↑↓ seç · OK tarama aç/kapa · mesafe RSSI tahmini")
+        KeyHint("↑↓ seç · OK tarama aç/kapa · SAĞ kayıtlı cihazlar")
     }
 }
 

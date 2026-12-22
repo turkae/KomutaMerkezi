@@ -25,6 +25,8 @@ data class BleDevice(
     val manufacturerId: Int?,
 )
 
+data class BondedBleDevice(val name: String, val address: String, val typeLabel: String)
+
 data class BleRadarState(
     val devices: List<BleDevice> = emptyList(),
     val scanning: Boolean = false,
@@ -37,6 +39,28 @@ data class BleRadarState(
 class BleRadar(private val context: Context, private val log: LogBus) {
     private val adapter: BluetoothAdapter? =
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+
+    /** Telefonla eşleşmiş (kayıtlı) tüm Bluetooth cihazları — yalnızca bilgi amaçlı liste. */
+    fun bondedDevices(): List<BondedBleDevice> = try {
+        adapter?.bondedDevices.orEmpty().map { d ->
+            val type = when (d.bluetoothClass?.deviceClass) {
+                android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET,
+                android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES -> "Kulaklık"
+                android.bluetooth.BluetoothClass.Device.PHONE_SMART -> "Telefon"
+                android.bluetooth.BluetoothClass.Device.WEARABLE_WRIST_WATCH -> "Akıllı Saat"
+                android.bluetooth.BluetoothClass.Device.COMPUTER_LAPTOP -> "Bilgisayar"
+                android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO -> "Araç"
+                else -> when (d.type) {
+                    android.bluetooth.BluetoothDevice.DEVICE_TYPE_LE -> "BLE Cihaz"
+                    android.bluetooth.BluetoothDevice.DEVICE_TYPE_CLASSIC -> "Klasik BT"
+                    else -> "Cihaz"
+                }
+            }
+            BondedBleDevice(d.name ?: "Bilinmeyen", d.address, type)
+        }.sortedBy { it.name.lowercase() }
+    } catch (_: SecurityException) {
+        emptyList()
+    }
 
     private val _state = MutableStateFlow(BleRadarState())
     val state: StateFlow<BleRadarState> = _state.asStateFlow()

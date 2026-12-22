@@ -41,9 +41,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.komuta.merkezi.data.hardware.IrPreset
 import com.komuta.merkezi.data.hardware.TorchMode
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import com.komuta.merkezi.domain.DeckKey
 import com.komuta.merkezi.domain.DeckScreen
+import com.komuta.merkezi.ui.components.cyberdeck.BarMeter
 import com.komuta.merkezi.ui.components.cyberdeck.KeyHint
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
 import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
@@ -191,14 +198,23 @@ fun InfraredScreen() {
     val deck = LocalDeck.current
     val feedback = LocalFeedback.current
     val ir = c.infrared
-    val presets = ir.presets
+    val favorites by c.settings.irFavorites.collectAsState()
+    // Favoriler en üstte, sonra geri kalan hazır komutlar (sıra sabit kalsın diye orijinal index saklanır)
+    val favFirst = ir.presets.withIndex().sortedByDescending { it.value.name in favorites }
+    val presets = favFirst.map { it.value }
+    val presetOrigIndex = favFirst.map { it.index }
     val customIndex = presets.size
-    val rows = presets.size + 1 + (if (!ir.available) 1 else 0)
+    val sweepIndex = customIndex + 1
+    val openRemoteIndex = sweepIndex + 1
+    val rows = openRemoteIndex + 1
     var selected by remember { mutableIntStateOf(0) }
     var field by remember { mutableIntStateOf(0) }
     var addr by remember { mutableStateOf("04") }
     var cmd by remember { mutableStateOf("08") }
     var status by remember { mutableStateOf<String?>(null) }
+    var sweepJob by remember { mutableStateOf<Job?>(null) }
+    var sweepProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val scope = rememberCoroutineScope()
 
     fun parse(s: String) = s.toIntOrNull(16) ?: 0
     fun send(i: Int) {
@@ -209,44 +225,96 @@ fun InfraredScreen() {
         if (r.isSuccess) feedback.confirm() else feedback.reject()
     }
 
+    fun toggleFavorite() {
+        if (selected < presets.size) {
+            c.settings.toggleIrFavorite(presets[selected].name)
+            feedback.button()
+        }
+    }
+
+    /** "Toplu TV Kapat": yaygın marka güç kodlarını ~220ms arayla sırayla gönderir; ESC ile durur. */
+    fun startSweep() {
+        if (!ir.available) { feedback.reject(); status = "IR vericisi yok"; return }
+        if (sweepJob?.isActive == true) return
+        sweepJob = scope.launch {
+            val list = ir.universalPower
+            for ((i, p) in list.withIndex()) {
+                if (!isActive) break
+                sweepProgress = (i + 1) to list.size
+                ir.sendNec(p.address, p.command)
+                status = "GÖNDERİLİYOR ${i + 1}/${list.size}: ${p.name}"
+                delay(220)
+            }
+            sweepProgress = null
+            status = "TOPLU GÜÇ TAMAMLANDI (${list.size} kod)"
+            feedback.confirm()
+        }
+    }
+    fun stopSweep() {
+        sweepJob?.cancel(); sweepJob = null; sweepProgress = null
+        status = "DURDURULDU"
+    }
+
     OnDeckKey { key ->
+        if (sweepProgress != null) {
+            if (key == DeckKey.Esc) stopSweep()
+            return@OnDeckKey
+        }
         when (key) {
             DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, rows)
             DeckKey.Left -> if (selected == customIndex) field = 0
             DeckKey.Right -> if (selected == customIndex) field = 1
-            DeckKey.Ok, DeckKey.Enter -> when {
-                selected == presets.size + 1 -> deck.navigate(DeckScreen.Remote)
+            DeckKey.Ok, DeckKey.Enter -> when (selected) {
+                sweepIndex -> startSweep()
+                openRemoteIndex -> deck.navigate(DeckScreen.Remote)
                 else -> { send(selected); deck.setKeyboardFocus(false) }
             }
             DeckKey.Backspace -> if (selected == customIndex) { if (field == 0) addr = addr.dropLast(1) else cmd = cmd.dropLast(1) }
-            is DeckKey.Text -> if (selected == customIndex) {
-                val ch = key.value.uppercase().firstOrNull()
-                if (ch != null && (ch in '0'..'9' || ch in 'A'..'F')) {
-                    deck.setKeyboardFocus(true)
-                    if (field == 0) addr = (addr + ch).takeLast(2) else cmd = (cmd + ch).takeLast(2)
+            is DeckKey.Text -> when {
+                selected == customIndex -> {
+                    val ch = key.value.uppercase().firstOrNull()
+                    if (ch != null && (ch in '0'..'9' || ch in 'A'..'F')) {
+                        deck.setKeyboardFocus(true)
+                        if (field == 0) addr = (addr + ch).takeLast(2) else cmd = (cmd + ch).takeLast(2)
+                    }
                 }
+                key.value == "f" || key.value == "F" -> toggleFavorite()
             }
             else -> {}
         }
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ScreenHeader("KIZILÖTESİ (IR)", if (ir.available) "VERİCİ HAZIR" else "VERİCİ YOK")
+        ScreenHeader("KIZILÖTESİ (IR)", "${if (ir.available) "VERİCİ HAZIR" else "VERİCİ YOK"}  ★${favorites.size}")
         if (!ir.available) Notice("Bu cihazda IR vericisi yok. Kayıtlı .ir dosyalarını Flipper Zero ile tetikleyebilirsiniz.", Cd.Amber)
-        val entries = buildList {
-            presets.forEach { add(MenuEntry(it.name, "0x%02X/0x%02X".format(it.address, it.command), ir.available)) }
-            add(MenuEntry("Özel NEC kodu", "ADRES ${addr.padStart(2, '0')} KOMUT ${cmd.padStart(2, '0')}", ir.available))
-            if (!ir.available) add(MenuEntry("Flipper Kumanda'yı Aç", null, true))
-        }
-        MenuList(entries, selected, Modifier.weight(1f), { selected = it }, { i -> selected = i; if (i == presets.size + 1) deck.navigate(DeckScreen.Remote) else send(i) })
-        if (selected == customIndex) {
-            Row(Modifier.fillMaxWidth().border(0.8.dp, Cd.Amber).padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Text("ADRES: ${addr.padStart(2, '0')}${if (field == 0) "▌" else ""}", style = hudText(11, if (field == 0) Cd.Amber else Cd.TextDim, mono = true))
-                Text("KOMUT: ${cmd.padStart(2, '0')}${if (field == 1) "▌" else ""}", style = hudText(11, if (field == 1) Cd.Amber else Cd.TextDim, mono = true))
+        if (sweepProgress != null) {
+            val (done, total) = sweepProgress!!
+            Notice("TOPLU TV KAPAT çalışıyor: $done/$total\nESC ile durdurun", Cd.Cyan)
+            BarMeter(done.toFloat() / total, Cd.Cyan, Modifier.fillMaxWidth())
+        } else {
+            val entries = buildList {
+                presets.forEach { add(MenuEntry((if (it.name in favorites) "★ " else "") + it.name, "0x%02X/0x%02X".format(it.address, it.command), ir.available)) }
+                add(MenuEntry("Özel NEC kodu", "ADRES ${addr.padStart(2, '0')} KOMUT ${cmd.padStart(2, '0')}", ir.available))
+                add(MenuEntry("Toplu TV Kapat", "${ir.universalPower.size} marka", ir.available))
+                add(MenuEntry("Flipper Kumanda'yı Aç"))
+            }
+            MenuList(entries, selected, Modifier.weight(1f), { selected = it }, { i ->
+                selected = i
+                when (i) {
+                    sweepIndex -> startSweep()
+                    openRemoteIndex -> deck.navigate(DeckScreen.Remote)
+                    else -> send(i)
+                }
+            })
+            if (selected == customIndex) {
+                Row(Modifier.fillMaxWidth().border(0.8.dp, Cd.Amber).padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Text("ADRES: ${addr.padStart(2, '0')}${if (field == 0) "▌" else ""}", style = hudText(11, if (field == 0) Cd.Amber else Cd.TextDim, mono = true))
+                    Text("KOMUT: ${cmd.padStart(2, '0')}${if (field == 1) "▌" else ""}", style = hudText(11, if (field == 1) Cd.Amber else Cd.TextDim, mono = true))
+                }
             }
         }
         status?.let { MonoLine(it, if (it.startsWith("HATA") || it.contains("yok")) Cd.Red else Cd.Green, 9) }
-        KeyHint("OK gönder · özel kodda ◀▶ alan · hex tuşları")
+        KeyHint(if (sweepProgress != null) "ESC durdur" else "OK gönder · F favori · özel kodda ◀▶ alan · hex tuşları")
     }
 }
 

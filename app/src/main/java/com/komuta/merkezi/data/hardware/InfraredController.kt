@@ -20,6 +20,26 @@ class InfraredController(context: Context, private val log: LogBus) {
         IrPreset("TV Güç (Sony NEC benzeri)", 0x10, 0x15),
     )
 
+    /**
+     * "Toplu TV Kapat": yaygın marka güç açma/kapama NEC kodlarını sırayla gönderir (klasik "evrensel kapatıcı"
+     * anahtarlık cihazlarıyla aynı mantık — yalnızca IR güç tuşu, ağ/veri erişimi yok). Kodlar yaygın NEC
+     * adres/komut çiftleridir; marka/modele göre çalışmayabilir, bu normaldir.
+     */
+    val universalPower = listOf(
+        IrPreset("Samsung", 0x07, 0x02),
+        IrPreset("LG", 0x04, 0x08),
+        IrPreset("Sony (NEC benzeri)", 0x10, 0x15),
+        IrPreset("Toshiba", 0x40, 0x12),
+        IrPreset("Sharp", 0x5A, 0x3D),
+        IrPreset("Panasonic", 0x40, 0x0C),
+        IrPreset("Philips", 0x00, 0x0C),
+        IrPreset("JVC", 0x03, 0x0C),
+        IrPreset("Hitachi", 0x01, 0x13),
+        IrPreset("Vestel / Beko (genel)", 0x07, 0x00),
+        IrPreset("Grundig / Arçelik (genel)", 0x7C, 0x19),
+        IrPreset("Philco / Daewoo (genel)", 0x02, 0x00),
+    )
+
     /** NEC protokolü: 9ms başlık + 4.5ms boşluk, 32 bit (adres, ~adres, komut, ~komut; LSB önce). */
     fun necPattern(address: Int, command: Int): IntArray {
         val pattern = ArrayList<Int>()

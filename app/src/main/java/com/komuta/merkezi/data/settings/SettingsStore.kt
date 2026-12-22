@@ -70,4 +70,14 @@ class SettingsStore(context: Context) {
     var snakeHighScore: Int
         get() = prefs.getInt("snake_hi", 0)
         set(v) { prefs.edit().putInt("snake_hi", v).apply() }
+
+    private val _irFavorites = MutableStateFlow(prefs.getStringSet("ir_favorites", emptySet())?.toSet() ?: emptySet())
+    /** Favori işaretlenmiş IR komut adları. */
+    val irFavorites: StateFlow<Set<String>> = _irFavorites.asStateFlow()
+    fun toggleIrFavorite(name: String) {
+        val cur = _irFavorites.value
+        val next = if (name in cur) cur - name else cur + name
+        _irFavorites.value = next
+        prefs.edit().putStringSet("ir_favorites", next).apply()
+    }
 }
