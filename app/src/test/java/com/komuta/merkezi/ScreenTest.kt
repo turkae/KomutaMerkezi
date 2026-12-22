@@ -154,7 +154,7 @@ class ScreenTest {
     fun solTusKullanmayanEkranlarGeriDoner() {
         val own = setOf(
             DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Apps,
-            DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth,
+            DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth, DeckScreen.FlipperControl,
             DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
         )
         for (s in DeckScreen.entries - own) {

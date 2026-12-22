@@ -112,6 +112,7 @@ fun FlipperManagerScreen() {
     // (etiket, ayrıntı, eylem)
     val actions: List<Triple<String, String?, () -> Unit>> = buildList {
         if (ready) {
+            add(Triple("Kontrol Merkezi (Araçlar)", "TÜRKÇE", { deck.navigate(DeckScreen.FlipperControl) }))
             add(Triple("Flipper Ekranı (Canlı Kumanda)", "EKRAN", { deck.navigate(DeckScreen.FlipperLive) }))
             add(Triple("Dosya Gezgini (SD Kart)", null, { deck.navigate(DeckScreen.FlipperFiles) }))
             add(Triple("Yüklü Uygulamalar (.fap)", null, { deck.navigate(DeckScreen.FlipperApps) }))
