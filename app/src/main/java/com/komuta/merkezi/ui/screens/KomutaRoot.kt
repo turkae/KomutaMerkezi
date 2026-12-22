@@ -421,7 +421,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                             translationX = (vw / 2f - zx * vw * zoom).coerceIn(minOf(vw - vw * zoom, 0f), 0f)
                             val winH = if (land) vh * (split - TOP_CROP - BOT_CROP) / ART_H else vh
                             val tcp = if (land) vh * TOP_CROP / ART_H else 0f
-                            val tz = (winH / 2f + tcp - zy * vh * zoom).coerceIn(minOf(winH + tcp - vh * zoom, 0f), 0f)
+                            val contentH = if (land) vh * split / ART_H else vh
+                            val tz = (winH / 2f + tcp - zy * vh * zoom).coerceIn(minOf(winH + tcp - contentH * zoom, 0f), 0f)
                             // yatayda sahnenin yalnızca üst 1185 birimi görünür: zoom yokken kaydırma sıfır, yakınlaştıkça hedefe geçer
                             translationY = if (land) tz * ((zoom - 1f) / 0.3f).coerceIn(0f, 1f) else tz
                         },
@@ -539,7 +540,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                     }
                 }
                 }
-                if (land) ControlKeys(maxWidth, maxHeight, caseAnim.lid.value, phase, current, panel.value, vm, feedback, deckImage)
+                if (land) ControlKeys(maxWidth, maxHeight, caseAnim.lid.value, phase, current, panel.value, { vm.press(it) }, { vm.lockCase() }, { vm.toggleInspect() }, feedback)
             }
             if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f && LocalConfiguration.current.screenWidthDp <= LocalConfiguration.current.screenHeightDp) {
                 ZoomControlBar(
@@ -682,146 +683,5 @@ private fun PortraitTopFill(lockT: Float, dy: androidx.compose.ui.unit.Dp) {
             locked, androidx.compose.ui.unit.IntOffset(0, 0), androidx.compose.ui.unit.IntSize(locked.width, 6),
             androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(size.width.toInt(), h.toInt()), alpha = lockT.coerceIn(0f, 1f),
         )
-    }
-}
-
-/**
- * Yatay görünüm: kumanda tuşları panelsiz, doğrudan çantanın boş alanlarına dizilir.
- *  - Yön tuşları (D-Pad + OK): sol kenardaki boşluk
- *  - GERİ / HOME / KİLİTLE / CİHAZI İNCELE: ekranın altındaki menteşe arası orta şerit
- * Her parça cihaz resminden birebir kesilir (aynı metal görünüm) ve gerçek tuş mantığıyla çalışır.
- * Konumlar ve boyutlar ekranın genişlik/yüksekliğinden oranla hesaplanır. Kilit ekranında görünmez.
- */
-@Composable
-private fun ControlKeys(
-    sw: androidx.compose.ui.unit.Dp, sh: androidx.compose.ui.unit.Dp, lid: Float, phase: Phase, current: DeckScreen, panelProgress: Float,
-    vm: DeckViewModel, feedback: Feedback, deckImage: androidx.compose.ui.graphics.ImageBitmap,
-) {
-    if (lid <= 0.5f) return
-    val vis = (((lid - 0.5f) * 2f).coerceIn(0f, 1f)) * panelProgress.coerceIn(0f, 1f)
-    if (vis <= 0.01f) return
-    // ölçüler: çanta tüm genişliği kapladığı için konumlar ekran oranıdır
-    val dpad = minOf(sh * 0.165f, sw * 0.072f)
-    val b = minOf(sh * 0.085f, sw * 0.040f)
-    val rowCx = sw * 0.5025f
-    val rowCy = sh * 0.50f
-    val gap = b * 0.2f
-    val wide = b * 2.5f
-    val rowW = b * 3f + wide + gap * 3f
-    var x = rowCx - rowW / 2f
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = vis }) {
-        // ---- sol: yön tuşları ----
-        ArtPiece(135f, 1247f, 545f, 1657f, dpad, deckImage, CircleShape, Modifier.offset(sw * 0.010f, sh * 0.655f - dpad / 2f), art = true) { g ->
-            ArtDPad(g) { vm.press(it) }
-        }
-        // ---- orta şerit ----
-        val topY = rowCy - b / 2f
-        ArtPiece(758f, 1211f, 846f, 1299f, b, deckImage, CircleShape, Modifier.offset(x, topY), art = false) { g ->
-            ArtBackButton(g) { vm.press(DeckKey.Back) }
-        }
-        x += b + gap
-        ArtPiece(612f, 1372f, 772f, 1532f, b, deckImage, CircleShape, Modifier.offset(x, topY), art = true) { g ->
-            ArtHit(Modifier.disc(g, 692f, 1452f, 80f), round = true) { vm.press(DeckKey.Home) }
-        }
-        x += b + gap
-        ArtPiece(832f, 1372f, 992f, 1532f, b, deckImage, CircleShape, Modifier.offset(x, topY), art = true) { g ->
-            ArtHit(Modifier.disc(g, 912f, 1452f, 80f), round = true) { vm.lockCase() }
-        }
-        x += b + gap
-        val hh = wide * ((1883f - 1755f) / (755f - 372f))
-        ArtPiece(372f, 1755f, 755f, 1883f, wide, deckImage, RoundedCornerShape(wide * 0.03f), Modifier.offset(x, rowCy - hh / 2f), art = true) { g ->
-            if (phase != Phase.Running) {
-                Box(Modifier.rect(g, 372f, 1755f, 755f, 1883f).background(Color(0xCC07090D)))
-            } else if (current == DeckScreen.Inspect) {
-                Canvas(Modifier.rect(g, 372f, 1755f, 755f, 1883f)) { drawRect(Cd.Amber.copy(alpha = 0.35f), blendMode = BlendMode.Plus) }
-            }
-            ArtHit(Modifier.rect(g, 372f, 1755f, 755f, 1883f), round = false) {
-                if (phase == Phase.Running) vm.toggleInspect() else feedback.reject()
-            }
-        }
-    }
-}
-
-/**
- * Cihaz resminden (referans uzayı: l,t,r,b) kesilen, boyutu [w] olan gerçek bir tuş gibi görünen parça:
- * dipte oyuk yuva, kabartma kenar ışığı, gölge; basılınca tuş yuvaya çöker (küçülür, aşağı kayar, gölge söner, kenar amber yanar).
- * Basma durumu dokunmayı tüketmeden izlenir, içerideki gerçek tuş mantığı etkilenmez.
- */
-@Composable
-private fun ArtPiece(
-    l: Float, t: Float, r: Float, b: Float, w: androidx.compose.ui.unit.Dp, img: androidx.compose.ui.graphics.ImageBitmap,
-    shape: androidx.compose.ui.graphics.Shape, modifier: Modifier, art: Boolean, content: @Composable (StageGeo) -> Unit,
-) {
-    val scale = w / (r - l)
-    val g = StageGeo(scale * ART_W, scale * ART_H)
-    val h = g.y(b - t)
-    val pad = w * 0.07f
-    var down by remember { mutableStateOf(false) }
-    val p by animateFloatAsState(if (down) 1f else 0f, tween(if (down) 45 else 130), label = "keyPress")
-    val round = shape == CircleShape
-    Box(
-        modifier
-            .offset(-pad, -pad)
-            .size(w + pad * 2, h + pad * 2)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                    down = true
-                    waitForUpOrCancellation(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                    down = false
-                }
-            }
-            .drawBehind {
-                // oyuk yuva: koyu zemin, üst kenarda iç gölge, alt kenarda ince ışık
-                val rr = size.width / 2f
-                val rh = size.height / 2f
-                if (round) {
-                    drawCircle(Color(0xFF020304), rr, center)
-                    drawCircle(Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF3A3F47)), 0f, size.height), rr, center, style = Stroke(rr * 0.10f))
-                } else {
-                    drawRoundRect(Color(0xFF020304), Offset.Zero, size, androidx.compose.ui.geometry.CornerRadius(rh * 0.25f))
-                    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF000000), Color(0xFF3A3F47)), 0f, size.height), Offset.Zero, size, androidx.compose.ui.geometry.CornerRadius(rh * 0.25f), style = Stroke(rh * 0.12f))
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(w, h)
-                .graphicsLayer {
-                    val sc = 1f - 0.07f * p
-                    scaleX = sc; scaleY = sc
-                    translationY = 1.6.dp.toPx() * p
-                }
-                .shadow(7.dp * (1f - p) + 1.dp, shape)
-                .clip(shape),
-        ) {
-            Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(g.w, g.h).offset(-g.x(l), -g.y(t))) {
-                if (art) Canvas(Modifier.rect(g, l, t, r, b)) {
-                    val k = img.width / ART_W
-                    drawImage(
-                        img, androidx.compose.ui.unit.IntOffset((l * k).toInt(), (t * k).toInt()),
-                        androidx.compose.ui.unit.IntSize(((r - l) * k).toInt(), ((b - t) * k).toInt()),
-                        androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                        filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-                    )
-                }
-                content(g)
-            }
-            // kabartma: üstte parlak, altta koyu kenar; basılınca kararır ve amber yanar
-            Canvas(Modifier.fillMaxSize()) {
-                val sw = size.minDimension * 0.045f
-                val br = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.40f * (1f - p)), Color.Transparent, Color.Black.copy(alpha = 0.50f)), 0f, size.height,
-                )
-                if (round) drawCircle(br, size.minDimension / 2f - sw / 2f, center, style = Stroke(sw))
-                else drawRoundRect(br, Offset(sw / 2f, sw / 2f), Size(size.width - sw, size.height - sw), androidx.compose.ui.geometry.CornerRadius(size.height * 0.12f), style = Stroke(sw))
-                if (p > 0f) {
-                    drawRect(Color.Black.copy(alpha = 0.22f * p))
-                    if (round) drawCircle(Cd.Amber.copy(alpha = 0.9f * p), size.minDimension / 2f - sw, center, style = Stroke(sw * 1.6f), blendMode = BlendMode.Plus)
-                    else drawRoundRect(Cd.Amber.copy(alpha = 0.9f * p), Offset(sw, sw), Size(size.width - sw * 2, size.height - sw * 2), androidx.compose.ui.geometry.CornerRadius(size.height * 0.12f), style = Stroke(sw * 1.6f), blendMode = BlendMode.Plus)
-                }
-            }
-        }
     }
 }
