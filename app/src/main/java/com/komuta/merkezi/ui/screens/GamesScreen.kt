@@ -1,5 +1,7 @@
 package com.komuta.merkezi.ui.screens
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -161,6 +163,7 @@ fun GamesScreen() {
                 Text(
                     if (state == GameState.Over) "OYUN BİTTİ\nSKOR $score\nOK: TEKRAR" else "SNAKE\nOK / BOŞLUK: BAŞLAT",
                     style = hudText(14, Cd.Amber, FontWeight.Bold, glow = 0.8f, mono = true), textAlign = TextAlign.Center,
+                    modifier = Modifier.background(Color(0xE602060A), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
         }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -125,50 +127,54 @@ fun BluetoothScreen() {
             KeyHint("↑↓ seç · ◀ taramaya dön")
             return@Column
         }
-        Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(112.dp)) {
-                val r = size.minDimension / 2f
-                val ctr = center
-                // ızgara
-                for (i in 1..4) drawCircle(Cd.Cyan.copy(alpha = 0.45f), r * i / 4f, ctr, style = Stroke(if (i == 4) 2.2f else 1f))
-                drawLine(Cd.Cyan.copy(alpha = 0.35f), Offset(ctr.x - r, ctr.y), Offset(ctr.x + r, ctr.y), 1f)
-                drawLine(Cd.Cyan.copy(alpha = 0.35f), Offset(ctr.x, ctr.y - r), Offset(ctr.x, ctr.y + r), 1f)
-                // tarama kolu
-                if (state.scanning) {
-                    rotate(angle.value, ctr) {
-                        drawCircle(
-                            Brush.sweepGradient(
-                                0f to Color.Transparent, 0.80f to Color.Transparent, 1f to Cd.Cyan.copy(alpha = 0.55f), center = ctr,
-                            ),
-                            r, ctr,
-                        )
-                        drawLine(Cd.Cyan, ctr, Offset(ctr.x + r, ctr.y), 2f)
-                    }
-                }
-                // cihaz noktaları: açı = MAC'ten türetilmiş sabit; yarıçap = tahmini mesafe (log ölçek)
-                state.devices.forEachIndexed { i, d ->
-                    val a = Math.toRadians((d.address.hashCode().toLong() and 0x7FFFFFFF) % 360.0)
-                    val rr = (ln(1.0 + d.distanceM) / ln(1.0 + 20.0)).coerceIn(0.06, 0.96).toFloat() * r
-                    val p = ctr + Offset(cos(a).toFloat(), sin(a).toFloat()) * rr
-                    val sel = i == selected
-                    drawCircle((if (sel) Cd.Amber else Cd.Cyan).copy(alpha = 0.3f), if (sel) 8f else 6f, p)
-                    drawCircle(if (sel) Cd.Amber else Cd.Cyan, if (sel) 3.5f else 2.6f, p)
-                }
-            }
-            Icon(Icons.Filled.Bluetooth, null, tint = Cd.Cyan, modifier = Modifier.size(22.dp))
-        }
-        Text(
-            when {
-                !granted -> "İzin gerekli"
-                state.message != null -> state.message!!
-                state.devices.isEmpty() -> if (state.scanning) "Cihaz bekleniyor" else "Tarama durdu — OK ile başlat"
-                else -> "${state.devices.size} cihaz bulundu"
-            },
-            style = hudText(12, Cd.Cyan), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-        )
         if (!granted) PermissionNotice("Bluetooth taraması")
-        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            itemsIndexed(state.devices) { i, d -> BleRow(d, i == selected) { selected = i } }
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(112.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(112.dp)) {
+                        val r = size.minDimension / 2f
+                        val ctr = center
+                        // ızgara
+                        for (i in 1..4) drawCircle(Cd.Cyan.copy(alpha = 0.45f), r * i / 4f, ctr, style = Stroke(if (i == 4) 2.2f else 1f))
+                        drawLine(Cd.Cyan.copy(alpha = 0.35f), Offset(ctr.x - r, ctr.y), Offset(ctr.x + r, ctr.y), 1f)
+                        drawLine(Cd.Cyan.copy(alpha = 0.35f), Offset(ctr.x, ctr.y - r), Offset(ctr.x, ctr.y + r), 1f)
+                        // tarama kolu
+                        if (state.scanning) {
+                            rotate(angle.value, ctr) {
+                                drawCircle(
+                                    Brush.sweepGradient(
+                                        0f to Color.Transparent, 0.80f to Color.Transparent, 1f to Cd.Cyan.copy(alpha = 0.55f), center = ctr,
+                                    ),
+                                    r, ctr,
+                                )
+                                drawLine(Cd.Cyan, ctr, Offset(ctr.x + r, ctr.y), 2f)
+                            }
+                        }
+                        // cihaz noktaları: açı = MAC'ten türetilmiş sabit; yarıçap = tahmini mesafe (log ölçek)
+                        state.devices.forEachIndexed { i, d ->
+                            val a = Math.toRadians((d.address.hashCode().toLong() and 0x7FFFFFFF) % 360.0)
+                            val rr = (ln(1.0 + d.distanceM) / ln(1.0 + 20.0)).coerceIn(0.06, 0.96).toFloat() * r
+                            val p = ctr + Offset(cos(a).toFloat(), sin(a).toFloat()) * rr
+                            val sel = i == selected
+                            drawCircle((if (sel) Cd.Amber else Cd.Cyan).copy(alpha = 0.3f), if (sel) 8f else 6f, p)
+                            drawCircle(if (sel) Cd.Amber else Cd.Cyan, if (sel) 3.5f else 2.6f, p)
+                        }
+                    }
+                    Icon(Icons.Filled.Bluetooth, null, tint = Cd.Cyan, modifier = Modifier.size(22.dp))
+                }
+                Text(
+                    when {
+                        !granted -> "İzin gerekli"
+                        state.message != null -> state.message!!
+                        state.devices.isEmpty() -> if (state.scanning) "Cihaz bekleniyor" else "Tarama durdu — OK ile başlat"
+                        else -> "${state.devices.size} cihaz bulundu"
+                    },
+                    style = hudText(10, Cd.Cyan), textAlign = TextAlign.Center, modifier = Modifier.width(112.dp),
+                )
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                itemsIndexed(state.devices) { i, d -> BleRow(d, i == selected) { selected = i } }
+            }
         }
         KeyHint("↑↓ seç · OK tarama aç/kapa · SAĞ kayıtlı cihazlar")
     }

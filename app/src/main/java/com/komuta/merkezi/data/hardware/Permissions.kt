@@ -23,6 +23,8 @@ class PermissionChecker(private val context: Context) {
             }
         PermissionGroup.WIFI ->
             buildList {
+                // Android 12+: tam konum, yaklaşık konumla birlikte istenmezse istek yok sayılabilir
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
                 add(Manifest.permission.ACCESS_FINE_LOCATION)
                 if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.NEARBY_WIFI_DEVICES)
             }

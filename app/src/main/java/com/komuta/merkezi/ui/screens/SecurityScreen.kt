@@ -114,7 +114,7 @@ fun SecurityScreen() {
         if (stage == PinStage.Menu) {
             when (key) {
                 DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, count)
-                DeckKey.Ok, DeckKey.Enter, DeckKey.Right, DeckKey.Left -> when (selected) {
+                DeckKey.Ok, DeckKey.Enter, DeckKey.Right -> when (selected) {
                     0 -> toggleBio()
                     1 -> testBio()
                     2 -> startPinFlow()

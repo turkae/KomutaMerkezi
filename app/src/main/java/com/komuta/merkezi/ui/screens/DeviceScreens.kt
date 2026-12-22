@@ -262,8 +262,9 @@ fun InfraredScreen() {
         }
         when (key) {
             DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, rows)
-            DeckKey.Left -> if (selected == customIndex) field = 0
+            DeckKey.Left -> if (selected == customIndex && field == 1) field = 0 else deck.back()
             DeckKey.Right -> if (selected == customIndex) field = 1
+            DeckKey.Esc -> deck.back()
             DeckKey.Ok, DeckKey.Enter -> when (selected) {
                 sweepIndex -> startSweep()
                 openRemoteIndex -> deck.navigate(DeckScreen.Remote)

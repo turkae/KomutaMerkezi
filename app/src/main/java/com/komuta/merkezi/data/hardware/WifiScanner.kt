@@ -33,6 +33,8 @@ data class WifiScanState(
 )
 
 /** Android WifiManager ile gerçek WiFi taraması: RSSI, kanal, güvenlik analizi. */
+private const val LOCATION_OFF = "Konum kapalı: Android WiFi ağlarını gizliyor. Hızlı ayarlardan Konum'u açıp OK ile tekrar tarayın"
+
 class WifiScanner(private val context: Context, private val log: LogBus) {
     private val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
     private val _state = MutableStateFlow(WifiScanState())
@@ -74,6 +76,10 @@ class WifiScanner(private val context: Context, private val log: LogBus) {
             _state.value = _state.value.copy(message = "WiFi kapalı - ayarlardan açın", wifiEnabled = false, scanning = false)
             return
         }
+        if (locationOff()) {
+            _state.value = _state.value.copy(message = LOCATION_OFF, wifiEnabled = true, scanning = false)
+            return
+        }
         start()
         val started = try { w.startScan() } catch (e: SecurityException) { false }
         if (started) {
@@ -84,6 +90,10 @@ class WifiScanner(private val context: Context, private val log: LogBus) {
             log.warn("WIFI", "Tarama kısıtlandı, önbellek okundu")
         }
     }
+
+    /** Konum kapalıyken Android WiFi tarama sonuçlarını hata vermeden boş döndürür. */
+    private fun locationOff(): Boolean = Build.VERSION.SDK_INT >= 28 &&
+        context.getSystemService(android.location.LocationManager::class.java)?.isLocationEnabled == false
 
     private fun publish(message: String?) {
         val w = wifi ?: return

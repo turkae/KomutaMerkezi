@@ -325,9 +325,12 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     LaunchedEffect(phase) { if (phase != Phase.Locked) pinZoom = false }
     var manual by remember { mutableStateOf<ZoomSpec?>(null) }
     LaunchedEffect(zoomLevel, keyboardFocus, phase) { manual = null }
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val baseSpec = when {
         phase == Phase.Locked && pinZoom -> ZoomSpec(2.6f, 560f / ART_W, 1040f / ART_H)
-        keyboardFocus -> ZoomSpec(1.65f, 0.5f, 0.43f)
+        // yatayda 1.28: hem ekranın tamamı (yazılan / çıktı) hem klavye görünür
+        keyboardFocus -> if (landscape) ZoomSpec(1.28f, 0.5f, 612f / ART_H) else ZoomSpec(1.5f, 0.5f, 0.43f)
         manualZoom && zoomLevel == 2 -> ZoomSpec(1.9f, 0.5f, 0.26f)
         manualZoom -> ZoomSpec(1.5f, 0.5f, 0.37f)
         else -> ZoomSpec(1f, 0.5f, 0.5f)

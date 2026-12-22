@@ -158,7 +158,7 @@ fun WifiScanScreen() {
             Text(filter + if (focus) "▌" else "", style = hudText(11, Cd.Amber, mono = true))
             if (filter.isEmpty() && !focus) Text("(yazmak için dokun)", style = hudText(9, Cd.TextDim, mono = true))
         }
-        if (!granted) PermissionNotice("WiFi taraması için konum / yakındaki cihazlar")
+        if (!granted) PermissionNotice("WiFi taraması için TAM konum / yakındaki cihazlar")
         state.message?.let { Notice(it, Cd.Amber) }
         if (granted && shown.isEmpty() && !state.scanning && state.message == null) {
             Text("Ağ bulunamadı. OK ile yeniden tara.", style = hudText(11, Cd.TextDim))
@@ -224,7 +224,7 @@ fun WifiChannelsScreen() {
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ScreenHeader("KANAL ANALİZİ", if (state.scanning) "TARANIYOR…" else "${nets.size} AĞ")
-        if (!granted) PermissionNotice("WiFi taraması için konum / yakındaki cihazlar")
+        if (!granted) PermissionNotice("WiFi taraması için TAM konum / yakındaki cihazlar")
         if (nets.isEmpty()) {
             Text("Veri yok — OK ile tara", style = hudText(11, Cd.TextDim))
         } else {

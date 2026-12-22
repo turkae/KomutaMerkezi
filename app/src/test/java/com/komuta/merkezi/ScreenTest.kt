@@ -1,0 +1,206 @@
+package com.komuta.merkezi
+
+import android.content.ComponentName
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.komuta.merkezi.audio.Feedback
+import com.komuta.merkezi.data.hardware.PermissionGroup
+import com.komuta.merkezi.domain.DeckKey
+import com.komuta.merkezi.domain.DeckScreen
+import com.komuta.merkezi.domain.Phase
+import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
+import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
+import com.komuta.merkezi.ui.components.cyberdeck.LocalFeedback
+import com.komuta.merkezi.ui.screens.CenterRouter
+import com.komuta.merkezi.ui.screens.DeckViewModel
+import com.komuta.merkezi.ui.theme.KomutaTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Her ekranı gerçek bileşenleriyle açar; tuşlara ve dokunulabilir her öğeye basar. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w800dp-h480dp-xhdpi")
+class ScreenTest {
+    // Test etkinliğini yalnız testte kaydeder; APK'ye ek etkinlik girmez
+    @get:Rule(order = 0)
+    val activity = object : TestWatcher() {
+        override fun starting(description: Description) {
+            val app = RuntimeEnvironment.getApplication()
+            shadowOf(app.packageManager).addActivityIfNotPresent(ComponentName(app.packageName, ComponentActivity::class.java.name))
+        }
+    }
+
+    @get:Rule(order = 1)
+    val rule = createComposeRule()
+
+    private lateinit var vm: DeckViewModel
+
+    private fun settle(ms: Long = 400) {
+        rule.mainClock.advanceTimeBy(ms)
+        shadowOf(Looper.getMainLooper()).idle()
+        rule.mainClock.advanceTimeByFrame()
+    }
+
+    @Before
+    fun setUp() {
+        rule.mainClock.autoAdvance = false
+        val container = (RuntimeEnvironment.getApplication() as KomutaApp).container
+        vm = DeckViewModel(container)
+        rule.setContent {
+            KomutaTheme {
+                val view = LocalView.current
+                val feedback = Feedback(view.context, view, container.sound, container.settings)
+                CompositionLocalProvider(LocalFeedback provides feedback, LocalContainer provides container, LocalDeck provides vm) {
+                    val stack by vm.stack.collectAsState()
+                    Box(Modifier.size(320.dp, 240.dp)) { key(stack.last()) { CenterRouter(stack.last()) } }
+                }
+            }
+        }
+        vm.finishBoot()
+        if (vm.phase.value == Phase.Permissions) vm.permissionsDone(true)
+        settle()
+    }
+
+    private fun press(k: DeckKey) {
+        vm.press(k)
+        settle(120)
+    }
+
+    private fun open(s: DeckScreen) {
+        vm.home()
+        if (vm.phase.value != Phase.Running) vm.finishBoot()
+        if (vm.phase.value == Phase.Permissions) vm.permissionsDone(true)
+        if (s != DeckScreen.Home) vm.navigate(s)
+        settle()
+    }
+
+    private fun type(text: String) = text.forEach { press(DeckKey.Text(it.toString())) }
+
+    @Test
+    fun herEkranAcilirVeTuslaraBasilir() {
+        val keys = listOf(
+            DeckKey.Down, DeckKey.Down, DeckKey.Up, DeckKey.Right, DeckKey.Left, DeckKey.Ok, DeckKey.Enter,
+            DeckKey.Text("a"), DeckKey.Text("1"), DeckKey.Text(" "), DeckKey.Backspace,
+            DeckKey.Special("PGDN"), DeckKey.Special("DEL"), DeckKey.Chord("c"), DeckKey.Esc,
+        )
+        for (s in DeckScreen.entries) {
+            open(s)
+            for (k in keys) {
+                press(k)
+                if (vm.phase.value != Phase.Running) open(s)
+            }
+        }
+    }
+
+    @Test
+    fun herDokunulabilirOgeCalisir() {
+        var total = 0
+        for (s in DeckScreen.entries) {
+            open(s)
+            var i = 0
+            while (i < 40) {
+                open(s)
+                val nodes = rule.onAllNodes(hasClickAction())
+                if (i >= nodes.fetchSemanticsNodes().size) break
+                runCatching { nodes[i].performClick() }.onFailure { e ->
+                    if (e !is AssertionError) throw AssertionError("$s öğe $i: $e", e)
+                }
+                settle()
+                i++
+                total++
+            }
+        }
+        assertTrue("az öğe: $total", total > 60)
+    }
+
+    @Test
+    fun hicbirEkrandaSikisilmaz() {
+        for (s in DeckScreen.entries) {
+            for (exit in listOf(DeckKey.Back, DeckKey.Esc)) {
+                open(s)
+                var n = 0
+                while (vm.current != DeckScreen.Home && n < 4) { press(exit); n++ }
+                assertEquals("$s ekranından $exit ile çıkılamıyor", DeckScreen.Home, vm.current)
+            }
+        }
+    }
+
+    @Test
+    fun solTusKullanmayanEkranlarGeriDoner() {
+        val own = setOf(
+            DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Apps,
+            DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth,
+            DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
+        )
+        for (s in DeckScreen.entries - own) {
+            open(s)
+            press(DeckKey.Left)
+            assertEquals("$s ekranında ◀ tepkisiz", DeckScreen.Home, vm.current)
+        }
+    }
+
+    @Test
+    fun tamKonumYaklasikKonumlaBirlikteIstenir() {
+        val checker = (RuntimeEnvironment.getApplication() as KomutaApp).container.permissions
+        for (g in PermissionGroup.entries) {
+            val list = checker.permissionsFor(g)
+            if (android.Manifest.permission.ACCESS_FINE_LOCATION in list) {
+                assertTrue("$g: $list", android.Manifest.permission.ACCESS_COARSE_LOCATION in list)
+            }
+        }
+    }
+
+    @Test
+    fun hesapMakinesiHesaplar() {
+        open(DeckScreen.Calculator)
+        type("12+3*4")
+        press(DeckKey.Enter)
+        rule.onAllNodesWithText("24")[0].assertExists()
+    }
+
+    @Test
+    fun terminalKomutCalistirir() {
+        open(DeckScreen.Terminal)
+        type("yardim")
+        press(DeckKey.Enter)
+        rule.onNode(hasText("flipper  fener ac|kapat", substring = true)).assertExists()
+    }
+
+    @Test
+    fun anaMenuKisayollariDogruEkraniAcar() {
+        val map = mapOf(
+            "t" to DeckScreen.Terminal, "f" to DeckScreen.Torch, "j" to DeckScreen.Calculator, "m" to DeckScreen.Notepad,
+            "w" to DeckScreen.WifiMenu, "b" to DeckScreen.Bluetooth, "n" to DeckScreen.Rfid, "u" to DeckScreen.FlipperManager,
+        )
+        for ((k, target) in map) {
+            open(DeckScreen.Home)
+            press(DeckKey.Text(k))
+            assertEquals(target, vm.current)
+        }
+    }
+}

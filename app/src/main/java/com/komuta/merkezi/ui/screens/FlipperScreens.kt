@@ -184,42 +184,41 @@ fun FlipperManagerScreen() {
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ScreenHeader("FLIPPER ZERO", if (ready) "BAĞLI" else "BAĞLI DEĞİL")
+        // Ekran küçük (320x208): üstteki bilgi kısa tutulur ki düğmeler ve cihaz listesi hep görünsün
         when {
             ready -> {
-                Text("● ${conn.deviceName ?: "Flipper"}", style = hudText(12, Cd.Green, mono = true))
                 val i = info
-                MonoLine("DONANIM  ${i?.hardwareName ?: "—"} ${i?.hardwareModel ?: ""} v${i?.hardwareVersion ?: "—"}", Cd.Text, 9)
-                MonoLine("YAZILIM  ${i?.firmwareVersion ?: "—"} ${i?.firmwareOrigin ?: ""}", Cd.Text, 9)
+                MonoLine("● ${conn.deviceName ?: "Flipper"}  ·  ${i?.hardwareModel ?: ""} v${i?.hardwareVersion ?: "—"}", Cd.Green, 10)
                 MonoLine(
-                    "PİL      ${i?.batteryPercent?.let { "%$it" } ?: "—"}${i?.batteryState?.let { " ($it)" } ?: ""}   RADYO ${i?.radioStack ?: "—"}",
-                    Cd.Cyan, 9,
+                    "YAZILIM ${i?.firmwareVersion ?: "—"} ${i?.firmwareOrigin ?: ""}  ·  PİL ${i?.batteryPercent?.let { "%$it" } ?: "—"}${i?.batteryState?.let { " ($it)" } ?: ""}",
+                    Cd.Text, 9,
                 )
                 MonoLine(
-                    if (i?.sdPresent == true) "SD KART  ${(i.sdFree ?: 0) / 1_048_576}/${(i.sdTotal ?: 0) / 1_048_576} MB boş" else "SD KART  yok / okunamadı",
+                    (if (i?.sdPresent == true) "SD ${(i.sdFree ?: 0) / 1_048_576}/${(i.sdTotal ?: 0) / 1_048_576} MB boş" else "SD yok / okunamadı") +
+                        "  ·  RADYO ${i?.radioStack ?: "—"}",
                     Cd.Amber, 9,
                 )
                 if (i == null) MonoLine("BİLGİ OKUNAMADI: ${infoErr ?: "okunuyor…"}", Cd.Red, 8)
-                MonoLine("TRAFİK   gönderilen ${counts.first}B · alınan ${counts.second}B", Cd.TextDim, 8)
             }
             conn.status == FlipperStatus.BONDING -> Notice("EŞLEŞME: ${conn.message}\n(Flipper'daki 6 haneli kodu telefon penceresine girin)", Cd.Cyan)
             busy -> Notice("${conn.status.name}: ${conn.message ?: "Bağlanıyor…"}", Cd.Cyan)
             conn.status == FlipperStatus.ERROR -> Notice("HATA: ${conn.message}", Cd.Red)
-            else -> Notice(
-                "BAĞLI DEĞİL - Flipper Zero Bekleniyor\nEN KESİN YOL: Flipper'ı USB-C kablosuyla telefona takın; listede (USB) çıkar, seçin ve izni verin.\nBLE: Flipper'da Ayarlar > Bluetooth AÇIK olsun (başka cihaza bağlı olmasın).",
-                Cd.Amber,
-            )
+            !granted -> PermissionNotice("Bluetooth taraması ve bağlantısı")
+            scan.devices.isEmpty() -> Notice("Flipper'ı USB-C ile takın veya Flipper'da Ayarlar > Bluetooth'u açın.", Cd.Amber)
+            else -> MonoLine("Listeden Flipper'ınızı seçin", Cd.Amber, 10)
         }
-        if (!granted) PermissionNotice("Bluetooth taraması ve bağlantısı")
-        else if (!btOn && !busy && !ready) MonoLine("Telefonun Bluetooth'u kapalı", Cd.Red, 9)
-        if (scan.scanning && !busy && !ready) MonoLine("Aranıyor… BLE'de ${scan.bleSeen} cihaz görüldü, USB yoklanıyor", Cd.TextDim, 9)
-        scan.message?.let { MonoLine(it, Cd.Red, 9) }
+        if (!ready && !busy) {
+            if (!btOn && granted) MonoLine("Telefonun Bluetooth'u kapalı", Cd.Red, 9)
+            else if (scan.scanning) MonoLine("Aranıyor… BLE: ${scan.bleSeen} cihaz · USB yoklanıyor", Cd.TextDim, 9)
+            scan.message?.let { MonoLine(it, Cd.Red, 9) }
+        }
         MenuList(
             actions.map { MenuEntry(it.first, it.second) },
             selected, Modifier.weight(1f), { selected = it }, { i -> selected = i; actions[i].third() },
         )
-        if (!ready) trail.takeLast(3).forEach { MonoLine(it, Cd.TextDim, 8) }
+        if (!ready && note == null) trail.takeLast(1).forEach { MonoLine(it, Cd.TextDim, 8) }
         note?.let { MonoLine(it, if (noteBad) Cd.Red else Cd.Green, 9) }
-        KeyHint("↑↓ seç · OK uygula · Flipper'da PIN çıkarsa telefona girin")
+        KeyHint(if (ready) "↑↓ seç · OK uygula · TX ${counts.first}B / RX ${counts.second}B" else "↑↓ seç · OK uygula · PIN çıkarsa telefona girin")
     }
 }
 
@@ -353,7 +352,7 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
         val v = viewer
         if (v != null) {
             when (key) {
-                DeckKey.Left -> closeViewer()
+                DeckKey.Left, DeckKey.Esc -> closeViewer()
                 DeckKey.Up, DeckKey.Down -> when (v) {
                     is Viewer.TextView -> scroll = (scroll + if (key == DeckKey.Down) 1 else -1).coerceIn(0, (v.lines.size - 1).coerceAtLeast(0))
                     is Viewer.IrView -> selected = moveSelection(key, selected, v.buttons.size)
@@ -370,7 +369,7 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
                 else if (listing is Listing.Failed) reload++
                 else files.getOrNull(selected)?.let { if (it.isDirectory) path = "$path/${it.name}" else openFile(it) }
             }
-            DeckKey.Left ->
+            DeckKey.Left, DeckKey.Esc ->
                 if (path != rootPath && path.contains('/')) path = path.substringBeforeLast('/') else deck.back()
             DeckKey.Right -> if (irMode) deck.navigate(DeckScreen.Infrared)
             else -> {}
@@ -451,12 +450,14 @@ private fun decodeFlipperFrame(f: FlipperScreenFrame): ImageBitmap? {
 @Composable
 fun FlipperLiveScreen() {
     val c = LocalContainer.current
+    val deck = LocalDeck.current
     val feedback = LocalFeedback.current
     val conn by c.flipper.connection.collectAsState()
     val ready = conn.status == FlipperStatus.READY
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     var longArmed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
+    var streamNote by remember { mutableStateOf<String?>(null) }
     var pressed by remember { mutableIntStateOf(-1) }
     val queue = remember { Channel<Pair<Int, Boolean>>(8, BufferOverflow.DROP_OLDEST) }
     val scope = rememberCoroutineScope()
@@ -465,34 +466,31 @@ fun FlipperLiveScreen() {
     // İlk kare birkaç saniyede gelmezse (Flipper kilitliyse ya da istek kaybolduysa) yeniden denenir;
     // sonsuza dek "Görüntü bekleniyor" yazısında kalınmaz.
     LaunchedEffect(ready) {
-        if (!ready) { frame = null; return@LaunchedEffect }
         frame = null
+        status = null
+        if (!ready) { streamNote = null; return@LaunchedEffect }
         var attempt = 0
-        while (isActive && ready) {
-            status = if (attempt == 0) "Ekran akışı başlatılıyor…" else "Görüntü gelmiyor, yeniden deneniyor ($attempt/3)…"
+        while (isActive && frame == null) {
+            streamNote = if (attempt == 0) "Ekran akışı başlatılıyor…" else "Görüntü gelmiyor, yeniden deneniyor ($attempt/3)…"
+            var error: String? = null
             try {
                 c.flipper.client.startScreenStream()
-                if (frame == null) status = "Görüntü bekleniyor…" else status = null
             } catch (e: Exception) {
-                status = "HATA: ${e.message}"
+                error = e.message
             }
-            val arrived = withTimeoutOrNull(5000) {
-                while (frame == null) delay(120)
-                true
-            }
-            if (arrived == true) {
-                status = null
-                break
-            }
+            withTimeoutOrNull(5000) { while (frame == null) delay(120) }
+            if (frame != null) break
             attempt++
             if (attempt > 3) {
-                status = "Görüntü gelmiyor: Flipper ekranı kilitli olabilir, bir uygulama (ör. Infrared/Dosyalar) açıksa GERİ ile Ana Menü'ye dönün, ya da Yönetici'den Bağlantıyı Kes + tekrar bağlanın"
-                break
+                streamNote = "Görüntü gelmiyor" + (error?.let { ": $it" } ?: "") +
+                    ". Yönetici'den Bağlantıyı Kes deyip yeniden bağlanın"
+                return@LaunchedEffect
             }
         }
+        streamNote = null
     }
     LaunchedEffect(Unit) {
-        c.flipper.client.screenFrames.collect { f -> decodeFlipperFrame(f)?.let { frame = it; if (status?.startsWith("Ekran") == true) status = null } }
+        c.flipper.client.screenFrames.collect { f -> decodeFlipperFrame(f)?.let { frame = it; streamNote = null } }
     }
     DisposableEffect(Unit) { onDispose { c.flipper.client.stopScreenStreamAsync() } }
 
@@ -524,7 +522,8 @@ fun FlipperLiveScreen() {
             DeckKey.Left -> send(FlipperRpc.InputKey.LEFT)
             DeckKey.Right -> send(FlipperRpc.InputKey.RIGHT)
             DeckKey.Ok, DeckKey.Enter -> send(FlipperRpc.InputKey.OK)
-            DeckKey.Esc -> send(FlipperRpc.InputKey.BACK)
+            DeckKey.Backspace -> send(FlipperRpc.InputKey.BACK)
+            DeckKey.Esc -> if (ready) send(FlipperRpc.InputKey.BACK) else deck.back()
             else -> {}
         }
     }
@@ -534,8 +533,9 @@ fun FlipperLiveScreen() {
         if (!ready) {
             Notice("BAĞLI DEĞİL - Flipper Zero Bekleniyor\nFlipper yöneticisinden bağlanın", Cd.Amber)
         } else {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(2f)
+                Modifier.aspectRatio(2f, matchHeightConstraintsFirst = true)
                     .background(Color(0xFF0A0600), RoundedCornerShape(4.dp))
                     .border(1.dp, Cd.Amber.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
                     .padding(2.dp),
@@ -553,24 +553,23 @@ fun FlipperLiveScreen() {
                     }
                 } else {
                     Text(
-                        status ?: "Görüntü bekleniyor…",
+                        streamNote ?: "Görüntü bekleniyor…",
                         style = hudText(10, Cd.Amber, mono = true),
                         modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
                         textAlign = TextAlign.Center,
                     )
                 }
             }
+            }
             // Ekran üstü tuşlar (dokunmayla ve D-pad ile aynı işi yapar)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 PadKey("◀", pressed == FlipperRpc.InputKey.LEFT, Modifier.weight(1f)) { send(FlipperRpc.InputKey.LEFT) }
                 PadKey("▲", pressed == FlipperRpc.InputKey.UP, Modifier.weight(1f)) { send(FlipperRpc.InputKey.UP) }
                 PadKey("▼", pressed == FlipperRpc.InputKey.DOWN, Modifier.weight(1f)) { send(FlipperRpc.InputKey.DOWN) }
                 PadKey("▶", pressed == FlipperRpc.InputKey.RIGHT, Modifier.weight(1f)) { send(FlipperRpc.InputKey.RIGHT) }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                PadKey("GERİ", pressed == FlipperRpc.InputKey.BACK, Modifier.weight(1f)) { send(FlipperRpc.InputKey.BACK) }
                 PadKey("OK", pressed == FlipperRpc.InputKey.OK, Modifier.weight(1f)) { send(FlipperRpc.InputKey.OK) }
-                PadKey(if (longArmed) "UZUN ●" else "UZUN", longArmed, Modifier.weight(1f)) { longArmed = !longArmed }
+                PadKey("GERİ", pressed == FlipperRpc.InputKey.BACK, Modifier.weight(1f)) { send(FlipperRpc.InputKey.BACK) }
+                PadKey("UZUN", longArmed, Modifier.weight(1f)) { longArmed = !longArmed }
             }
         }
         status?.let { MonoLine(it, if (it.startsWith("HATA")) Cd.Red else Cd.Cyan, 9) }

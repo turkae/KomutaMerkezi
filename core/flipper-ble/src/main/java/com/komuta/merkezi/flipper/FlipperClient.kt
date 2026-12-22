@@ -22,6 +22,7 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
 import com.komuta.merkezi.flipper.proto.FrameAssembler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -88,10 +89,14 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     private val _infoError = MutableStateFlow<String?>(null)
     /** Cihaz bilgisi okunamadıysa nedeni. */
     val infoError: StateFlow<String?> = _infoError.asStateFlow()
-    @Volatile private var handshaking = false
     private var usbAttempt = 0
     private var readyAttempt = 0
-    private val verifying = AtomicBoolean(false)
+    /** Süren bağlantı doğrulaması (ping). Yeni bağlantı kurulurken iptal edilir. */
+    private var verifyJob: Job? = null
+    /** Bildirim abonelikleri bu GATT üzerinde tamamlandı. */
+    @Volatile private var subscribed = false
+    private var cccdBusyRetries = 0
+    private var cccdAuthRetries = 0
 
     private val _events = MutableStateFlow<List<String>>(emptyList())
     /** Bağlantı adımlarının son kayıtları (teşhis için ekranda ve günlükte gösterilir). */
@@ -221,11 +226,12 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         assembler.reset()
         freeBuffer = DEFAULT_BUFFER
         _info.value = null
-        verifying.set(false)
-        handshaking = false
+        _frames.resetReplayCache()
     }
 
     private fun closeGatt() {
+        verifyJob?.cancel(); verifyJob = null
+        subscribed = false
         gatt?.let {
             try {
                 it.disconnect()
@@ -257,8 +263,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         closeUsb()
         freeBuffer = DEFAULT_BUFFER
         _info.value = null
-        verifying.set(false)
-        handshaking = false
+        _frames.resetReplayCache()
         _state.value = FlipperConnectionState(FlipperStatus.ERROR, targetName, target?.address ?: _state.value.address, message, canForget)
     }
 
@@ -439,16 +444,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             }
             timeoutJob?.cancel(); timeoutJob = null
             // RPC gerçekten yanıt veriyor mu? Yanıt yoksa bağlantıyı "hazır" saymadan yeniden dener
-            handshaking = true
-            val pingOk = try {
-                call(FlipperRpc.F_PING_REQUEST, FlipperRpc.pingBody(byteArrayOf(1, 2, 3)), 3000)
-                true
-            } catch (e: Exception) {
-                ev("ping yanıtsız: ${e.message} (TX ${_counts.value.first}B RX ${_counts.value.second}B)")
-                false
-            } finally {
-                handshaking = false
-            }
+            val pingOk = handshakePing(3000)
             if (!pingOk) {
                 if (usbAttempt < 2) {
                     usbAttempt++
@@ -540,6 +536,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                             delay(800) // Flipper şifreleme anahtarlarını kaydedene kadar kısa bekleme
                             if (userStopped || isReady) return@launch
                             val cur = gatt
+                            if (verifyJob?.isActive == true || subscribed) return@launch // Android yazmayı kendisi tamamladı
                             if (cur != null && cur === g && writeChar != null) {
                                 // Bağlantı ayakta: bildirimleri şimdi (şifreli kanalda) aç
                                 pendingCccd = ArrayDeque<BluetoothGattCharacteristic>().apply {
@@ -600,6 +597,10 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     private fun openGatt(device: BluetoothDevice, message: String) {
         closeGatt()
         discovering.set(false)
+        freeBuffer = DEFAULT_BUFFER
+        cccdBusyRetries = 0
+        cccdAuthRetries = 0
+        assembler.reset()
         _state.value = FlipperConnectionState(FlipperStatus.CONNECTING, targetName, device.address, message)
         armTimeout(25_000, "Flipper yanıt vermedi. Yakında ve Bluetooth açık mı? Başka bir cihaz (ör. resmi uygulama) bağlı olmasın")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
@@ -689,12 +690,15 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
                 val wasReady = isReady
-                failAllPending()
-                freeBuffer = DEFAULT_BUFFER
                 try { g.close() } catch (_: Exception) { }
                 if (gatt === g) gatt = null
                 writeChar = null; notifyChar = null; flowChar = null
+                verifyJob?.cancel(); verifyJob = null
+                subscribed = false
+                failAllPending()
+                freeBuffer = DEFAULT_BUFFER
                 _info.value = null
+                _frames.resetReplayCache()
                 if (userStopped) return
                 stepJob?.cancel()
                 assembler.reset()
@@ -734,7 +738,13 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 ev("bildirim yazımı reddedildi (GATT $status)")
                 val authIssue = status == 5 || status == 15 || status == 137 || status == 8
-                if (authIssue && !isBonded()) {
+                if (authIssue && isBonded() && cccdAuthRetries++ < 2) {
+                    // şifreleme henüz oturmadı: aynı aboneliği kısa süre sonra yeniden yaz
+                    val again = if (descriptor.characteristic.uuid == FlipperUuids.FLOW_CONTROL) flowChar else notifyChar
+                    if (again != null) pendingCccd.addFirst(again)
+                    stepJob?.cancel()
+                    stepJob = scope.launch { delay(1200); if (gatt === g) enableNextNotification(g) }
+                } else if (authIssue && !isBonded()) {
                     // Flipper şifreli kanal ister: Android eşleşmeyi başlatır; başlatmadıysa biz isteriz
                     _state.value = FlipperConnectionState(
                         FlipperStatus.BONDING, targetName, g.device.address,
@@ -788,6 +798,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     private fun enableNextNotification(g: BluetoothGatt) {
         val next = pendingCccd.removeFirstOrNull()
         if (next == null) {
+            subscribed = true
             val flow = flowChar
             if (flow != null && g.readCharacteristic(flow)) {
                 // onFlowRead -> becomeReady
@@ -822,7 +833,16 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             g.writeDescriptor(cccd)
         }
         if (!ok) {
-            if (next === notifyChar) fail("Bildirimler açılamadı", true) else enableNextNotification(g)
+            // GATT meşgul (ör. eşleşme sonrası Android yazmayı kendisi yineliyor): biraz bekleyip yeniden dene
+            if (cccdBusyRetries++ < 8) {
+                pendingCccd.addFirst(next)
+                stepJob?.cancel()
+                stepJob = scope.launch { delay(500); if (gatt === g && !isReady) enableNextNotification(g) }
+            } else if (next === notifyChar) {
+                fail("Bildirimler açılamadı", true)
+            } else {
+                enableNextNotification(g)
+            }
         }
     }
 
@@ -841,39 +861,20 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     private fun becomeReady(alreadyVerified: Boolean = false) {
         stepJob?.cancel()
         if (alreadyVerified) {
-            timeoutJob?.cancel(); timeoutJob = null
-            attempts = 0
-            readyAttempt = 0
-            assembler.reset()
-            ev("RPC oturumu hazır (MTU $mtu, tampon $freeBuffer)")
-            _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address ?: _state.value.address, "RPC oturumu hazır")
-            scope.launch { refreshInfo() }
+            markReady()
             return
         }
-        if (!verifying.compareAndSet(false, true)) return
+        if (verifyJob?.isActive == true) return
+        val g = gatt ?: return
         val dev = target
         _state.value = _state.value.copy(message = "Bağlantı doğrulanıyor (ping)")
-        handshaking = true
-        scope.launch {
+        verifyJob = scope.launch {
             assembler.reset()
-            val ok = try {
-                call(FlipperRpc.F_PING_REQUEST, FlipperRpc.pingBody(byteArrayOf(0x4B, 0x4D, 0x43)), 4000)
-                true
-            } catch (e: Exception) {
-                ev("ping yanıtsız: ${e.message} (TX ${_counts.value.first}B RX ${_counts.value.second}B)")
-                false
-            }
-            handshaking = false
-            verifying.set(false)
-            if (userStopped) return@launch
+            val ok = handshakePing(4000)
+            // Bu arada bağlantı koptuysa kopma işleyicisi devralmıştır
+            if (userStopped || gatt !== g) return@launch
             if (ok) {
-                timeoutJob?.cancel(); timeoutJob = null
-                attempts = 0
-                readyAttempt = 0
-                assembler.reset()
-                ev("RPC oturumu hazır (MTU $mtu, tampon $freeBuffer)")
-                _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address ?: _state.value.address, "RPC oturumu hazır")
-                scope.launch { refreshInfo() }
+                markReady()
             } else if (dev != null && readyAttempt < MAX_READY_RETRY) {
                 readyAttempt++
                 ev("bildirimler açık ama yanıt yok; GATT yeniden kuruluyor ($readyAttempt/$MAX_READY_RETRY)")
@@ -881,10 +882,13 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                     FlipperStatus.CONNECTING, targetName, dev.address,
                     "Bildirim akışı doğrulanamadı: yeniden bağlanılıyor ($readyAttempt/$MAX_READY_RETRY)",
                 )
-                closeGatt()
-                failAllPending()
-                delay(700)
-                if (!userStopped) openGatt(dev, "Yeniden bağlanılıyor ($readyAttempt/$MAX_READY_RETRY)")
+                retryJob?.cancel()
+                retryJob = scope.launch {
+                    failAllPending()
+                    closeGatt()
+                    delay(700)
+                    if (!userStopped) openGatt(dev, "Yeniden bağlanılıyor ($readyAttempt/$MAX_READY_RETRY)")
+                }
             } else {
                 fail(
                     "Flipper bağlandı ama yanıt vermiyor (bildirimler iletilmiyor). " +
@@ -893,6 +897,25 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 )
             }
         }
+    }
+
+    private fun markReady() {
+        timeoutJob?.cancel(); timeoutJob = null
+        attempts = 0
+        readyAttempt = 0
+        ev("RPC oturumu hazır (MTU $mtu, tampon $freeBuffer)")
+        _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address ?: _state.value.address, "RPC oturumu hazır")
+        scope.launch { refreshInfo() }
+    }
+
+    private suspend fun handshakePing(timeoutMs: Long): Boolean = try {
+        exchange(listOf(FlipperRpc.F_PING_REQUEST to FlipperRpc.pingBody(byteArrayOf(0x4B, 0x4D, 0x43))), timeoutMs)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ev("ping yanıtsız: ${e.message} (TX ${_counts.value.first}B RX ${_counts.value.second}B)")
+        false
     }
 
     private fun updateFlow(value: ByteArray) {
@@ -936,9 +959,13 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         writeMutex.withLock {
             var offset = 0
             while (offset < data.size) {
-                val end = minOf(data.size, offset + chunkSize)
+                if (flowChar != null && freeBuffer <= 0) waitForBuffer()
+                // Flipper'ın kalan tampon hakkını aşma: hak tam sıfırlanınca yeni bildirim gönderir
+                val limit = if (flowChar != null) minOf(chunkSize, freeBuffer.coerceAtLeast(1)) else chunkSize
+                val end = minOf(data.size, offset + limit)
                 val chunk = data.copyOfRange(offset, end)
-                waitForBuffer(chunk.size)
+                // Hak yazmadan ÖNCE düşülür: yenileme bildirimi yazma onayından önce gelebilir
+                freeBuffer = (freeBuffer - chunk.size).coerceAtLeast(0)
                 while (writeResults.tryReceive().isSuccess) { /* eski sonuçları temizle */ }
                 val started = if (Build.VERSION.SDK_INT >= 33) {
                     g.writeCharacteristic(c, chunk, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
@@ -952,7 +979,6 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 if (!started) throw IllegalStateException("BLE yazma başlatılamadı")
                 val result = withTimeout(4000) { writeResults.receive() }
                 if (result != BluetoothGatt.GATT_SUCCESS) throw IllegalStateException("BLE yazma hatası: $result")
-                freeBuffer = (freeBuffer - chunk.size).coerceAtLeast(0)
                 _counts.value = _counts.value.let { it.first + chunk.size to it.second }
                 _traffic.tryEmit(FlipperTraffic(true, chunk))
                 offset = end
@@ -960,14 +986,14 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         }
     }
 
-    /** Flipper'ın RX tamponunda [needed] bayt yer açılana dek bekler (en çok 2,5 sn; sonra yine de dener). */
-    private suspend fun waitForBuffer(needed: Int) {
-        if (flowChar == null || freeBuffer >= needed) return
+    /** Flipper tamponu boşalıp yeni hak bildirene dek bekler (en çok 5 sn; bildirim kaybolduysa yine de dener). */
+    private suspend fun waitForBuffer() {
         try {
-            withTimeout(2500) {
-                while (freeBuffer < needed) flowSignal.receive()
+            withTimeout(5000) {
+                while (freeBuffer <= 0) flowSignal.receive()
             }
         } catch (_: TimeoutCancellationException) {
+            ev("akış denetimi bildirimi gelmedi")
             freeBuffer = DEFAULT_BUFFER
         }
     }
@@ -976,7 +1002,12 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
      * Birden çok RPC isteğini tek yazmada gönderir ve her birinin (has_next zinciri dahil) tüm yanıt çerçevelerini toplar.
      */
     suspend fun callBatch(requests: List<Pair<Int, ByteArray>>, timeoutMs: Long = 10_000): List<List<RpcFrame>> {
-        if (!isReady && !handshaking) throw IllegalStateException("Flipper bağlı değil")
+        if (!isReady) throw IllegalStateException("Flipper bağlı değil")
+        return exchange(requests, timeoutMs)
+    }
+
+    /** [timeoutMs] toplam süre değil, iki yanıt çerçevesi arasındaki en uzun bekleme (büyük dizin/dosyalar kesilmesin). */
+    private suspend fun exchange(requests: List<Pair<Int, ByteArray>>, timeoutMs: Long): List<List<RpcFrame>> {
         val ids = requests.map { nextId.incrementAndGet() }
         val channels = ids.map { Channel<RpcFrame>(Channel.UNLIMITED) }
         ids.forEachIndexed { i, id -> pending[id] = channels[i] }
@@ -986,17 +1017,15 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 payload.write(FrameAssembler.delimit(FlipperRpc.request(ids[i], field, body)))
             }
             write(payload.toByteArray())
-            return withTimeout(timeoutMs) {
-                channels.map { channel ->
-                    val frames = ArrayList<RpcFrame>()
-                    while (true) {
-                        val frame = channel.receive()
-                        if (frame.status != 0) throw FlipperRpcException(frame.status)
-                        frames += frame
-                        if (!frame.hasNext) break
-                    }
-                    frames
+            return channels.map { channel ->
+                val frames = ArrayList<RpcFrame>()
+                while (true) {
+                    val frame = withTimeout(timeoutMs) { channel.receive() }
+                    if (frame.status != 0) throw FlipperRpcException(frame.status)
+                    frames += frame
+                    if (!frame.hasNext) break
                 }
+                frames
             }
         } catch (e: TimeoutCancellationException) {
             throw IllegalStateException("Flipper yanıt vermedi (zaman aşımı)")
@@ -1064,16 +1093,29 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         return FlipperRpc.parseReadData(call(FlipperRpc.F_STORAGE_READ_REQUEST, FlipperRpc.pathBody(path), 45_000))
     }
 
-    /** Uygulamayı başlatır; başka (RPC ile açılmış) uygulama açıksa önce kapatıp bir kez daha dener. */
+    /**
+     * Uygulamayı başlatır. Flipper'da başka bir uygulama açıksa önce onu kapatır: RPC ile açılmışsa
+     * app_exit, elle açılmışsa GERİ tuşlarıyla.
+     */
     suspend fun startApp(name: String, args: String = "") {
-        try {
-            call(FlipperRpc.F_APP_START_REQUEST, FlipperRpc.appStartBody(name, args))
+        val body = FlipperRpc.appStartBody(name, args)
+        suspend fun tryStart(): FlipperRpcException? = try {
+            call(FlipperRpc.F_APP_START_REQUEST, body)
+            null
         } catch (e: FlipperRpcException) {
             if (e.status != 17 && e.status != 4) throw e
-            runCatching { call(FlipperRpc.F_APP_EXIT_REQUEST) }
-            delay(600)
-            call(FlipperRpc.F_APP_START_REQUEST, FlipperRpc.appStartBody(name, args))
+            e
         }
+        var busy = tryStart() ?: return
+        exitApp()
+        delay(600)
+        busy = tryStart() ?: return
+        repeat(4) {
+            pressKey(FlipperRpc.InputKey.BACK)
+            delay(350)
+            busy = tryStart() ?: return
+        }
+        throw busy
     }
 
     /** Flipper'da RPC ile açılmış uygulamayı arka planda kapatır (ekrandan çıkarken). */
@@ -1098,12 +1140,20 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         )
     }
 
+    /** Akış zaten açıksa kapatıp yeniden açar: Flipper yeni akışta geçerli ekranı hemen gönderir. */
     suspend fun startScreenStream() {
-        call(FlipperRpc.F_GUI_START_STREAM)
+        try {
+            call(FlipperRpc.F_GUI_START_STREAM)
+        } catch (e: FlipperRpcException) {
+            if (e.status != FlipperRpcException.STREAM_ALREADY_STARTED) throw e
+            call(FlipperRpc.F_GUI_STOP_STREAM)
+            call(FlipperRpc.F_GUI_START_STREAM)
+        }
     }
 
     suspend fun stopScreenStream() {
         runCatching { call(FlipperRpc.F_GUI_STOP_STREAM, timeoutMs = 3000) }
+        _frames.resetReplayCache()
     }
 
     /** Ekran akışını arka planda kapatır (ekrandan çıkarken, bileşen kapsamı iptal olduğunda). */
@@ -1121,8 +1171,14 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         call(FlipperRpc.F_ALERT_REQUEST)
     }
 
-    /** Infrared uygulamasını uzaktan kumanda modunda açıp bir .ir dosyasını yükler. */
+    /**
+     * Infrared uygulamasını uzaktan kumanda modunda açıp bir .ir dosyasını yükler.
+     * Flipper yalnızca boştaki uygulamaya dosya yükler (ikinci yükleme yanıtsız kalır), bu yüzden
+     * açık olan önce kapatılır.
+     */
     suspend fun openInfraredRemote(path: String) {
+        exitApp()
+        delay(300)
         startApp("Infrared", "RPC")
         var last: Exception? = null
         repeat(6) {
@@ -1132,9 +1188,13 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 return
             } catch (e: FlipperRpcException) {
                 last = e
-                if (e.status != 21) throw e // uygulama henüz hazır değil: yeniden dene
+                if (e.status != 21) { // 21: uygulama henüz hazır değil, yeniden dene
+                    exitApp()
+                    throw e
+                }
             }
         }
+        exitApp()
         throw last ?: IllegalStateException("Infrared uygulaması açılamadı")
     }
 

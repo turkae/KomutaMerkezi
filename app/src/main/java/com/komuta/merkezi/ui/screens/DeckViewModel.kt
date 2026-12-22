@@ -358,10 +358,20 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
 
     // ---- Giriş -------------------------------------------------------------------------------
 
+    /** Flipper .ir / dosya gezgini ekranları (◀ ve ESC: önce görüntüleyici/üst dizin, sonra geri). */
+    private val browserScreens = setOf(
+        DeckScreen.Remote, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.FlipperFiles, DeckScreen.FlipperApps,
+    )
+
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
-    private val leftConsumers = setOf(
-        DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared,
-        DeckScreen.Remote, DeckScreen.Security, DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.FlipperLive, DeckScreen.FlipperFiles, DeckScreen.FlipperApps, DeckScreen.Hex, DeckScreen.Logs, DeckScreen.Inspect,
+    private val leftConsumers = browserScreens + setOf(
+        DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Bluetooth,
+        DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive,
+    )
+
+    /** ESC'yi kendisi işleyen ekranlar; diğerlerinde ESC bir önceki ekrana döner. */
+    private val escConsumers = browserScreens + setOf(
+        DeckScreen.Apps, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperLive, DeckScreen.Infrared,
     )
 
     fun press(key: DeckKey) {
@@ -375,7 +385,8 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
                 when {
                     _keyboardFocus.value -> _keyboardFocus.value = false
                     _manualZoom.value -> { _manualZoom.value = false; _zoomLevel.value = 0 }
-                    else -> _keys.tryEmit(key)
+                    current in escConsumers -> _keys.tryEmit(key)
+                    else -> back()
                 }
             is DeckKey.Text -> if (_keyboardFocus.value || !hotkey(key.value)) _keys.tryEmit(key)
             is DeckKey.Fn -> functionKey(key.n)

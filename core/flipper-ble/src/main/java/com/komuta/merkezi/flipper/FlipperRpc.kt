@@ -25,6 +25,8 @@ class RpcFrame(
 
 class FlipperRpcException(val status: Int) : Exception("Flipper RPC hata kodu: $status (${describe(status)})") {
     companion object {
+        const val STREAM_ALREADY_STARTED = 19
+
         /** flipper.proto -> CommandStatus karşılıkları. */
         fun describe(status: Int): String = when (status) {
             0 -> "tamam"
@@ -46,6 +48,8 @@ class FlipperRpcException(val status: Int) : Exception("Flipper RPC hata kodu: $
             16 -> "uygulama başlatılamadı"
             17 -> "Flipper'da başka bir uygulama açık"
             18 -> "dizin boş değil"
+            19 -> "ekran akışı zaten açık"
+            20 -> "ekran akışı açık değil"
             21 -> "uygulama çalışmıyor ya da uzaktan kumandayı desteklemiyor"
             22 -> "uygulama komutu hata verdi"
             else -> "bilinmeyen"
@@ -71,17 +75,29 @@ data class FlipperInfo(
     val hardwareVersion: String? get() = find("hardware_ver", "hardware.ver")
     val firmwareVersion: String? get() = find("firmware_version", "firmware.version")
     val firmwareOrigin: String? get() = find("firmware_origin_fork", "firmware.origin.fork")
-    val radioStack: String? get() = find("radio_stack_type", "radio.stack.type")
+    /** Radyo yığını sürümü (ör. 1.20.0); sürüm yoksa tür numarası. */
+    val radioStack: String?
+        get() {
+            val major = find("radio_stack_major") ?: return find("radio_stack_type", "radio.stack.type")
+            return listOfNotNull(major, find("radio_stack_minor"), find("radio_stack_sub")).joinToString(".")
+        }
     val batteryPercent: Int?
         get() = raw.entries.firstOrNull { it.key.contains("charge", true) && it.key.contains("level", true) }
             ?.value?.trim()?.toIntOrNull()
     val hardwareUid: String? get() = find("hardware_uid", "hardware.uid")
     val firmwareBuildDate: String? get() = find("firmware_build_date", "firmware.build.date")
     val firmwareCommit: String? get() = find("firmware_commit", "firmware.commit.hash")
-    val batteryState: String? get() = raw.entries.firstOrNull { it.key.contains("charge", true) && it.key.contains("state", true) }?.value
+    val batteryState: String?
+        get() = raw.entries.firstOrNull { it.key.contains("charge", true) && it.key.contains("state", true) }?.value?.let {
+            when (it.trim().lowercase(java.util.Locale.US)) {
+                "charging" -> "şarjda"
+                "discharging" -> "pilden"
+                "charged" -> "dolu"
+                else -> it
+            }
+        }
     val batteryVoltage: String? get() = raw.entries.firstOrNull { it.key.contains("battery", true) && it.key.contains("voltage", true) }?.value
-    val batteryTemp: String?
-        get() = raw.entries.firstOrNull { it.key.contains("temp", true) && it.key.contains("gauge", true) }?.value
+    val batteryTemp: String? get() = find("battery_temp", "power_info_battery_temp", "battery.temp")
     val sdPresent: Boolean get() = sdTotal != null
 }
 
