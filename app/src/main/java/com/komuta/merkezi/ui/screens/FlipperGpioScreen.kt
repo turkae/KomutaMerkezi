@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -178,7 +179,9 @@ fun FlipperGpioScreen() {
             return@Column
         }
         MonoLine("GİRİŞ pinde OKU, ÇIKIŞ pinde 0/1 — dokunarak veya ◀ ile mod değiştir", Cd.TextDim, 8)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val listState = rememberLazyListState()
+        KeepVisible(listState, selected)
+        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(FlipperRpc.GPIO_PINS.size) { i ->
                 val (header, name, pin) = FlipperRpc.GPIO_PINS[i]
                 GpioRow(name, header, states[pin], selected == i) { selected = i; activate(i) }

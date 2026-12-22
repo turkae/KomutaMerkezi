@@ -16,6 +16,8 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.komuta.merkezi.audio.Feedback
@@ -70,6 +72,10 @@ class ScreenTest {
     fun setUp() {
         rule.mainClock.autoAdvance = false
         val container = (RuntimeEnvironment.getApplication() as KomutaApp).container
+        // Testler gerçek ağa çıkmasın: kart adresi geri döngüde kapalı bir porta bakar
+        container.devboard.host = "127.0.0.1"
+        container.devboard.httpPort = 1
+        container.devboard.uartPort = 1
         vm = DeckViewModel(container)
         rule.setContent {
             KomutaTheme {
@@ -163,6 +169,45 @@ class ScreenTest {
             press(DeckKey.Left)
             assertEquals("$s ekranında ◀ tepkisiz", DeckScreen.Home, vm.current)
         }
+    }
+
+    @Test
+    fun devboardDokunarakBaglanirVeSekmelerCalisir() = FakeDevboard().use { fake ->
+        val client = (RuntimeEnvironment.getApplication() as KomutaApp).container.devboard
+        client.host = "127.0.0.1"
+        client.httpPort = fake.httpPort
+        client.uartPort = fake.uartPort
+        open(DeckScreen.Devboard)
+
+        fun tap(text: String) {
+            rule.onAllNodesWithText(text)[0].performClick()
+            settle()
+        }
+        // Ağ istekleri gerçek iş parçacığında döner: sonuç ekrana düşene kadar bekle
+        fun waitFor(text: String) {
+            val deadline = System.currentTimeMillis() + 5000
+            while (rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isEmpty()) {
+                check(System.currentTimeMillis() < deadline) { "'$text' görünmedi\n" + rule.onRoot().printToString() }
+                Thread.sleep(30)
+                settle(50)
+            }
+        }
+        tap("BAĞLAN / YENİLE")
+        waitFor("0.4.1")
+        tap("AĞLAR")
+        tap("AĞLARI TARA")
+        waitFor("Yakin")
+        tap("LED")
+        tap("● Kırmızı")
+        val deadline = System.currentTimeMillis() + 5000
+        while (fake.posts.none { it.first == "/api/v1/gpio/led" }) {
+            check(System.currentTimeMillis() < deadline) { "LED isteği gitmedi" }
+            Thread.sleep(30)
+            settle(50)
+        }
+        settle()
+        tap("AYAR")
+        waitFor("Kartın ağ adı")
     }
 
     @Test

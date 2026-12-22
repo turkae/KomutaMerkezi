@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -43,6 +47,7 @@ import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.flipper.FlipperFile
 import com.komuta.merkezi.flipper.FlipperRpc
 import com.komuta.merkezi.flipper.FlipperScreenFrame
+import kotlin.math.abs
 import com.komuta.merkezi.flipper.FlipperStatus
 import com.komuta.merkezi.ui.components.cyberdeck.KeyHint
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
@@ -622,10 +627,10 @@ fun FlipperLiveScreen() {
         }
     }
 
-    fun send(key: Int) {
+    fun send(key: Int, forceLong: Boolean = false) {
         if (!ready) { feedback.reject(); return }
         pressed = key
-        val long = longArmed
+        val long = longArmed || forceLong
         longArmed = false
         queue.trySend(key to long)
         scope.launch { kotlinx.coroutines.delay(140); if (pressed == key) pressed = -1 }
@@ -654,7 +659,24 @@ fun FlipperLiveScreen() {
                 Modifier.aspectRatio(2f, matchHeightConstraintsFirst = true)
                     .background(Color(0xFF0A0600), RoundedCornerShape(4.dp))
                     .border(1.dp, Cd.Amber.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                    .padding(2.dp),
+                    .padding(2.dp)
+                    // Dokunmatik ekran: dokun = OK, basılı tut = uzun OK, kaydır = yön
+                    .pointerInput(ready) {
+                        detectTapGestures(
+                            onTap = { send(FlipperRpc.InputKey.OK) },
+                            onLongPress = { send(FlipperRpc.InputKey.OK, forceLong = true) },
+                        )
+                    }
+                    .pointerInput(ready) {
+                        var total = Offset.Zero
+                        detectDragGestures(
+                            onDragStart = { total = Offset.Zero },
+                            onDragEnd = { swipeKey(total.x, total.y, 24.dp.toPx())?.let { send(it) } },
+                        ) { change, amount ->
+                            change.consume()
+                            total += amount
+                        }
+                    },
             ) {
                 val img = frame
                 if (img != null) {
@@ -689,8 +711,15 @@ fun FlipperLiveScreen() {
             }
         }
         status?.let { MonoLine(it, if (it.startsWith("HATA")) Cd.Red else Cd.Cyan, 9) }
-        KeyHint("↑↓◀▶ yön · OK · ESC=Flipper GERİ · UZUN: sonraki tuş uzun basılır")
+        KeyHint("Ekrana dokun=OK · kaydır=yön · basılı tut=uzun OK · ESC=GERİ")
     }
+}
+
+/** Kaydırma miktarını Flipper yön tuşuna çevirir; eşikten kısa hareket yok sayılır. */
+internal fun swipeKey(dx: Float, dy: Float, threshold: Float): Int? = when {
+    maxOf(abs(dx), abs(dy)) < threshold -> null
+    abs(dx) > abs(dy) -> if (dx > 0) FlipperRpc.InputKey.RIGHT else FlipperRpc.InputKey.LEFT
+    else -> if (dy > 0) FlipperRpc.InputKey.DOWN else FlipperRpc.InputKey.UP
 }
 
 @Composable

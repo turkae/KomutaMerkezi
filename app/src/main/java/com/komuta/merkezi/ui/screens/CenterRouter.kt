@@ -33,6 +33,7 @@ fun CenterRouter(screen: DeckScreen) {
             DeckScreen.FlipperSubGhz -> FlipperSubGhzScreen()
             DeckScreen.FlipperIButton -> FlipperIButtonScreen()
             DeckScreen.FlipperGpio -> FlipperGpioScreen()
+            DeckScreen.Devboard -> DevboardScreen()
             DeckScreen.Terminal -> TerminalScreen()
             DeckScreen.Inspect -> InspectScreen()
             DeckScreen.Logs -> LogsScreen()

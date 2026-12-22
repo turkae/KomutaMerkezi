@@ -37,6 +37,7 @@ class AppContainer(app: Application) {
     val capabilities = HardwareCapabilities(app)
     val stats = SystemStatsSource(app)
     val wifi = WifiScanner(app, log)
+    val devboard = com.komuta.merkezi.data.devboard.DevboardClient(app)
     val bleRadar = BleRadar(app, log)
     val nfc = NfcReaderSource(app, log)
     val torch = TorchController(app, appScope, log, capabilities)

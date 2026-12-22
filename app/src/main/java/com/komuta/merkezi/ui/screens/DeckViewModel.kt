@@ -368,7 +368,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     private val leftConsumers = browserScreens + setOf(
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Bluetooth,
         DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.FlipperControl,
-        DeckScreen.FlipperGpio,
+        DeckScreen.FlipperGpio, DeckScreen.Devboard,
     )
 
     /** ESC'yi kendisi işleyen ekranlar; diğerlerinde ESC bir önceki ekrana döner. */

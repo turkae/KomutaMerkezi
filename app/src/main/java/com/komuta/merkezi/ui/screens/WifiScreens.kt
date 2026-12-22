@@ -79,12 +79,14 @@ fun WifiMenuScreen() {
         MenuEntry("Ağları Tara (Keşif)"),
         MenuEntry("Kanal Analizi"),
         MenuEntry("Flipper WiFi Kayıtları"),
+        MenuEntry("WiFi Geliştirme Kartı"),
         MenuEntry("Ana Menü"),
     )
     fun activate(i: Int) = when (i) {
         0 -> deck.navigate(DeckScreen.WifiScan)
         1 -> deck.navigate(DeckScreen.WifiChannels)
         2 -> deck.navigate(DeckScreen.FlipperWifiFiles)
+        3 -> deck.navigate(DeckScreen.Devboard)
         else -> deck.home()
     }
     OnDeckKey { key ->
@@ -97,7 +99,7 @@ fun WifiMenuScreen() {
     Column(Modifier.fillMaxSize().padding(8.dp)) {
         ScreenHeader("WiFi", "${selected + 1}/${items.size}")
         MenuList(items, selected, Modifier.weight(1f), { selected = it }, ::activate)
-        KeyHint("Yalnızca pasif keşif araçları")
+        KeyHint("Keşif ve kart yönetimi; saldırı aracı yoktur")
     }
 }
 

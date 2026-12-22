@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.SettingsRemote
@@ -73,6 +74,7 @@ private val controlTiles = listOf(
     ControlTile("Radyo", Icons.Filled.SettingsInputAntenna) { goto(DeckScreen.FlipperSubGhz) },
     ControlTile("iButton", Icons.Filled.Key) { goto(DeckScreen.FlipperIButton) },
     ControlTile("Pinler", Icons.Filled.ElectricalServices) { goto(DeckScreen.FlipperGpio) },
+    ControlTile("WiFi Kartı", Icons.Filled.Router) { goto(DeckScreen.Devboard) },
     ControlTile("Dosyalar", Icons.Filled.Folder) { goto(DeckScreen.FlipperFiles) },
     ControlTile("Uygulamalar", Icons.Filled.Apps) { goto(DeckScreen.FlipperApps) },
     ControlTile("Kumandalar", Icons.Filled.SettingsRemote) { goto(DeckScreen.Remote) },
