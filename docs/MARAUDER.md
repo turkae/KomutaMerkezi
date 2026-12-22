@@ -97,6 +97,11 @@ komutları gönderilmez. Bu teknik bir engel değil, bilinçli karardır: başka
 onları kandıran ya da parola ele geçiren işlevler bu projede yazılmıyor. Karşılığında algılama araçları
 (deauth, Pineapple, sahte ikiz belirtisi) eklendi.
 
+Bu madde menüyü gizlemek için kullanılmadı: **WiFi ▸ Saldırı Araçları** ekranı AION Z Pro'daki orijinal
+saldırı menüsünün her öğesini (Bağlantı Kesme'nin 4 modu, Toplu Ağ Yayını, Talep Spam, Aranan Ağları
+Yayınla, Sahte İkiz, MITM Sınama) adıyla, ne işe yaradığıyla ve "UYGULANMADI — bilinçli karar" durumuyla
+listeler; her öğe (MITM Sınama hariç — henüz karşılığı yok) dokunarak gerçek algılama aracına götürür.
+
 ## Bağlantı ve komut kuralları
 
 | Konu | Davranış |

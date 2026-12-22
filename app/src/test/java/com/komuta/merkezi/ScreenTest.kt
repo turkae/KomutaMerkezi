@@ -175,6 +175,29 @@ class ScreenTest {
     }
 
     @Test
+    fun wifiSaldiriAraclariListelenirVeSavunmayaYonlendirir() {
+        open(DeckScreen.WifiMenu)
+        rule.onAllNodesWithText("Saldırı Araçları")[0].performClick()
+        settle()
+        assertEquals(DeckScreen.WifiAttacks, vm.current)
+        // Orijinal AION menüsündeki her saldırı öğesi, kaydırarak, hiçbiri gizlenmeden görünür
+        val names = listOf("Bağlantı Kesme", "Toplu Ağ Yayını", "Talep Spam", "Aranan Ağları Yayınla", "Sahte İkiz", "MITM Sınama")
+        for ((i, name) in names.withIndex()) {
+            if (i > 0) press(DeckKey.Down)
+            assertTrue("$i: $name", rule.onAllNodesWithText(name, substring = true).fetchSemanticsNodes().isNotEmpty())
+        }
+        assertTrue(rule.onAllNodesWithText("UYGULANMADI — bilinçli karar").fetchSemanticsNodes().isNotEmpty())
+        // Son öğenin (MITM) savunma karşılığı yoktur; bir önceki (Sahte İkiz) gerçek algılama ekranına yönlendirir
+        press(DeckKey.Up)
+        settle(300) // listState.animateScrollToItem bitsin
+        rule.onAllNodesWithText("Marauder", substring = true).let { nodes ->
+            nodes[nodes.fetchSemanticsNodes().size - 1].performClick()
+        }
+        settle()
+        assertEquals(DeckScreen.Marauder, vm.current)
+    }
+
+    @Test
     fun marauderCanliVeriyiGosterir() {
         val container = (RuntimeEnvironment.getApplication() as KomutaApp).container
         val fake = FakeMarauder()

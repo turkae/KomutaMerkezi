@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,7 +78,8 @@ fun WifiMenuScreen() {
     val deck = LocalDeck.current
     var selected by remember { mutableIntStateOf(0) }
     val items = listOf(
-        MenuEntry("Ağları Tara (Keşif)"),
+        MenuEntry("Keşif Araçları"),
+        MenuEntry("Saldırı Araçları"),
         MenuEntry("Kanal Analizi"),
         MenuEntry("Flipper WiFi Kayıtları"),
         MenuEntry("WiFi Geliştirme Kartı"),
@@ -85,10 +88,11 @@ fun WifiMenuScreen() {
     )
     fun activate(i: Int) = when (i) {
         0 -> deck.navigate(DeckScreen.WifiScan)
-        1 -> deck.navigate(DeckScreen.WifiChannels)
-        2 -> deck.navigate(DeckScreen.FlipperWifiFiles)
-        3 -> deck.navigate(DeckScreen.Devboard)
-        4 -> deck.navigate(DeckScreen.Marauder)
+        1 -> deck.navigate(DeckScreen.WifiAttacks)
+        2 -> deck.navigate(DeckScreen.WifiChannels)
+        3 -> deck.navigate(DeckScreen.FlipperWifiFiles)
+        4 -> deck.navigate(DeckScreen.Devboard)
+        5 -> deck.navigate(DeckScreen.Marauder)
         else -> deck.home()
     }
     OnDeckKey { key ->
@@ -101,7 +105,7 @@ fun WifiMenuScreen() {
     Column(Modifier.fillMaxSize().padding(8.dp)) {
         ScreenHeader("WiFi", "${selected + 1}/${items.size}")
         MenuList(items, selected, Modifier.weight(1f), { selected = it }, ::activate)
-        KeyHint("Keşif ve kart yönetimi; saldırı aracı yoktur")
+        KeyHint("Keşif çalışır; saldırı araçları ayrı menüde, durumuyla listelenir")
     }
 }
 
@@ -251,5 +255,124 @@ fun WifiChannelsScreen() {
             if (busiest != null && ch24[busiest].isNotEmpty()) MonoLine("EN KALABALIK: KANAL ${busiest + 1} (${ch24[busiest].size} ağ)", Cd.Amber, 9)
         }
         KeyHint("OK yeniden tara · < geri", Modifier.width(300.dp))
+    }
+}
+
+/** AION Z Pro'daki "WiFi Saldırı Araçları" menüsünün her öğesi. */
+private data class AttackTool(
+    val title: String,
+    val location: String,
+    val about: String,
+    val defense: String?,
+    val defenseScreen: DeckScreen?,
+)
+
+private val attackTools = listOf(
+    AttackTool(
+        "Bağlantı Kesme (4 mod)",
+        "WiFi ▸ Saldırı Araçları ▸ Bağlantı Kesme",
+        "Orijinalde 4 alt mod vardı: Standart Bağlantı Kesme, Bağlantı Engelleme, Kanal Manipülasyonu, " +
+            "İleri Bağlantı Engelleme. Hepsi seçilen ağdaki cihazları deauth/disassociation çerçeveleriyle ağdan düşürür.",
+        "Marauder ▸ ARAÇLAR ▸ \"Bağlantı kesme sinyali algıla\" — kendi ağınızdaki deauth çerçevelerini sayar ve uyarır.",
+        DeckScreen.Marauder,
+    ),
+    AttackTool(
+        "Toplu Ağ Yayını",
+        "WiFi ▸ Saldırı Araçları ▸ Toplu Ağ Yayını",
+        "Sahte isimlerle çok sayıda erişim noktası yayını (beacon flood) üreterek tarayıcıları doldururdu.",
+        "Marauder ▸ ARAÇLAR ▸ \"Ağ yayınlarını dinle\" — beacon sayısındaki anormal artışı SONUÇ sekmesinde gösterir.",
+        DeckScreen.Marauder,
+    ),
+    AttackTool(
+        "Talep Spam",
+        "WiFi ▸ Saldırı Araçları ▸ Talep Spam",
+        "Sahte probe request çerçeveleri göndererek karşı tarafın günlüklerini ve listelerini doldururdu.",
+        "Marauder ▸ ARAÇLAR ▸ \"Aranan ağları dinle\" — probe trafiğini pasif olarak kaydeder, saldırı üretmez.",
+        DeckScreen.Marauder,
+    ),
+    AttackTool(
+        "Aranan Ağları Yayınla",
+        "WiFi ▸ Saldırı Araçları ▸ Aranan Ağları Yayınla",
+        "Cihazların aradığı kayıtlı ağ adlarını (karma/Pineapple tekniği) geri yayınlayarak kandırırdı.",
+        "Marauder ▸ ARAÇLAR ▸ \"Pineapple cihazı algıla\" — bu tekniğin belirtilerini tarar.",
+        DeckScreen.Marauder,
+    ),
+    AttackTool(
+        "Sahte İkiz",
+        "WiFi ▸ Saldırı Araçları ▸ Sahte İkiz (Başlat / Ayarlar / Durum / Kimlikleri Temizle)",
+        "Hedef ağın birebir aynı adıyla sahte bir erişim noktası açıp kullanıcıların şifresini yakalardı.",
+        "Marauder ▸ ARAÇLAR ▸ \"Sahte ikiz belirtisi algıla\" — tek cihazdan çok ağ adı yayınını tespit eder.",
+        DeckScreen.Marauder,
+    ),
+    AttackTool(
+        "MITM Sınama",
+        "WiFi ▸ Saldırı Araçları ▸ MITM Sınama",
+        "ARP sahteciliğiyle araya girip trafiği dinler ya da değiştirirdi.",
+        null,
+        null,
+    ),
+)
+
+/**
+ * Orijinal AION Z Pro'daki WiFi saldırı menüsü: hiçbir öğe gizlenmedi, kaldırılmadı.
+ * Üçüncü taraf cihazlara zarar veren/yetkisiz müdahale eden kod bilinçli olarak yazılmadı;
+ * bunun yerine karşılığındaki gerçek algılama aracına yönlendirilir. Tek kaydırılabilir kart
+ * listesi: küçük ekranda da hiçbir öğe (özellikle algılama düğmesi) görünür alanın dışında kalmaz.
+ */
+@Composable
+fun WifiAttackToolsScreen() {
+    val deck = LocalDeck.current
+    var selected by remember { mutableIntStateOf(0) }
+    val listState = rememberLazyListState()
+    OnDeckKey { key ->
+        when (key) {
+            DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, attackTools.size)
+            DeckKey.Ok, DeckKey.Enter -> attackTools[selected].defenseScreen?.let(deck::navigate)
+            else -> {}
+        }
+    }
+    LaunchedEffect(selected) { listState.animateScrollToItem(selected) }
+    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ScreenHeader("SALDIRI ARAÇLARI", "${selected + 1}/${attackTools.size}")
+        Notice("Saldırı menüsü kaldırılmadı: her öğe adıyla, durumuyla ve algılama karşılığıyla aşağıda.", Cd.Red)
+        LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            itemsIndexed(attackTools) { i, tool ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0B1A24), RoundedCornerShape(4.dp))
+                        .border(if (i == selected) 1.2.dp else 0.8.dp, if (i == selected) Cd.Amber else Cd.Cyan.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+                        .clickable(remember { MutableInteractionSource() }, null) { selected = i }
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(tool.title, style = hudText(13, Cd.Amber, FontWeight.Bold))
+                    MonoLine(tool.location, Cd.TextDim, 9)
+                    Text(tool.about, style = hudText(11, Cd.Text))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(8.dp).background(Cd.Red, androidx.compose.foundation.shape.CircleShape))
+                        Text("UYGULANMADI — bilinçli karar", style = hudText(10, Cd.Red, FontWeight.SemiBold))
+                    }
+                    if (tool.defense != null) {
+                        Text(
+                            tool.defense,
+                            style = hudText(11, Cd.Green),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Cd.Green.copy(alpha = 0.10f), RoundedCornerShape(3.dp))
+                                .border(0.8.dp, Cd.Green.copy(alpha = 0.5f), RoundedCornerShape(3.dp))
+                                .padding(6.dp)
+                                .clickable(remember { MutableInteractionSource() }, null) {
+                                    selected = i
+                                    tool.defenseScreen?.let(deck::navigate)
+                                },
+                        )
+                    } else {
+                        MonoLine("Savunma karşılığı henüz uygulanmadı", Cd.TextDim, 10)
+                    }
+                }
+            }
+        }
+        KeyHint("↑↓ seç · OK/dokun: algılama aracını aç · < geri")
     }
 }

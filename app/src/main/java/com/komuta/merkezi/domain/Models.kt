@@ -27,6 +27,7 @@ enum class DeckScreen(val title: String) {
     WifiMenu("WiFi"),
     WifiScan("WiFi TARAMA"),
     WifiChannels("KANAL ANALİZİ"),
+    WifiAttacks("SALDIRI ARAÇLARI"),
     FlipperWifiFiles("FLIPPER WiFi KAYITLARI"),
     Bluetooth("BLUETOOTH"),
     Remote("KUMANDA (FLIPPER)"),

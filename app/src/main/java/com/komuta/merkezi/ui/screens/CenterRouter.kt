@@ -15,6 +15,7 @@ fun CenterRouter(screen: DeckScreen) {
             DeckScreen.WifiMenu -> WifiMenuScreen()
             DeckScreen.WifiScan -> WifiScanScreen()
             DeckScreen.WifiChannels -> WifiChannelsScreen()
+            DeckScreen.WifiAttacks -> WifiAttackToolsScreen()
             DeckScreen.FlipperWifiFiles -> FlipperWifiFilesScreen()
             DeckScreen.Bluetooth -> BluetoothScreen()
             DeckScreen.Remote -> FlipperRemoteScreen()
