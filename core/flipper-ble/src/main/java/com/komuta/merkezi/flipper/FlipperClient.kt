@@ -10,12 +10,21 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.BroadcastReceiver
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbDeviceConnection
+import android.hardware.usb.UsbEndpoint
+import android.hardware.usb.UsbInterface
+import android.hardware.usb.UsbManager
 import android.os.Build
 import com.komuta.merkezi.flipper.proto.FrameAssembler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.BufferOverflow
@@ -83,6 +92,17 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
 
     private var gatt: BluetoothGatt? = null
     private var triedExplicitBond = false
+
+    // USB (CDC seri) taşıması
+    private var usbConn: UsbDeviceConnection? = null
+    private var usbIn: UsbEndpoint? = null
+    private var usbOut: UsbEndpoint? = null
+    private var usbIfaces: List<UsbInterface> = emptyList()
+    private var usbReader: Job? = null
+    private var usbReceiver: BroadcastReceiver? = null
+    private var lastUsbName: String? = null
+    @Volatile private var usbRpc = false
+    private val usbRaw = ByteArrayOutputStream()
     private var target: BluetoothDevice? = null
     private var targetName: String = "Flipper"
     private var writeChar: BluetoothGattCharacteristic? = null
@@ -144,6 +164,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
 
     /** Son bağlanılan Flipper'a yeniden bağlanır (hata sonrası "tekrar dene"). */
     fun reconnect() {
+        lastUsbName?.let { if (_state.value.address?.startsWith("usb:") == true) { connectUsb(it, targetName); return } }
         val addr = target?.address ?: _state.value.address ?: return
         connect(addr, targetName)
     }
@@ -181,6 +202,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         unregisterBondReceiver()
         failAllPending()
         closeGatt()
+        closeUsb()
         assembler.reset()
         freeBuffer = DEFAULT_BUFFER
         _info.value = null
@@ -215,6 +237,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         unregisterBondReceiver()
         failAllPending()
         closeGatt()
+        closeUsb()
         freeBuffer = DEFAULT_BUFFER
         _info.value = null
         _state.value = FlipperConnectionState(FlipperStatus.ERROR, targetName, target?.address ?: _state.value.address, message, canForget)
@@ -231,6 +254,209 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             delay(ms)
             if (!userStopped && !isReady) fail(message, isBonded())
         }
+    }
+
+    // ---- USB taşıması ---------------------------------------------------------------------------
+
+    /**
+     * Flipper'a USB-C kablosuyla bağlanır (telefon USB host). Flipper'ın CLI'sında "start_rpc_session" ile
+     * BLE'deki ile aynı protobuf RPC oturumu açılır. Bluetooth'a bağlı değildir: kesin ve hızlı yol.
+     */
+    fun connectUsb(deviceName: String, displayName: String?) {
+        teardown()
+        userStopped = false
+        attempts = 0
+        _events.value = emptyList()
+        val um = context.getSystemService(Context.USB_SERVICE) as? UsbManager
+        val dev = um?.deviceList?.get(deviceName)
+        targetName = displayName ?: "Flipper Zero (USB)"
+        lastUsbName = deviceName
+        target = null
+        if (um == null || dev == null) {
+            _state.value = FlipperConnectionState(FlipperStatus.ERROR, targetName, "usb:$deviceName", "USB cihazı bulunamadı: kabloyu çıkarıp yeniden takın")
+            return
+        }
+        ev("USB: ${dev.deviceName} ${"%04X".format(dev.vendorId)}:${"%04X".format(dev.productId)}")
+        watchUsbDetach(dev)
+        if (um.hasPermission(dev)) {
+            scope.launch(Dispatchers.IO) { openUsb(um, dev) }
+        } else {
+            _state.value = FlipperConnectionState(FlipperStatus.CONNECTING, targetName, "usb:$deviceName", "USB izni isteniyor: açılan pencerede İZİN VER'e dokunun")
+            val action = "${context.packageName}.USB_PERMISSION"
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, intent: Intent) {
+                    try { context.unregisterReceiver(this) } catch (_: Exception) { }
+                    if (userStopped) return
+                    if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                        ev("USB izni verildi")
+                        scope.launch(Dispatchers.IO) { openUsb(um, dev) }
+                    } else {
+                        fail("USB izni verilmedi. Tekrar deneyip İZİN VER'e dokunun")
+                    }
+                }
+            }
+            val filter = IntentFilter(action)
+            if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else context.registerReceiver(receiver, filter)
+            val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+            um.requestPermission(dev, PendingIntent.getBroadcast(context, 0, Intent(action).setPackage(context.packageName), flags))
+            armTimeout(60_000, "USB izni 60 saniyede verilmedi")
+        }
+    }
+
+    private fun watchUsbDetach(dev: UsbDevice) {
+        usbReceiver?.let { try { context.unregisterReceiver(it) } catch (_: Exception) { } }
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) {
+                val d = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+                if (d?.deviceName != dev.deviceName || userStopped) return
+                ev("USB kablosu çıkarıldı")
+                teardown()
+                _state.value = FlipperConnectionState(FlipperStatus.DISCONNECTED, targetName, "usb:${dev.deviceName}", "USB kablosu çıkarıldı")
+            }
+        }
+        usbReceiver = r
+        val f = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(r, f, Context.RECEIVER_EXPORTED) else context.registerReceiver(r, f)
+    }
+
+    private fun usbIndexOf(hay: ByteArray, needle: ByteArray): Int {
+        outer@ for (i in 0..hay.size - needle.size) {
+            for (j in needle.indices) if (hay[i + j] != needle[j]) continue@outer
+            return i
+        }
+        return -1
+    }
+
+    private suspend fun openUsb(um: UsbManager, dev: UsbDevice) {
+        try {
+            _state.value = FlipperConnectionState(FlipperStatus.CONNECTING, targetName, "usb:${dev.deviceName}", "USB bağlantısı açılıyor")
+            val conn = um.openDevice(dev) ?: throw IllegalStateException("USB cihazı açılamadı")
+            var ctrl: UsbInterface? = null
+            var data: UsbInterface? = null
+            for (i in 0 until dev.interfaceCount) {
+                val itf = dev.getInterface(i)
+                if (itf.interfaceClass == UsbConstants.USB_CLASS_COMM) ctrl = itf
+                if (itf.interfaceClass == UsbConstants.USB_CLASS_CDC_DATA) data = itf
+            }
+            val dataItf = data ?: throw IllegalStateException("Flipper seri arayüzü bulunamadı")
+            val claimed = ArrayList<UsbInterface>()
+            if (ctrl != null && conn.claimInterface(ctrl, true)) claimed += ctrl
+            if (!conn.claimInterface(dataItf, true)) throw IllegalStateException("USB arayüzü alınamadı (başka uygulama kullanıyor olabilir)")
+            claimed += dataItf
+            for (i in 0 until dataItf.endpointCount) {
+                val e = dataItf.getEndpoint(i)
+                if (e.type == UsbConstants.USB_ENDPOINT_XFER_BULK) {
+                    if (e.direction == UsbConstants.USB_DIR_IN) usbIn = e else usbOut = e
+                }
+            }
+            if (usbIn == null || usbOut == null) throw IllegalStateException("USB uç noktaları bulunamadı")
+            usbConn = conn
+            usbIfaces = claimed
+            val ctrlId = ctrl?.id ?: 0
+            // DTR'yi indirip kaldırmak Flipper'ın CLI oturumunu sıfırlar; sonra 115200 8N1 ve DTR+RTS
+            conn.controlTransfer(0x21, 0x22, 0x00, ctrlId, null, 0, 500)
+            delay(150)
+            conn.controlTransfer(0x21, 0x20, 0, ctrlId, byteArrayOf(0x00, 0xC2.toByte(), 0x01, 0x00, 0x00, 0x00, 0x08), 7, 500)
+            conn.controlTransfer(0x21, 0x22, 0x03, ctrlId, null, 0, 500)
+            usbRpc = false
+            usbRaw.reset()
+            ev("USB seri açıldı, CLI bekleniyor")
+            _state.value = _state.value.copy(status = FlipperStatus.DISCOVERING, message = "USB seri oturum: RPC başlatılıyor")
+            val inEp = usbIn!!
+            usbReader = scope.launch(Dispatchers.IO) {
+                val buf = ByteArray(2048)
+                var misses = 0
+                while (isActive && usbConn === conn) {
+                    val n = conn.bulkTransfer(inEp, buf, buf.size, 250)
+                    if (n > 0) {
+                        misses = 0
+                        onUsbBytes(buf.copyOf(n))
+                    } else if (n < 0 && ++misses % 8 == 0 && um.deviceList[dev.deviceName] == null) {
+                        if (!userStopped && usbConn === conn) {
+                            teardown()
+                            _state.value = FlipperConnectionState(FlipperStatus.DISCONNECTED, targetName, "usb:${dev.deviceName}", "USB bağlantısı koptu")
+                        }
+                        break
+                    }
+                }
+            }
+            // CLI istemini (">: ") bekle, sonra RPC oturumunu başlat
+            var waited = 0
+            while (waited < 3000 && synchronized(usbRaw) { usbIndexOf(usbRaw.toByteArray(), ">:".toByteArray()) } < 0) { delay(100); waited += 100 }
+            ev(if (waited >= 3000) "CLI istemi gelmedi, yine de deneniyor" else "CLI istemi alındı")
+            synchronized(usbRaw) { usbRaw.reset() }
+            usbWrite("start_rpc_session\r".toByteArray())
+            val echo = "start_rpc_session".toByteArray()
+            waited = 0
+            var rest: ByteArray? = null
+            while (waited < 3000 && rest == null) {
+                delay(100); waited += 100
+                synchronized(usbRaw) {
+                    val all = usbRaw.toByteArray()
+                    val i = usbIndexOf(all, echo)
+                    if (i >= 0) {
+                        var j = i + echo.size
+                        while (j < all.size && (all[j] == '\r'.code.toByte() || all[j] == '\n'.code.toByte())) j++
+                        if (j > i + echo.size) {
+                            rest = all.copyOfRange(j, all.size)
+                            usbRaw.reset()
+                            usbRpc = true
+                        }
+                    }
+                }
+            }
+            if (rest == null) {
+                synchronized(usbRaw) { usbRaw.reset(); usbRpc = true }
+                ev("yankı gelmedi, RPC varsayıldı")
+            } else {
+                ev("RPC oturumu açıldı")
+                if (rest!!.isNotEmpty()) handleRx(rest!!)
+            }
+            timeoutJob?.cancel(); timeoutJob = null
+            becomeReady()
+        } catch (e: Exception) {
+            fail("USB bağlantısı kurulamadı: ${e.message}")
+        }
+    }
+
+    private fun onUsbBytes(b: ByteArray) {
+        if (usbRpc) {
+            handleRx(b)
+        } else {
+            synchronized(usbRaw) { if (!usbRpc) usbRaw.write(b) else handleRx(b) }
+        }
+    }
+
+    private fun usbWrite(data: ByteArray) {
+        val c = usbConn ?: throw IllegalStateException("USB bağlı değil")
+        val out = usbOut ?: throw IllegalStateException("USB bağlı değil")
+        var off = 0
+        while (off < data.size) {
+            val len = minOf(512, data.size - off)
+            val r = c.bulkTransfer(out, data, off, len, 2000)
+            if (r < 0) throw IllegalStateException("USB yazma hatası")
+            off += len
+        }
+        if (usbRpc) _traffic.tryEmit(FlipperTraffic(true, data))
+    }
+
+    private fun closeUsb() {
+        usbReader?.cancel(); usbReader = null
+        usbReceiver?.let { try { context.unregisterReceiver(it) } catch (_: Exception) { } }
+        usbReceiver = null
+        val c = usbConn
+        usbConn = null
+        usbRpc = false
+        if (c != null) {
+            try {
+                usbIfaces.forEach { c.releaseInterface(it) }
+                c.close()
+            } catch (_: Exception) {
+            }
+        }
+        usbIfaces = emptyList(); usbIn = null; usbOut = null
     }
 
     // ---- Eşleşme -----------------------------------------------------------------------------
@@ -547,7 +773,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         attempts = 0
         assembler.reset()
         ev("RPC oturumu hazır (MTU $mtu, tampon $freeBuffer)")
-        _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address, "RPC oturumu hazır")
+        _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address ?: _state.value.address, "RPC oturumu hazır")
         scope.launch { refreshInfo() }
     }
 
@@ -581,6 +807,10 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     // ---- Yazma / RPC -------------------------------------------------------------------------
 
     private suspend fun write(data: ByteArray) {
+        if (usbConn != null) {
+            writeMutex.withLock { usbWrite(data) }
+            return
+        }
         val g = gatt ?: throw IllegalStateException("Bağlı değil")
         val c = writeChar ?: throw IllegalStateException("Bağlı değil")
         val chunkSize = (mtu - 3).coerceIn(20, MAX_CHUNK)

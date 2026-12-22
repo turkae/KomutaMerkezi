@@ -142,18 +142,23 @@ fun FlipperManagerScreen() {
                 }
             }
             if (!btOn && granted) add(Triple("Bluetooth Ayarlarını Aç", null, { c.flipper.openBluetoothSettings() }))
-            add(Triple(if (scan.scanning) "Taramayı Durdur" else "Flipper Zero Tara", null, {
+            add(Triple(if (scan.scanning) "Taramayı Durdur" else "Flipper Zero Tara (BLE + USB)", null, {
                 if (!granted) deck.permissionRequester?.invoke()
-                else if (scan.scanning) c.flipper.stopScan() else c.flipper.startScan()
+                if (scan.scanning) c.flipper.stopScan() else c.flipper.startScan()
             }))
             scan.devices.forEach { d ->
-                add(Triple(d.name, (d.rssi?.let { "${it}dBm" } ?: "") + if (d.bonded) " EŞLİ" else "", { c.flipper.connect(d) }))
+                val detail = when {
+                    d.usb -> "USB KABLO"
+                    else -> (d.rssi?.let { "${it}dBm" } ?: "") + (if (d.bonded) " EŞLİ" else "") + (if (!d.likelyFlipper) " ?" else "")
+                }
+                add(Triple(d.name, detail, { c.flipper.connect(d) }))
             }
+            add(Triple(if (scan.showAll) "Liste: tüm BLE cihazları" else "Liste: yalnız Flipper", "DEĞİŞTİR", { c.flipper.toggleShowAll() }))
         }
         add(Triple("Yerel Android donanımını kullan", null, { deck.home() }))
     }
 
-    LaunchedEffect(granted) { if (granted && conn.status == FlipperStatus.DISCONNECTED) c.flipper.startScan() }
+    LaunchedEffect(granted) { if (conn.status == FlipperStatus.DISCONNECTED) c.flipper.startScan() }
     LaunchedEffect(actions.size) { if (selected >= actions.size) selected = 0 }
     LaunchedEffect(ready) { if (!ready) note = null }
 
@@ -186,13 +191,13 @@ fun FlipperManagerScreen() {
             busy -> Notice("${conn.status.name}: ${conn.message ?: "Bağlanıyor…"}", Cd.Cyan)
             conn.status == FlipperStatus.ERROR -> Notice("HATA: ${conn.message}", Cd.Red)
             else -> Notice(
-                "BAĞLI DEĞİL - Flipper Zero Bekleniyor\nHazırlık: Flipper'da Ayarlar > Bluetooth AÇIK olsun, telefonun Bluetooth'u da açık olsun. Listeden Flipper'ı seçin.",
+                "BAĞLI DEĞİL - Flipper Zero Bekleniyor\nEN KESİN YOL: Flipper'ı USB-C kablosuyla telefona takın; listede (USB) çıkar, seçin ve izni verin.\nBLE: Flipper'da Ayarlar > Bluetooth AÇIK olsun (başka cihaza bağlı olmasın).",
                 Cd.Amber,
             )
         }
         if (!granted) PermissionNotice("Bluetooth taraması ve bağlantısı")
         else if (!btOn && !busy && !ready) MonoLine("Telefonun Bluetooth'u kapalı", Cd.Red, 9)
-        if (scan.scanning && scan.devices.isEmpty() && !busy && !ready) MonoLine("Aranıyor… Flipper'ı telefona yaklaştırın", Cd.TextDim, 9)
+        if (scan.scanning && !busy && !ready) MonoLine("Aranıyor… BLE'de ${scan.bleSeen} cihaz görüldü, USB yoklanıyor", Cd.TextDim, 9)
         scan.message?.let { MonoLine(it, Cd.Red, 9) }
         MenuList(
             actions.map { MenuEntry(it.first, it.second) },

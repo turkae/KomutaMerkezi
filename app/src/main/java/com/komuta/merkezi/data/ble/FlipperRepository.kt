@@ -26,6 +26,9 @@ data class FlipperScanState(
     val scanning: Boolean = false,
     val devices: List<FlipperDevice> = emptyList(),
     val message: String? = null,
+    /** Tarama boyunca görülen toplam BLE cihaz sayısı (teşhis: 0 ise tarama/izin sorunu, >0 ama Flipper yoksa Flipper yayın yapmıyor). */
+    val bleSeen: Int = 0,
+    val showAll: Boolean = false,
 )
 
 /** Flipper Zero tarama + bağlantı yönetimi (uygulama katmanı için tek giriş noktası). */
@@ -80,36 +83,52 @@ class FlipperRepository(private val context: Context, private val scope: Corouti
 
     fun startScan() {
         if (scanJob?.isActive == true) return
-        if (!scanner.isBluetoothAvailable) {
-            _scan.value = FlipperScanState(message = "Bu cihazda Bluetooth yok")
-            return
+        val bleOn = scanner.isBluetoothAvailable && scanner.isBluetoothEnabled
+        val keepAll = _scan.value.showAll
+        val blocked = when {
+            !scanner.isBluetoothAvailable -> "Bu cihazda Bluetooth yok: yalnızca USB aranıyor"
+            !scanner.isBluetoothEnabled -> "Bluetooth kapalı: yalnızca USB aranıyor (Bluetooth ayarlarını açabilirsiniz)"
+            locationServiceBlocksScan() -> "Konum servisi kapalı: Android 11 ve altında BLE taraması için açılmalı"
+            else -> null
         }
-        if (!scanner.isBluetoothEnabled) {
-            _scan.value = FlipperScanState(message = "Bluetooth kapalı: açmak için aşağıdan Bluetooth ayarlarını açın")
-            return
-        }
-        if (locationServiceBlocksScan()) {
-            _scan.value = FlipperScanState(message = "Konum servisi kapalı: Android 11 ve altında Bluetooth taraması için açılmalı")
-            return
-        }
-        _scan.value = FlipperScanState(scanning = true)
-        log.info("FLIPPER", "Flipper Zero taraması başladı")
+        _scan.value = FlipperScanState(scanning = true, message = blocked, showAll = keepAll)
+        log.info("FLIPPER", "Flipper Zero taraması başladı (BLE ${if (bleOn && blocked == null) "açık" else "kapalı"}, USB açık)")
         scanJob = scope.launch {
             // 45 sn sonra tarama kendiliğinden biter (pil ve ısınma için)
             val timeout = launch {
                 delay(SCAN_MS)
-                val devices = _scan.value.devices
+                val cur = _scan.value
                 stopScan()
-                _scan.value = FlipperScanState(
-                    devices = devices,
-                    message = if (devices.isEmpty()) "Flipper bulunamadı. Flipper'da Ayarlar > Bluetooth açık mı? Yaklaştırıp yeniden tarayın" else null,
+                _scan.value = cur.copy(
+                    scanning = false,
+                    message = if (cur.devices.none { it.likelyFlipper }) noFlipperHint(cur.bleSeen) else cur.message,
                 )
             }
-            scanner.scan()
-                .catch { e -> _scan.value = FlipperScanState(devices = _scan.value.devices, message = e.message ?: "Tarama hatası") }
-                .collect { list -> _scan.value = FlipperScanState(scanning = true, devices = list) }
+            scanner.scan(keepAll, bleOn && blocked == null)
+                .catch { e -> _scan.value = _scan.value.copy(message = e.message ?: "Tarama hatası") }
+                .collect { snap ->
+                    _scan.value = FlipperScanState(
+                        scanning = true, devices = snap.devices, message = snap.bleMessage ?: blocked,
+                        bleSeen = snap.bleSeen, showAll = keepAll,
+                    )
+                }
             timeout.cancel()
         }
+    }
+
+    private fun noFlipperHint(bleSeen: Int) = if (bleSeen == 0) {
+        "BLE'de hiç cihaz görülmedi: Bluetooth izni/konum ve telefon Bluetooth'unu kontrol edin. USB kablosu kesin yoldur"
+    } else {
+        "$bleSeen BLE cihaz görüldü ama Flipper yok: Flipper'da Bluetooth açık mı, başka cihaza bağlı mı? USB kablosu kesin yoldur"
+    }
+
+    /** Yalnızca Flipper'a benzeyenler ↔ adı olan tüm BLE cihazları. */
+    fun toggleShowAll() {
+        val next = !_scan.value.showAll
+        val wasScanning = scanJob?.isActive == true
+        stopScan()
+        _scan.value = _scan.value.copy(showAll = next)
+        if (wasScanning) startScan()
     }
 
     fun stopScan() {
@@ -120,7 +139,8 @@ class FlipperRepository(private val context: Context, private val scope: Corouti
 
     fun connect(device: FlipperDevice) {
         stopScan()
-        client.connect(device.address, device.name)
+        if (device.usb) client.connectUsb(device.address.removePrefix("usb:"), device.name)
+        else client.connect(device.address, device.name)
     }
 
     /** Hata sonrası son Flipper'a tekrar bağlanır. */
@@ -131,7 +151,7 @@ class FlipperRepository(private val context: Context, private val scope: Corouti
 
     /** Android'deki eşleşmeyi siler ve aynı Flipper ile yeniden eşleşip bağlanır. */
     fun forgetAndRepair(): Boolean {
-        val addr = connection.value.address ?: return false
+        val addr = connection.value.address?.takeIf { !it.startsWith("usb:") } ?: return false
         val name = connection.value.deviceName
         val ok = client.forgetBond(addr)
         if (ok) {
