@@ -121,9 +121,27 @@ object FlipperRpc {
     const val F_APP_LOAD_FILE_REQUEST = 48
     const val F_APP_BUTTON_PRESS_REQUEST = 49
     const val F_APP_BUTTON_RELEASE_REQUEST = 50
+    const val F_GPIO_SET_PIN_MODE = 51
+    const val F_GPIO_SET_INPUT_PULL = 52
+    const val F_GPIO_GET_PIN_MODE = 53
+    const val F_GPIO_GET_PIN_MODE_RESPONSE = 54
+    const val F_GPIO_READ_PIN = 55
+    const val F_GPIO_READ_PIN_RESPONSE = 56
+    const val F_GPIO_WRITE_PIN = 57
+    const val F_GPIO_GET_OTG_MODE = 72
+    const val F_GPIO_GET_OTG_MODE_RESPONSE = 73
+    const val F_GPIO_SET_OTG_MODE = 74
+    const val F_APP_BUTTON_PRESS_RELEASE_REQUEST = 75
 
     object InputKey { const val UP = 0; const val DOWN = 1; const val RIGHT = 2; const val LEFT = 3; const val OK = 4; const val BACK = 5 }
     object InputType { const val PRESS = 0; const val RELEASE = 1; const val SHORT = 2; const val LONG = 3 }
+
+    /** Flipper Zero'nun 5 pinli genişletme başlığındaki 8 dijital GPIO pini (gpio.proto PB_Gpio.GpioPin). */
+    object GpioPin { const val PC0 = 0; const val PC1 = 1; const val PC3 = 2; const val PB2 = 3; const val PB3 = 4; const val PA4 = 5; const val PA6 = 6; const val PA7 = 7 }
+    /** Başlıktaki sıraya göre (pin numarası, görünen ad). */
+    val GPIO_PINS = listOf(2 to "PA7", 3 to "PA6", 4 to "PA4", 5 to "PB3", 6 to "PB2", 7 to "PC3", 8 to "PC1", 9 to "PC0")
+        .map { (header, name) -> Triple(header, name, when (name) { "PA7" -> GpioPin.PA7; "PA6" -> GpioPin.PA6; "PA4" -> GpioPin.PA4; "PB3" -> GpioPin.PB3; "PB2" -> GpioPin.PB2; "PC3" -> GpioPin.PC3; "PC1" -> GpioPin.PC1; else -> GpioPin.PC0 }) }
+    object GpioPull { const val NO = 0; const val UP = 1; const val DOWN = 2 }
 
     fun request(commandId: Int, field: Int, body: ByteArray = ByteArray(0)): ByteArray =
         ProtoWriter().apply {
@@ -188,6 +206,41 @@ object FlipperRpc {
             uint(1, key.toLong())
             uint(2, type.toLong())
         }.toByteArray()
+
+    // ---- GPIO (gpio.proto) ---------------------------------------------------------------------
+
+    fun gpioPinBody(pin: Int): ByteArray = ProtoWriter().apply { uint(1, pin.toLong()) }.toByteArray()
+
+    fun gpioSetPinModeBody(pin: Int, output: Boolean): ByteArray =
+        ProtoWriter().apply { uint(1, pin.toLong()); uint(2, if (output) 0L else 1L) }.toByteArray()
+
+    fun gpioSetInputPullBody(pin: Int, pull: Int): ByteArray =
+        ProtoWriter().apply { uint(1, pin.toLong()); uint(2, pull.toLong()) }.toByteArray()
+
+    fun gpioWritePinBody(pin: Int, value: Boolean): ByteArray =
+        ProtoWriter().apply { uint(1, pin.toLong()); uint(2, if (value) 1L else 0L) }.toByteArray()
+
+    fun gpioSetOtgModeBody(on: Boolean): ByteArray = ProtoWriter().apply { uint(1, if (on) 1L else 0L) }.toByteArray()
+
+    /** GetPinModeResponse.mode (0 = ÇIKIŞ, 1 = GİRİŞ). */
+    fun parseGpioPinMode(frames: List<RpcFrame>): Boolean? {
+        val f = frames.firstOrNull() ?: return null
+        for (p in ProtoReader.parse(f.content)) if (p.number == 1 && p.wire == 0) return p.varint == 0L
+        return null
+    }
+
+    /** ReadPinResponse { value = 2 } (gpio.proto'da alan numarası 2'dir). */
+    fun parseGpioValue(frames: List<RpcFrame>): Boolean? {
+        val f = frames.firstOrNull() ?: return null
+        for (p in ProtoReader.parse(f.content)) if (p.number == 2 && p.wire == 0) return p.varint != 0L
+        return null
+    }
+
+    fun parseGpioOtgMode(frames: List<RpcFrame>): Boolean? {
+        val f = frames.firstOrNull() ?: return null
+        for (p in ProtoReader.parse(f.content)) if (p.number == 1 && p.wire == 0) return p.varint != 0L
+        return null
+    }
 
     fun parseFrame(message: ByteArray): RpcFrame {
         var id = 0

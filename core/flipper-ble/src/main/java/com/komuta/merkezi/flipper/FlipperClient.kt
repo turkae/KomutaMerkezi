@@ -1205,6 +1205,89 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         call(FlipperRpc.F_APP_BUTTON_RELEASE_REQUEST)
     }
 
+    /**
+     * Sub-GHz uygulamasını uzaktan kumanda modunda açıp bir .sub dosyasını yükler. Resmi yazılımda
+     * her .sub dosyası tek bir sinyal taşır (IR gibi adlı alt düğmeler yok): [sendSubGhz] ile gönderilir.
+     */
+    suspend fun openSubGhzRemote(path: String) {
+        exitApp()
+        delay(300)
+        startApp("Sub-GHz", "RPC")
+        var last: Exception? = null
+        repeat(6) {
+            delay(if (it == 0) 500 else 400)
+            try {
+                call(FlipperRpc.F_APP_LOAD_FILE_REQUEST, FlipperRpc.loadFileBody(path))
+                return
+            } catch (e: FlipperRpcException) {
+                last = e
+                if (e.status != 21) { exitApp(); throw e }
+            }
+        }
+        exitApp()
+        throw last ?: IllegalStateException("Sub-GHz uygulaması açılamadı")
+    }
+
+    /** Yüklü Sub-GHz sinyalini bir kez gönderir (verici başlat + durdur, tek RPC isteğinde). */
+    suspend fun sendSubGhz() {
+        call(FlipperRpc.F_APP_BUTTON_PRESS_RELEASE_REQUEST, FlipperRpc.buttonPressBody(""), 6000)
+    }
+
+    /**
+     * iButton uygulamasını uzaktan kumanda modunda açıp bir .ibtn dosyasını yükler. Resmi yazılımda dosya
+     * yüklenir yüklenmez taklit (emülasyon) başlar; durdurmak için [exitApp] çağrılır.
+     */
+    suspend fun openIButtonEmulate(path: String) {
+        exitApp()
+        delay(300)
+        startApp("iButton", "RPC")
+        var last: Exception? = null
+        repeat(6) {
+            delay(if (it == 0) 500 else 400)
+            try {
+                call(FlipperRpc.F_APP_LOAD_FILE_REQUEST, FlipperRpc.loadFileBody(path))
+                return
+            } catch (e: FlipperRpcException) {
+                last = e
+                if (e.status != 21) { exitApp(); throw e }
+            }
+        }
+        exitApp()
+        throw last ?: IllegalStateException("iButton uygulaması açılamadı")
+    }
+
+    // ---- GPIO (genişletme pinleri) --------------------------------------------------------------
+
+    suspend fun gpioSetPinMode(pin: Int, output: Boolean) {
+        call(FlipperRpc.F_GPIO_SET_PIN_MODE, FlipperRpc.gpioSetPinModeBody(pin, output))
+    }
+
+    suspend fun gpioSetInputPull(pin: Int, pull: Int) {
+        call(FlipperRpc.F_GPIO_SET_INPUT_PULL, FlipperRpc.gpioSetInputPullBody(pin, pull))
+    }
+
+    suspend fun gpioGetPinMode(pin: Int): Boolean? =
+        FlipperRpc.parseGpioPinMode(call(FlipperRpc.F_GPIO_GET_PIN_MODE, FlipperRpc.gpioPinBody(pin)))
+
+    /** 8 pinin modunu (çıkış mı) tek yazmada okur; sırayla [FlipperRpc.GPIO_PINS]. */
+    suspend fun gpioGetAllModes(): List<Boolean?> =
+        callBatch(FlipperRpc.GPIO_PINS.map { (_, _, pin) -> FlipperRpc.F_GPIO_GET_PIN_MODE to FlipperRpc.gpioPinBody(pin) })
+            .map { FlipperRpc.parseGpioPinMode(it) }
+
+    suspend fun gpioWritePin(pin: Int, value: Boolean) {
+        call(FlipperRpc.F_GPIO_WRITE_PIN, FlipperRpc.gpioWritePinBody(pin, value))
+    }
+
+    suspend fun gpioReadPin(pin: Int): Boolean? =
+        FlipperRpc.parseGpioValue(call(FlipperRpc.F_GPIO_READ_PIN, FlipperRpc.gpioPinBody(pin)))
+
+    suspend fun gpioGetOtgMode(): Boolean? =
+        FlipperRpc.parseGpioOtgMode(call(FlipperRpc.F_GPIO_GET_OTG_MODE))
+
+    suspend fun gpioSetOtgMode(on: Boolean) {
+        call(FlipperRpc.F_GPIO_SET_OTG_MODE, FlipperRpc.gpioSetOtgModeBody(on))
+    }
+
     private companion object {
         const val DEFAULT_BUFFER = 1024
         const val MAX_CHUNK = 486

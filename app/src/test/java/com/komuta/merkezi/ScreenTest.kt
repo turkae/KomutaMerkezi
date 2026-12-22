@@ -156,6 +156,7 @@ class ScreenTest {
             DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Apps,
             DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth, DeckScreen.FlipperControl,
             DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
+            DeckScreen.FlipperGpio, // ◀ pin modunu değiştirir (GİRİŞ/ÇIKIŞ), geri gitmez
         )
         for (s in DeckScreen.entries - own) {
             open(s)

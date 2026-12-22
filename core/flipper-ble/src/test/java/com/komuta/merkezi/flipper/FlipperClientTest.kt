@@ -138,4 +138,70 @@ class FlipperClientTest {
         assertEquals(2, FakeFlipper.connectCount)
         assertEquals(FlipperStatus.READY, client.state.value.status)
     }
+
+    @Test
+    fun subGhzTekSinyalGonderir() = runBlocking {
+        connectReady()
+        client.openSubGhzRemote("/ext/subghz/a.sub")
+        client.sendSubGhz()
+        client.openSubGhzRemote("/ext/subghz/b.sub") // ilk dosya otomatik kapatılıp ikincisi açılmalı
+        client.sendSubGhz()
+        assertEquals(listOf("/ext/subghz/a.sub", "/ext/subghz/b.sub"), FakeFlipper.subghzSent.toList())
+    }
+
+    @Test
+    fun iButtonYuklenirTaklitEderVeDurdurulur() = runBlocking {
+        connectReady()
+        client.openIButtonEmulate("/ext/ibutton/anahtar.ibtn")
+        assertEquals("/ext/ibutton/anahtar.ibtn", FakeFlipper.loadedFile)
+        assertEquals("iButton", FakeFlipper.appOpen)
+        client.exitApp()
+        assertEquals(null, FakeFlipper.appOpen)
+    }
+
+    @Test
+    fun gpioCikisPiniYazarGirisPiniOkur() = runBlocking {
+        connectReady()
+        val pin = FlipperRpc.GpioPin.PA7
+        client.gpioSetPinMode(pin, output = true)
+        assertEquals(true, client.gpioGetPinMode(pin))
+        client.gpioWritePin(pin, true)
+        assertEquals(true, FakeFlipper.pinValue[pin])
+
+        client.gpioSetPinMode(pin, output = false)
+        assertEquals(false, client.gpioGetPinMode(pin))
+        FakeFlipper.pinValue[pin] = true // dış dünya pini yüksek sürüyor
+        assertEquals(true, client.gpioReadPin(pin))
+    }
+
+    @Test
+    fun gpioYanlisModdaYazmaHataVerir() = runBlocking {
+        connectReady()
+        val pin = FlipperRpc.GpioPin.PC0
+        client.gpioSetPinMode(pin, output = false)
+        val e = try { client.gpioWritePin(pin, true); null } catch (e: FlipperRpcException) { e }
+        assertEquals(58, e?.status)
+    }
+
+    @Test
+    fun gpioTumModlarTekYazmadaOkunur() = runBlocking {
+        connectReady()
+        FakeFlipper.pinMode[FlipperRpc.GpioPin.PA7] = true
+        FakeFlipper.pinMode[FlipperRpc.GpioPin.PC0] = false
+        val modes = client.gpioGetAllModes()
+        assertEquals(FlipperRpc.GPIO_PINS.size, modes.size)
+        assertEquals(true, modes[0]) // GPIO_PINS[0] = PA7
+        assertEquals(false, modes.last()) // GPIO_PINS.last() = PC0
+    }
+
+    @Test
+    fun gpio3v3OtgAcilirKapanir() = runBlocking {
+        connectReady()
+        assertEquals(false, client.gpioGetOtgMode())
+        client.gpioSetOtgMode(true)
+        assertEquals(true, client.gpioGetOtgMode())
+        assertEquals(true, FakeFlipper.otgMode)
+        client.gpioSetOtgMode(false)
+        assertEquals(false, FakeFlipper.otgMode)
+    }
 }

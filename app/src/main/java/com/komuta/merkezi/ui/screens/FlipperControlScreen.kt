@@ -64,19 +64,15 @@ private data class ControlTile(val label: String, val icon: ImageVector, val act
 
 /** Dokunuşla etkileşim için elde taşınan bağlam: ekrana geçiş veya Flipper'da uygulama açma. */
 private class ControlCtx(val c: com.komuta.merkezi.di.AppContainer, val deck: DeckViewModel) {
-    suspend fun openApp(name: String) {
-        c.flipper.client.startApp(name)
-        deck.navigate(DeckScreen.FlipperLive)
-    }
     fun goto(s: DeckScreen) = deck.navigate(s)
 }
 
 private val controlTiles = listOf(
     ControlTile("Kızılötesi", Icons.Filled.Sensors) { goto(DeckScreen.Infrared) },
     ControlTile("RFID / NFC", Icons.Filled.Nfc) { goto(DeckScreen.Rfid) },
-    ControlTile("Radyo", Icons.Filled.SettingsInputAntenna) { openApp("Sub-GHz") },
-    ControlTile("iButton", Icons.Filled.Key) { openApp("iButton") },
-    ControlTile("Pinler", Icons.Filled.ElectricalServices) { openApp("GPIO") },
+    ControlTile("Radyo", Icons.Filled.SettingsInputAntenna) { goto(DeckScreen.FlipperSubGhz) },
+    ControlTile("iButton", Icons.Filled.Key) { goto(DeckScreen.FlipperIButton) },
+    ControlTile("Pinler", Icons.Filled.ElectricalServices) { goto(DeckScreen.FlipperGpio) },
     ControlTile("Dosyalar", Icons.Filled.Folder) { goto(DeckScreen.FlipperFiles) },
     ControlTile("Uygulamalar", Icons.Filled.Apps) { goto(DeckScreen.FlipperApps) },
     ControlTile("Kumandalar", Icons.Filled.SettingsRemote) { goto(DeckScreen.Remote) },

@@ -361,12 +361,14 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Flipper .ir / dosya gezgini ekranları (◀ ve ESC: önce görüntüleyici/üst dizin, sonra geri). */
     private val browserScreens = setOf(
         DeckScreen.Remote, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.FlipperFiles, DeckScreen.FlipperApps,
+        DeckScreen.FlipperSubGhz, DeckScreen.FlipperIButton,
     )
 
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
     private val leftConsumers = browserScreens + setOf(
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Bluetooth,
         DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.FlipperControl,
+        DeckScreen.FlipperGpio,
     )
 
     /** ESC'yi kendisi işleyen ekranlar; diğerlerinde ESC bir önceki ekrana döner. */

@@ -48,6 +48,13 @@ object FakeFlipper {
     @Volatile var listFrames = 2
     @Volatile var listFrameDelayMs = 0L
     val buttons = java.util.Collections.synchronizedList(ArrayList<String>())
+    /** Gönderilen (press+release ile tetiklenen) Sub-GHz dosyaları. */
+    val subghzSent = java.util.Collections.synchronizedList(ArrayList<String>())
+    /** GPIO pin durumu: true = ÇIKIŞ. Gerçek yazılımda varsayılan durum tanımsız; testler kendi ayarlar. */
+    val pinMode = java.util.Collections.synchronizedMap(HashMap<Int, Boolean>())
+    /** ÇIKIŞ pinlerinde yazılan değer, GİRİŞ pinlerinde testin önceden ayarladığı (dış dünya) değer. */
+    val pinValue = java.util.Collections.synchronizedMap(HashMap<Int, Boolean>())
+    @Volatile var otgMode = false
     private var assembler = FrameAssembler()
 
     fun reset() {
@@ -56,6 +63,7 @@ object FakeFlipper {
         mtu = 247; connectCount = 0; budget = BUFFER; violations = 0; txCccd = null; flowCccd = null
         muteConnections = 0; dropOnFirstRequest = false; appOpen = null; rpcApp = false; loadedFile = null
         backsNeeded = 0; streaming = false; listFrames = 2; listFrameDelayMs = 0; buttons.clear()
+        subghzSent.clear(); pinMode.clear(); pinValue.clear(); otgMode = false
         assembler = FrameAssembler()
         service = BluetoothGattService(FlipperUuids.SERIAL_SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
         rx = BluetoothGattCharacteristic(
@@ -162,9 +170,17 @@ object FakeFlipper {
             ))
             FlipperRpc.F_POWER_INFO_REQUEST -> pairs(45, listOf("charge_level" to "87", "charge_state" to "charging", "battery_temp" to "27"))
             FlipperRpc.F_STORAGE_INFO_REQUEST -> listOf(frame(id, 29, ProtoWriter().apply { uint(1, 32_000_000_000); uint(2, 16_000_000_000) }.toByteArray()))
-            FlipperRpc.F_STORAGE_LIST_REQUEST -> (0 until listFrames).map { i ->
-                val entry = ProtoWriter().apply { message(1) { uint(1, 0); string(2, "dosya$i.ir"); uint(3, 10) } }.toByteArray()
-                frame(id, 8, entry, hasNext = i < listFrames - 1).first to listFrameDelayMs
+            FlipperRpc.F_STORAGE_LIST_REQUEST -> {
+                val reqPath = str(1)
+                val ext = when {
+                    reqPath.contains("subghz") -> ".sub"
+                    reqPath.contains("ibutton") -> ".ibtn"
+                    else -> ".ir"
+                }
+                (0 until listFrames).map { i ->
+                    val entry = ProtoWriter().apply { message(1) { uint(1, 0); string(2, "dosya$i$ext"); uint(3, 10) } }.toByteArray()
+                    frame(id, 8, entry, hasNext = i < listFrames - 1).first to listFrameDelayMs
+                }
             }
             FlipperRpc.F_APP_START_REQUEST -> if (appOpen != null) err(17) else {
                 appOpen = str(1); rpcApp = str(2) == "RPC"; loadedFile = null; ok()
@@ -177,6 +193,31 @@ object FakeFlipper {
             }
             FlipperRpc.F_APP_BUTTON_PRESS_REQUEST -> if (loadedFile == null) err(21) else { buttons += "$loadedFile:${str(1)}"; ok() }
             FlipperRpc.F_APP_BUTTON_RELEASE_REQUEST -> ok()
+            FlipperRpc.F_APP_BUTTON_PRESS_RELEASE_REQUEST -> if (loadedFile == null) err(21) else { subghzSent += loadedFile!!; ok() }
+            FlipperRpc.F_GPIO_SET_PIN_MODE -> {
+                val pin = num(1); val isOutput = num(2) == 0
+                pinMode[pin] = isOutput
+                if (isOutput) pinValue[pin] = false
+                ok()
+            }
+            FlipperRpc.F_GPIO_SET_INPUT_PULL -> ok()
+            FlipperRpc.F_GPIO_GET_PIN_MODE -> {
+                val isOutput = pinMode[num(1)] == true
+                listOf(frame(id, FlipperRpc.F_GPIO_GET_PIN_MODE_RESPONSE, ProtoWriter().apply { uint(1, if (isOutput) 0L else 1L) }.toByteArray()))
+            }
+            FlipperRpc.F_GPIO_READ_PIN -> {
+                val pin = num(1)
+                if (pinMode[pin] == true) err(58)
+                else listOf(frame(id, FlipperRpc.F_GPIO_READ_PIN_RESPONSE, ProtoWriter().apply { uint(2, if (pinValue[pin] == true) 1L else 0L) }.toByteArray()))
+            }
+            FlipperRpc.F_GPIO_WRITE_PIN -> {
+                val pin = num(1)
+                if (pinMode[pin] != true) err(58)
+                else { pinValue[pin] = num(2) != 0; ok() }
+            }
+            FlipperRpc.F_GPIO_GET_OTG_MODE ->
+                listOf(frame(id, FlipperRpc.F_GPIO_GET_OTG_MODE_RESPONSE, ProtoWriter().apply { uint(1, if (otgMode) 1L else 0L) }.toByteArray()))
+            FlipperRpc.F_GPIO_SET_OTG_MODE -> { otgMode = num(1) != 0; ok() }
             FlipperRpc.F_GUI_START_STREAM -> if (streaming) err(19) else { streaming = true; ok() + screen() }
             FlipperRpc.F_GUI_STOP_STREAM -> { streaming = false; ok() }
             FlipperRpc.F_GUI_INPUT_REQUEST -> {

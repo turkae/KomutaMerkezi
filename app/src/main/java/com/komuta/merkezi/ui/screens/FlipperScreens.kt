@@ -226,6 +226,10 @@ fun FlipperManagerScreen() {
 private sealed interface Viewer {
     data class TextView(val name: String, val lines: List<String>) : Viewer
     data class IrView(val path: String, val buttons: List<String>) : Viewer
+    /** Tek sinyalli Sub-GHz kaydı: dosya yüklendi, OK/dokun ile bir kez gönderilir. */
+    data class SubGhzView(val name: String) : Viewer
+    /** iButton kaydı: dosya yüklenince taklit otomatik başlar; durdurmak için kapatılır. */
+    data class IButtonView(val name: String) : Viewer
 }
 
 private sealed interface Listing {
@@ -251,7 +255,14 @@ private fun hexLines(b: ByteArray): List<String> = b.toList().chunked(8).mapInde
  * seçilen düğme Flipper'ın Infrared uygulaması üzerinden (uzaktan kumanda modunda) tetiklenir.
  */
 @Composable
-fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMode: Boolean = false) {
+fun FlipperBrowserScreen(
+    title: String,
+    rootPath: String,
+    irMode: Boolean,
+    appMode: Boolean = false,
+    subGhzMode: Boolean = false,
+    iButtonMode: Boolean = false,
+) {
     val c = LocalContainer.current
     val deck = LocalDeck.current
     val feedback = LocalFeedback.current
@@ -264,11 +275,11 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
     var viewer by remember { mutableStateOf<Viewer?>(null) }
     var scroll by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
-    var irOpen by remember { mutableStateOf(false) }
+    // Flipper'da RPC ile açık bıraktığımız uygulama (Infrared/Sub-GHz/iButton); ekrandan çıkarken kapatılır
+    var remoteAppOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    // Ekrandan çıkarken Flipper'da açık bıraktığımız Infrared uygulamasını kapat
-    DisposableEffect(Unit) { onDispose { if (irOpen) c.flipper.client.exitAppAsync() } }
+    DisposableEffect(Unit) { onDispose { if (remoteAppOpen) c.flipper.client.exitAppAsync() } }
 
     LaunchedEffect(path, ready, reload) {
         if (!ready) return@LaunchedEffect
@@ -282,8 +293,8 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
     }
 
     fun closeViewer() {
-        if (viewer is Viewer.IrView && irOpen) {
-            irOpen = false
+        if (remoteAppOpen) {
+            remoteAppOpen = false
             c.flipper.client.exitAppAsync()
         }
         viewer = null
@@ -307,6 +318,38 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
             }
             return
         }
+        if (subGhzMode && f.name.endsWith(".sub", true)) {
+            scope.launch {
+                status = "Flipper'da yükleniyor…"
+                try {
+                    c.flipper.client.openSubGhzRemote(full)
+                    remoteAppOpen = true
+                    viewer = Viewer.SubGhzView(f.name)
+                    status = "Hazır: OK/dokun ile gönder"
+                    selected = 0
+                } catch (e: Exception) {
+                    status = "HATA: ${e.message}"
+                    feedback.reject()
+                }
+            }
+            return
+        }
+        if (iButtonMode && f.name.endsWith(".ibtn", true)) {
+            scope.launch {
+                status = "Flipper'da yükleniyor, taklit başlatılıyor…"
+                try {
+                    c.flipper.client.openIButtonEmulate(full)
+                    remoteAppOpen = true
+                    viewer = Viewer.IButtonView(f.name)
+                    status = "YAYINLANIYOR — durdurmak için OK/◀"
+                    selected = 0
+                } catch (e: Exception) {
+                    status = "HATA: ${e.message}"
+                    feedback.reject()
+                }
+            }
+            return
+        }
         scope.launch {
             status = "Okunuyor: ${f.name}"
             try {
@@ -317,7 +360,7 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
                     val names = text.lines().filter { it.startsWith("name:") }.map { it.removePrefix("name:").trim() }.distinct()
                     status = "Flipper'da kumanda açılıyor…"
                     c.flipper.client.openInfraredRemote(full)
-                    irOpen = true
+                    remoteAppOpen = true
                     viewer = Viewer.IrView(full, names)
                     status = "Kumanda hazır: düğmeye OK"
                 } else {
@@ -325,6 +368,21 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
                     status = null
                 }
                 selected = 0
+            } catch (e: Exception) {
+                status = "HATA: ${e.message}"
+                feedback.reject()
+            }
+        }
+    }
+
+    /** Yüklü Sub-GHz sinyalini gönderir (verici kısa süre açılır). */
+    fun sendSubGhz() {
+        scope.launch {
+            status = "Gönderiliyor…"
+            try {
+                c.flipper.client.sendSubGhz()
+                status = "GÖNDERİLDİ"
+                feedback.confirm()
             } catch (e: Exception) {
                 status = "HATA: ${e.message}"
                 feedback.reject()
@@ -347,7 +405,13 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
         }
     }
 
-    val files = (listing as? Listing.Ok)?.files.orEmpty().filter { !irMode || it.isDirectory || it.name.endsWith(".ir", true) }
+    val files = (listing as? Listing.Ok)?.files.orEmpty().filter {
+        it.isDirectory ||
+            (!irMode && !subGhzMode && !iButtonMode) ||
+            (irMode && it.name.endsWith(".ir", true)) ||
+            (subGhzMode && it.name.endsWith(".sub", true)) ||
+            (iButtonMode && it.name.endsWith(".ibtn", true))
+    }
 
     OnDeckKey { key ->
         val v = viewer
@@ -357,8 +421,14 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
                 DeckKey.Up, DeckKey.Down -> when (v) {
                     is Viewer.TextView -> scroll = (scroll + if (key == DeckKey.Down) 1 else -1).coerceIn(0, (v.lines.size - 1).coerceAtLeast(0))
                     is Viewer.IrView -> selected = moveSelection(key, selected, v.buttons.size)
+                    is Viewer.SubGhzView, is Viewer.IButtonView -> {}
                 }
-                DeckKey.Ok, DeckKey.Enter -> if (v is Viewer.IrView) pressButton(v, selected)
+                DeckKey.Ok, DeckKey.Enter -> when (v) {
+                    is Viewer.IrView -> pressButton(v, selected)
+                    is Viewer.SubGhzView -> sendSubGhz()
+                    is Viewer.IButtonView -> closeViewer()
+                    is Viewer.TextView -> {}
+                }
                 else -> {}
             }
             return@OnDeckKey
@@ -381,7 +451,16 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
         ScreenHeader(title, if (ready) "BAĞLI" else "BAĞLI DEĞİL")
         MonoLine(path, Cd.Cyan, 9)
         if (!ready) {
-            Notice("BAĞLI DEĞİL - Flipper Zero Bekleniyor\nOK ile Flipper yöneticisini aç" + if (irMode) "\nSAĞ ▶ ile Android IR vericisini kullan" else "", Cd.Amber)
+            Notice(
+                "BAĞLI DEĞİL - Flipper Zero Bekleniyor\nOK ile Flipper yöneticisini aç" +
+                    when {
+                        irMode -> "\nSAĞ ▶ ile Android IR vericisini kullan"
+                        subGhzMode -> "\nFlipper'daki kayıtlı Sub-GHz (radyo) sinyallerini gönderir"
+                        iButtonMode -> "\nFlipper'daki kayıtlı iButton anahtarlarını taklit eder"
+                        else -> ""
+                    },
+                Cd.Amber,
+            )
         } else {
             val v = viewer
             when {
@@ -396,6 +475,15 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
                         pressButton(v, i)
                     })
                 }
+                v is Viewer.SubGhzView -> Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonoLine(v.name, Cd.Amber, 10)
+                    BigActionButton("📡 GÖNDER", Cd.Cyan) { sendSubGhz() }
+                }
+                v is Viewer.IButtonView -> Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonoLine(v.name, Cd.Amber, 10)
+                    MonoLine("● YAYINLANIYOR — anahtarı okuyucuya yaklaştırın", Cd.Green, 10)
+                    BigActionButton("■ DURDUR", Cd.Red) { closeViewer() }
+                }
                 listing is Listing.Loading -> MonoLine("Yükleniyor…", Cd.TextDim, 10)
                 listing is Listing.Failed -> Notice("${(listing as Listing.Failed).message}\nOK ile yeniden dene · ◀ geri", Cd.Red)
                 files.isEmpty() -> MonoLine("(boş dizin)", Cd.TextDim, 10)
@@ -407,12 +495,39 @@ fun FlipperBrowserScreen(title: String, rootPath: String, irMode: Boolean, appMo
             }
         }
         status?.let { MonoLine(it, if (it.startsWith("HATA")) Cd.Red else Cd.Green, 9) }
-        KeyHint(if (viewer is Viewer.IrView) "↑↓ düğme · OK gönder · ◀ kumandayı kapat" else "↑↓ seç · OK aç · ◀ üst dizin/geri")
+        KeyHint(
+            when (viewer) {
+                is Viewer.IrView -> "↑↓ düğme · OK gönder · ◀ kumandayı kapat"
+                is Viewer.SubGhzView -> "OK/dokun: gönder · ◀ kapat"
+                is Viewer.IButtonView -> "OK/◀: taklidi durdur"
+                else -> "↑↓ seç · OK aç · ◀ üst dizin/geri"
+            },
+        )
+    }
+}
+
+/** Sub-GHz/iButton görüntüleyicisinde tek büyük dokunmatik eylem düğmesi. */
+@Composable
+private fun BigActionButton(label: String, color: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(64.dp)
+            .background(color.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
+            .border(1.4.dp, color, RoundedCornerShape(8.dp))
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = hudText(16, color, FontWeight.Bold, mono = true))
     }
 }
 
 @Composable
 fun FlipperRemoteScreen() = FlipperBrowserScreen("KUMANDA (FLIPPER .ir)", "/ext/infrared", true)
+
+@Composable
+fun FlipperSubGhzScreen() = FlipperBrowserScreen("RADYO (FLIPPER .sub)", "/ext/subghz", irMode = false, subGhzMode = true)
+
+@Composable
+fun FlipperIButtonScreen() = FlipperBrowserScreen("İBUTTON (FLIPPER .ibtn)", "/ext/ibutton", irMode = false, iButtonMode = true)
 
 @Composable
 fun FlipperWifiFilesScreen() = FlipperBrowserScreen("FLIPPER WiFi KAYITLARI", "/ext/apps_data", false)
