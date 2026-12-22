@@ -217,11 +217,12 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 litUpTo.snapTo(-0.3f); darkFrom.snapTo(-1f); ember.snapTo(0f); kbFade.snapTo(1f)
             }
             Phase.Unlocking -> {
-                caseAnim.pulse.animateTo(1f, tween(450))            // amblem + parmak izi halkası cyan
-                feedback.latchOpen()                                  // mandallar "klank"
-                caseAnim.latch.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+                feedback.caseUnlock()                                 // mandallar + kapak + dayanma: tek parça ses
+                coroutineScope {
+                    launch { caseAnim.pulse.animateTo(1f, tween(380)) }   // amblem + parmak izi halkası cyan
+                    caseAnim.latch.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+                }
                 delay(180)
-                feedback.caseOpen()
                 coroutineScope {
                     launch { caseAnim.lid.animateTo(1f, tween(1350, easing = FastOutSlowInEasing)) }
                     launch { delay(500); caseAnim.pulse.animateTo(0f, tween(900)) }
@@ -249,9 +250,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 darkFrom.snapTo(-0.1f)
                 darkFrom.animateTo(1.25f, tween(950, easing = LinearEasing)) // ışıklar sırayla söner
                 delay(150)
-                feedback.caseClose()
+                feedback.caseLock()                                   // kapak + tok + mandallar: tek parça ses
                 caseAnim.lid.animateTo(0f, tween(1150, easing = FastOutSlowInEasing))
-                feedback.latchClose()                                 // mandallar kilitlenir
                 caseAnim.latch.animateTo(0f, tween(260))
                 delay(300)
                 litUpTo.snapTo(-0.3f); ember.snapTo(0f); darkFrom.snapTo(-1f); kbFade.snapTo(1f)

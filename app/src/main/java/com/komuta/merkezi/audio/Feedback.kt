@@ -145,6 +145,21 @@ class Feedback(
     }
 
     /** Kapak açılışı: conta bırakır (hafif tık) -> menteşe sürtünmesi (hafif uğultu) -> sınırda "tok" (sesle eşzamanlı, ~1.3 sn). */
+    /** Kilit açılışının tamamı tek ses: mandallar -> kapak kalkışı -> "tok". Titreşim sesle eşzamanlı. */
+    fun caseUnlock() {
+        sound.play(Sfx.CASE_UNLOCK)
+        pattern(
+            longArrayOf(0, 11, 80, 12, 457, 14, 90, 1080, 100, 46, 40, 16),
+            intArrayOf(0, 255, 0, 255, 0, 200, 0, 38, 0, 255, 0, 120),
+        )
+    }
+
+    /** Kilitlenmenin tamamı tek ses: kapak kapanır -> "tok" -> mandallar "klik". */
+    fun caseLock() {
+        sound.play(Sfx.CASE_LOCK)
+        pattern(longArrayOf(0, 1050, 70, 60, 50, 22), intArrayOf(0, 36, 0, 255, 0, 220))
+    }
+
     fun caseOpen() {
         sound.play(Sfx.CASE_OPEN)
         pattern(longArrayOf(0, 14, 90, 1080, 100, 46, 40, 16), intArrayOf(0, 200, 0, 38, 0, 255, 0, 120))
@@ -167,7 +182,7 @@ class Feedback(
     }
 
     fun bioOk() {
-        sound.play(Sfx.BIO_OK)
+        // ses yok: açılış sesi tek parça (caseUnlock); burada yalnızca hafif onay titreşimi
         haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
     }
 

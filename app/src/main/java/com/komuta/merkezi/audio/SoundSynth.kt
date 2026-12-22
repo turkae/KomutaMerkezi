@@ -39,6 +39,8 @@ enum class Sfx(val fileName: String) {
     THEME_SWAP("theme_swap.wav"),
     CASE_OPEN("case_open.wav"),
     CASE_CLOSE("case_close.wav"),
+    CASE_UNLOCK("case_unlock.wav"),
+    CASE_LOCK("case_lock.wav"),
     PWR_LATCH("pwr_latch.wav"),
     PWR_POP("pwr_pop.wav"),
 }
@@ -135,6 +137,32 @@ object SoundSynth {
             band(t0 + 0.004f, 0.05f, amp * 0.14f, 700f, 3200f, 0f, 70f, seed + 1)
         }
 
+
+        /** Kapak kalkışı parçaları ([o] sn ofsetle): conta "pfft", menteşe gıcırtısı, sınırda yumuşak "tok". */
+        fun openPieces(o: Float) {
+            band(o + 0.000f, 0.26f, 0.34f, 600f, 3600f, 0.035f, 10f, 31)
+            tone(o + 0.000f, 0.09f, 130f, 80f, 0.40f, 32f)
+            lowNoise(o + 0.10f, 1.20f, 0.10f, 0.12f, 0.2f, 0.25f, 32)
+            creak(o + 0.12f, o + 1.25f, 0.19f, 33)
+            band(o + 1.30f, 0.05f, 0.7f, 90f, 1900f, 0f, 110f, 34)
+            tone(o + 1.30f, 0.20f, 105f, 52f, 1.0f, 24f)
+            tone(o + 1.30f, 0.09f, 240f, 130f, 0.5f, 55f)
+            ping(o + 1.305f, 640f, 38f, 0.13f)
+        }
+
+        /** Kapak kapanışı parçaları ([o] sn ofsetle): gıcırtı, hava sıkışması, ağır "tok", conta. */
+        fun closePieces(o: Float) {
+            lowNoise(o + 0.02f, 1.05f, 0.09f, 0.12f, 0.15f, 0.25f, 51)
+            creak(o + 0.05f, o + 0.95f, 0.17f, 52)
+            lowNoise(o + 0.82f, 0.36f, 0.34f, 0.07f, 0.28f, 0.02f, 53)
+            band(o + 1.12f, 0.035f, 0.85f, 70f, 1700f, 0f, 150f, 54)
+            tone(o + 1.12f, 0.24f, 88f, 40f, 1.0f, 20f)
+            tone(o + 1.12f, 0.10f, 215f, 120f, 0.65f, 48f)
+            tone(o + 1.12f, 0.35f, 56f, 38f, 0.55f, 11f)
+            band(o + 1.125f, 0.14f, 0.28f, 250f, 1500f, 0.004f, 30f, 55)
+            ping(o + 1.13f, 880f, 34f, 0.13f)
+        }
+
         /** Menteşe sürtünmesi: kopup-yapışan (stick-slip) gıcırtı olayları. */
         fun creak(t0: Float, t1: Float, amp: Float, seed: Int) {
             val rnd = Random(seed)
@@ -223,8 +251,6 @@ object SoundSynth {
             lowNoise(0f, 1.45f, 0.45f, 0.22f, 0.02f, 1.2f, 14)
             tone(0f, 1.4f, 150f, 35f, 0.12f, 1.6f)
             hum(0f, 1.3f, 58f, 0.10f)
-            noise(1.5f, 0.005f, 1.0f, 500f, 11, true)
-            tone(1.5f, 0.1f, 150f, 80f, 0.9f, 40f)
         }.toPcm(0.8f)
         // Güç tuşu içeri basılıp kilitlenir: yay + kilit + hafif gövde "thock"
         Sfx.PWR_LATCH -> Track(0.22f).apply {
@@ -284,6 +310,19 @@ object SoundSynth {
         }.toPcm(0.92f)
         // Çanta kapağı kapanırken: yavaş gıcırtı + ağır "tok" kapanma + conta
         // Çanta kapağı kapanır: gıcırtı -> kapanırken hava sıkışması -> ağır, tok kapanma -> conta oturması
+        // TEK PARÇA kilit açılışı: iki mandal neredeyse aynı anda "tak" -> kapak kalkar -> sınırda "tok" (araya ayrı ses girmez)
+        Sfx.CASE_UNLOCK -> Track(2.7f).apply {
+            snap(0.000f, 1.00f, 1.0f, 0.2f, 21)
+            snap(0.035f, 1.12f, 0.85f, 0.2f, 23)
+            openPieces(0.56f)
+            band(1.89f, 0.04f, 0.16f, 1500f, 7000f, 0f, 120f, 35)
+        }.toPcm(0.92f)
+        // TEK PARÇA kilitlenme: kapak kapanır, ağır "tok", hemen ardından mandallar tek bir "klik" gibi oturur
+        Sfx.CASE_LOCK -> Track(1.8f).apply {
+            closePieces(0f)
+            snap(1.19f, 0.85f, 0.75f, 0.8f, 42)
+            snap(1.215f, 0.95f, 0.55f, 0.7f, 44)
+        }.toPcm(0.95f)
         Sfx.CASE_CLOSE -> Track(1.9f).apply {
             lowNoise(0.02f, 1.05f, 0.09f, 0.12f, 0.15f, 0.25f, 51)
             creak(0.05f, 0.95f, 0.17f, 52)

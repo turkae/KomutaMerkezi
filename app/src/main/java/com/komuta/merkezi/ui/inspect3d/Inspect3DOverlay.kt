@@ -343,17 +343,15 @@ fun Inspect3DOverlay() {
         busy = true
         scope.launch {
             if (lid.value > 50f) {
-                feedback.caseClose()
+                feedback.caseLock()
                 lid.animateTo(0f, tween(1300, easing = FastOutSlowInEasing))
-                feedback.latchClose()
                 launch { latchL.animateTo(0f, spring(0.55f, 600f)) }
                 latchR.animateTo(0f, spring(0.55f, 600f))
             } else {
-                feedback.latchOpen()
+                feedback.caseUnlock()
                 launch { latchL.animateTo(1f, spring(0.5f, 500f)) }
-                launch { delay(70); latchR.animateTo(1f, spring(0.5f, 500f)) }
-                delay(420)
-                feedback.caseOpen()
+                launch { delay(35); latchR.animateTo(1f, spring(0.5f, 500f)) }
+                delay(560)
                 lid.animateTo(100f, tween(1400, easing = FastOutSlowInEasing))
             }
             busy = false
