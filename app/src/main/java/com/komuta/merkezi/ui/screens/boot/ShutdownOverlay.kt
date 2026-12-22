@@ -72,7 +72,6 @@ fun ShutdownContent(onShutdownWork: () -> Unit, onFinished: () -> Unit) {
         )
         for (l in script) {
             lines += l
-            feedback.dial()
             delay(210)
         }
         // hologram sönümü

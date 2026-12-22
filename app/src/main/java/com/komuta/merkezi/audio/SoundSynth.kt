@@ -305,11 +305,11 @@ object SoundSynth {
             noise(0.46f, 0.005f, 0.9f, 450f, 26, true)
             tone(0.46f, 0.08f, 140f, 90f, 0.8f, 40f)
         }.toPcm(0.8f)
-        Sfx.BIO_OK -> Track(0.32f).apply {
-            tone(0f, 0.08f, 1175f, 1175f, 0.7f, 20f)
-            tone(0.09f, 0.08f, 1568f, 1568f, 0.7f, 20f)
-            tone(0.18f, 0.14f, 2093f, 2093f, 0.7f, 14f)
-        }.toPcm(0.6f)
+        // Erişim onayı: elektronik kilit solenoidi tek bir kuru "tak" ile çeker (melodi/bip yok)
+        Sfx.BIO_OK -> Track(0.16f).apply {
+            snap(0f, 0.75f, 0.7f, 1.0f, 61)
+            tone(0.002f, 0.05f, 120f, 80f, 0.5f, 60f)
+        }.toPcm(0.7f)
         Sfx.BIO_FAIL -> Track(0.4f).apply {
             tone(0f, 0.14f, 392f, 392f, 0.8f, 9f)
             tone(0.17f, 0.2f, 247f, 247f, 0.8f, 7f)

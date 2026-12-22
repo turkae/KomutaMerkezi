@@ -181,7 +181,7 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     LaunchedEffect(Unit) {
         vm.caseEvents.collect { e ->
             when (e) {
-                is CaseEvent.Accept -> if (e.biometric) feedback.bioOk() else feedback.confirm()
+                is CaseEvent.Accept -> feedback.bioOk()   // tek, tonsuz kilit solenoidi "tak": melodi/jingle yok
                 is CaseEvent.Reject -> {
                     feedback.lockError(e.biometric)
                     scope.launch {
@@ -204,7 +204,6 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
             else -> if (panel.value < 1f) {
                 snapshotFlow { caseAnim.lid.value }.first { it >= 0.995f }
                 delay(200)
-                feedback.relay()
                 panel.animateTo(1f, tween(1000, easing = FastOutSlowInEasing))
             }
         }

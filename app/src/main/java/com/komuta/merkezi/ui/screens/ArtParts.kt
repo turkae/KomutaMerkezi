@@ -584,9 +584,11 @@ fun LockedOverlay(
             fun p(x: Float, y: Float) = Offset(x * k, y * ky)
             // Ay-Yıldız nefes alan kırmızı/amber parıltı; açılışta cyan
             val neon = lerp(lerp(Cd.Red, Cd.Amber, mix), Cd.Cyan, pulse)
+            // kapak kalkmaya başlayınca amblem ışıması hemen söner (3B kapak yükselirken havada asılı kalmasın)
+            val lidFade = (1f - anim.lid.value * 7f).coerceIn(0f, 1f)
             val ec = p(560f, 565f)
             drawCircle(
-                Brush.radialGradient(listOf(neon.copy(alpha = (0.20f * breath + 0.45f * pulse).coerceAtMost(0.7f)), Color.Transparent), ec, 380f * k),
+                Brush.radialGradient(listOf(neon.copy(alpha = (0.20f * breath + 0.45f * pulse).coerceAtMost(0.7f) * lidFade), Color.Transparent), ec, 380f * k),
                 380f * k, ec, blendMode = BlendMode.Plus,
             )
             // mandal LED'leri: kilitliyken kırmızı, açılırken cyan

@@ -216,6 +216,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
             Phase.Standby, Phase.Permissions -> {
                 if (_phase.value == Phase.Permissions) releaseHardware()
                 _stack.value = listOf(DeckScreen.Home)
+                _case.value = _case.value.copy(message = "KİLİTLENİYOR...", error = false, scanning = false)
                 _phase.value = Phase.Locking
             }
             else -> {}
