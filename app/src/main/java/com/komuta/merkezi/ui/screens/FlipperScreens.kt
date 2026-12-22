@@ -76,6 +76,7 @@ fun FlipperManagerScreen() {
     val conn by c.flipper.connection.collectAsState()
     val info by c.flipper.info.collectAsState()
     val scan by c.flipper.scan.collectAsState()
+    val trail by c.flipper.events.collectAsState()
     val granted = rememberPermission { c.permissions.bluetoothGranted }
     var selected by remember { mutableIntStateOf(0) }
     var note by remember { mutableStateOf<String?>(null) }
@@ -197,6 +198,7 @@ fun FlipperManagerScreen() {
             actions.map { MenuEntry(it.first, it.second) },
             selected, Modifier.weight(1f), { selected = it }, { i -> selected = i; actions[i].third() },
         )
+        if (!ready) trail.takeLast(3).forEach { MonoLine(it, Cd.TextDim, 8) }
         note?.let { MonoLine(it, if (noteBad) Cd.Red else Cd.Green, 9) }
         KeyHint("↑↓ seç · OK uygula · Flipper'da PIN çıkarsa telefona girin")
     }

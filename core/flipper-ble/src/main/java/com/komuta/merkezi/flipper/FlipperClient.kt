@@ -72,7 +72,17 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     /** Ekran akışı kareleri ([startScreenStream] sonrası). */
     val screenFrames: SharedFlow<FlipperScreenFrame> = _frames.asSharedFlow()
 
+    private val _events = MutableStateFlow<List<String>>(emptyList())
+    /** Bağlantı adımlarının son kayıtları (teşhis için ekranda ve günlükte gösterilir). */
+    val events: StateFlow<List<String>> = _events.asStateFlow()
+
+    private fun ev(text: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        _events.value = (_events.value + "$t $text").takeLast(12)
+    }
+
     private var gatt: BluetoothGatt? = null
+    private var triedExplicitBond = false
     private var target: BluetoothDevice? = null
     private var targetName: String = "Flipper"
     private var writeChar: BluetoothGattCharacteristic? = null
@@ -121,11 +131,12 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         try {
             targetName = displayName ?: device.name ?: "Flipper"
             target = device
-            if (device.bondState == BluetoothDevice.BOND_BONDED) {
-                openGatt(device, "GATT bağlanıyor")
-            } else {
-                startBonding(device)
-            }
+            triedExplicitBond = false
+            _events.value = emptyList()
+            ev("bağlanılıyor: $targetName ${device.address} (eşleşme: ${if (device.bondState == BluetoothDevice.BOND_BONDED) "var" else "yok"})")
+            watchBond(device)
+            // Resmi uygulama gibi: önce doğrudan GATT bağlantısı. Flipper şifreli özelliğe erişimde Android eşleşme (PIN) penceresini kendisi açar.
+            openGatt(device, if (device.bondState == BluetoothDevice.BOND_BONDED) "GATT bağlanıyor" else "Bağlanılıyor; PIN istenirse Flipper ekranındaki kodu girin")
         } catch (e: SecurityException) {
             fail("Bluetooth izni verilmedi")
         }
@@ -224,11 +235,8 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
 
     // ---- Eşleşme -----------------------------------------------------------------------------
 
-    private fun startBonding(device: BluetoothDevice) {
-        _state.value = FlipperConnectionState(
-            FlipperStatus.BONDING, targetName, device.address,
-            "Eşleşme isteniyor. Flipper ekranında PIN çıkacak: telefondaki pencereye girin",
-        )
+    /** Eşleşme olaylarını dinler: PIN penceresi, eşleşme tamamlanması ve reddedilmesi. */
+    private fun watchBond(device: BluetoothDevice) {
         unregisterBondReceiver()
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) {
@@ -237,23 +245,40 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 } else {
                     @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                 }
-                if (d?.address != device.address) return
+                if (d?.address != device.address || userStopped) return
                 val now = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
                 val prev = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR)
+                ev("eşleşme durumu: $prev -> $now")
                 when {
-                    now == BluetoothDevice.BOND_BONDED -> {
-                        unregisterBondReceiver()
+                    now == BluetoothDevice.BOND_BONDING && !isReady ->
+                        _state.value = FlipperConnectionState(
+                            FlipperStatus.BONDING, targetName, device.address,
+                            "Eşleşme: Flipper ekranındaki PIN kodunu telefondaki pencereye girin",
+                        )
+                    now == BluetoothDevice.BOND_BONDED && !isReady -> {
                         timeoutJob?.cancel()
-                        _state.value = FlipperConnectionState(FlipperStatus.CONNECTING, targetName, device.address, "Eşleşti, bağlanılıyor")
-                        retryJob = scope.launch {
-                            delay(700) // Flipper şifreleme anahtarlarını kaydedene kadar kısa bekleme
-                            if (!userStopped) openGatt(device, "Eşleşti, GATT bağlanıyor")
+                        _state.value = FlipperConnectionState(FlipperStatus.CONNECTING, targetName, device.address, "Eşleşti, bağlantı sürüyor")
+                        val g = gatt
+                        stepJob?.cancel()
+                        stepJob = scope.launch {
+                            delay(800) // Flipper şifreleme anahtarlarını kaydedene kadar kısa bekleme
+                            if (userStopped || isReady) return@launch
+                            val cur = gatt
+                            if (cur != null && cur === g && writeChar != null) {
+                                // Bağlantı ayakta: bildirimleri şimdi (şifreli kanalda) aç
+                                pendingCccd = ArrayDeque<BluetoothGattCharacteristic>().apply {
+                                    notifyChar?.let { add(it) }
+                                    flowChar?.let { add(it) }
+                                }
+                                enableNextNotification(cur)
+                            } else if (cur == null) {
+                                openGatt(device, "Eşleşti, yeniden bağlanılıyor")
+                            }
                         }
+                        armTimeout(25_000, "Eşleşme sonrası bağlantı kurulamadı. Flipper'ı kapatıp açın ve tekrar deneyin")
                     }
-                    now == BluetoothDevice.BOND_NONE && prev == BluetoothDevice.BOND_BONDING ->
-                        fail("Eşleşme reddedildi: PIN yanlış girildi, iptal edildi ya da Flipper onaylamadı", true)
-                    now == BluetoothDevice.BOND_BONDING ->
-                        _state.value = _state.value.copy(message = "PIN doğrulanıyor: Flipper ekranındaki kodu girin")
+                    now == BluetoothDevice.BOND_NONE && prev == BluetoothDevice.BOND_BONDING && !isReady ->
+                        fail("Eşleşme reddedildi: PIN yanlış, iptal edildi ya da Flipper onaylamadı", true)
                 }
             }
         }
@@ -264,8 +289,24 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         } else {
             context.registerReceiver(receiver, filter)
         }
+    }
+
+    /** Android kendiliğinden eşleşme başlatmadıysa açıkça (LE taşıma ile) eşleşme ister. */
+    private fun explicitBond(device: BluetoothDevice, reason: String) {
+        if (userStopped || isReady) return
+        ev("açık eşleşme isteniyor ($reason)")
+        _state.value = FlipperConnectionState(
+            FlipperStatus.BONDING, targetName, device.address,
+            "Eşleşme isteniyor: Flipper ekranındaki PIN kodunu telefondaki pencereye girin",
+        )
         armTimeout(75_000, "Eşleşme zaman aşımına uğradı: PIN girilmedi. Flipper'da Bluetooth açık ve yakında olmalı")
-        if (!device.createBond()) fail("Eşleşme başlatılamadı. Flipper'da Ayarlar > Bluetooth açık mı?")
+        val ok = try {
+            // LE taşıma zorunlu: Flipper yalnızca BLE konuşur, otomatik seçim klasik eşleşmeye kayabilir
+            device.javaClass.getMethod("createBond", Int::class.javaPrimitiveType).invoke(device, 2) as? Boolean ?: false
+        } catch (_: Exception) {
+            device.createBond()
+        }
+        if (!ok && device.bondState != BluetoothDevice.BOND_BONDING) fail("Eşleşme başlatılamadı. Flipper'da Ayarlar > Bluetooth açık mı?")
     }
 
     private fun unregisterBondReceiver() {
@@ -302,6 +343,9 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     private fun discoverOnce(g: BluetoothGatt) {
         if (gatt !== g || !discovering.compareAndSet(false, true)) return
         _state.value = _state.value.copy(status = FlipperStatus.DISCOVERING, message = "Servisler keşfediliyor")
+        ev("servis keşfi")
+        // Eski önbelleği temizle (Flipper yazılımı güncellenmişse eski servis listesi kalabilir)
+        try { g.javaClass.getMethod("refresh").invoke(g) } catch (_: Exception) { }
         if (!g.discoverServices()) fail("Servis keşfi başlatılamadı")
     }
 
@@ -312,6 +356,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         if (attempts < MAX_RETRY) {
             attempts++
             val reason = if (wasReady) "Bağlantı koptu" else describeGatt(status)
+            ev("$reason; yeniden deneme $attempts/$MAX_RETRY")
             _state.value = FlipperConnectionState(
                 FlipperStatus.CONNECTING, targetName, dev.address,
                 "$reason: yeniden deneniyor ($attempts/$MAX_RETRY)",
@@ -321,6 +366,12 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 delay(1200L * attempts)
                 if (!userStopped && gatt == null) openGatt(dev, "$reason: yeniden bağlanılıyor ($attempts/$MAX_RETRY)")
             }
+        } else if (!isBonded() && !triedExplicitBond) {
+            // Doğrudan bağlantı olmadı: açıkça eşleşmeyi dene, sonra bağlan
+            triedExplicitBond = true
+            attempts = 0
+            closeGatt()
+            explicitBond(dev, "doğrudan bağlantı ${describeGatt(status)}")
         } else {
             val bonded = isBonded()
             val hint = if (bonded) {
@@ -339,6 +390,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
                 try { g.close() } catch (_: Exception) { }
                 return
             }
+            ev("GATT durum=$newState kod=$status")
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 if (gatt == null) gatt = g
                 _state.value = _state.value.copy(status = FlipperStatus.DISCOVERING, message = "Bağlandı, MTU pazarlığı")
@@ -378,6 +430,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             val service = g.getService(FlipperUuids.SERIAL_SERVICE)
             val w = service?.getCharacteristic(FlipperUuids.SERIAL_WRITE)
             val n = service?.getCharacteristic(FlipperUuids.SERIAL_NOTIFY)
+            ev("servisler: kod=$status seri=${service != null} yazma=${w != null} bildirim=${n != null}")
             if (status != BluetoothGatt.GATT_SUCCESS || w == null || n == null) {
                 fail("Bu cihazda Flipper seri servisi yok. Flipper'da Bluetooth açık ve başka bir uygulama bağlı değil mi?", isBonded())
                 return
@@ -397,7 +450,24 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (gatt !== g || descriptor.uuid != FlipperUuids.CCCD) return
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                fail("Bildirim aboneliği reddedildi (GATT $status). Eşleşme gerekebilir", true)
+                ev("bildirim yazımı reddedildi (GATT $status)")
+                val authIssue = status == 5 || status == 15 || status == 137 || status == 8
+                if (authIssue && !isBonded()) {
+                    // Flipper şifreli kanal ister: Android eşleşmeyi başlatır; başlatmadıysa biz isteriz
+                    _state.value = FlipperConnectionState(
+                        FlipperStatus.BONDING, targetName, g.device.address,
+                        "Eşleşme gerekiyor: Flipper ekranındaki PIN kodunu telefondaki pencereye girin",
+                    )
+                    armTimeout(75_000, "Eşleşme zaman aşımına uğradı: PIN girilmedi")
+                    stepJob?.cancel()
+                    stepJob = scope.launch {
+                        delay(2000)
+                        val dev = target
+                        if (dev != null && !userStopped && !isReady && dev.bondState == BluetoothDevice.BOND_NONE) explicitBond(dev, "Android başlatmadı")
+                    }
+                } else {
+                    fail("Bildirim aboneliği reddedildi (GATT $status). Eşleşme bozuk olabilir", true)
+                }
                 return
             }
             enableNextNotification(g)
@@ -476,6 +546,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         timeoutJob?.cancel(); timeoutJob = null
         attempts = 0
         assembler.reset()
+        ev("RPC oturumu hazır (MTU $mtu, tampon $freeBuffer)")
         _state.value = FlipperConnectionState(FlipperStatus.READY, targetName, target?.address, "RPC oturumu hazır")
         scope.launch { refreshInfo() }
     }

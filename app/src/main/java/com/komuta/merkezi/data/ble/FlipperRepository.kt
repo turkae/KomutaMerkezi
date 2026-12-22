@@ -43,7 +43,17 @@ class FlipperRepository(private val context: Context, private val scope: Corouti
     val bluetoothAvailable: Boolean get() = scanner.isBluetoothAvailable
     val bluetoothEnabled: Boolean get() = scanner.isBluetoothEnabled
 
+    val events: StateFlow<List<String>> = client.events
+
     init {
+        scope.launch {
+            var seen = 0
+            client.events.collect { list ->
+                val fresh = if (list.size >= seen) list.drop(seen) else list
+                fresh.forEach { log.info("FLIPPER", it) }
+                seen = list.size
+            }
+        }
         scope.launch {
             var last: FlipperStatus? = null
             client.state.collect { s ->
