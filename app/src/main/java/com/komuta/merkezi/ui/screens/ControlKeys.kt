@@ -73,12 +73,12 @@ fun ControlKeys(
     val step = k + gp
 
     // ---- orta şerit ----
-    val kh = minOf(sh * 0.090f, sw * 0.040f)
+    val kh = minOf(sh * 0.072f, sw * 0.032f)
     val rg = kh * 0.16f
-    val inspW = kh * 3.6f
+    val inspW = kh * 3.3f
     val rowW = kh * 3f + inspW + rg * 3f
     var x = sw * 0.5025f - rowW / 2f
-    val ry = sh * 0.50f - kh / 2f
+    val ry = sh * 0.508f - kh / 2f
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = vis }) {
         KeyCap(k, k, CapIcon.Up, null, repeat = true, onPress = { onKey(DeckKey.Up) }, feedback = feedback, modifier = Modifier.offset(ox + step, oy))
