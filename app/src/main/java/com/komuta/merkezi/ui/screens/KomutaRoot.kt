@@ -403,6 +403,8 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                 val availW = maxWidth
                 val stretch = if (land) (availW / g.w).coerceIn(0.8f, STRETCH_MAX) else 1f
                 val bagW = g.w * stretch
+                val scrW = maxWidth
+                val scrH = maxHeight
                 val bagLeft = (availW - bagW) / 2f
                 if (land) LandscapeBackdrop(caseAnim.lid.value, split, bagLeft, bagW, winHdp)
                 // dikey: kilit ekranında çanta ekranın tam ortasında durur; kasa açılırken yerine oturur
@@ -537,10 +539,23 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
                                 )
                             }
                         }
+
+                        // ---- Yatay: kumanda tuşları çantaya sabit; yakınlaştırma/kaydırmayla birlikte çantanın aynı yerinde kalır ----
+                        // Ekran koordinatları sahne koordinatlarına çevrilir; yatay uzatma tersine uygulanır, tuşlar basık/ovale dönmez.
+                        if (land) Box(
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                                
+                                .size(scrW, scrH)
+                                .offset(-bagLeft / stretch, g.y(TOP_CROP))
+                                .graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = 1f / stretch },
+                        ) {
+                            ControlKeys(scrW, scrH, lid, phase, current, panel.value, { vm.press(it) }, { vm.lockCase() }, { vm.toggleInspect() }, feedback)
+                        }
                     }
                 }
                 }
-                if (land) ControlKeys(maxWidth, maxHeight, caseAnim.lid.value, phase, current, panel.value, { vm.press(it) }, { vm.lockCase() }, { vm.toggleInspect() }, feedback)
             }
             if (phase == Phase.Running && current != DeckScreen.Inspect && zoom > 1.08f && LocalConfiguration.current.screenWidthDp <= LocalConfiguration.current.screenHeightDp) {
                 ZoomControlBar(
