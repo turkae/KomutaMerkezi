@@ -4,6 +4,7 @@ import com.komuta.merkezi.data.flipper.FlipperScreenReader
 import com.komuta.merkezi.data.flipper.NavStep
 import com.komuta.merkezi.data.flipper.ScreenText
 import com.komuta.merkezi.flipper.FlipperRpc
+import com.komuta.merkezi.ui.screens.rowBounds
 import com.komuta.merkezi.ui.screens.textAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -100,6 +101,20 @@ class FlipperScreenReaderTest {
         }
         val texts = FlipperScreenReader.read(FlipperScreenReader.pixels(flipped, 1))
         assertEquals("Read RAW", FlipperScreenReader.selected(texts)?.source)
+    }
+
+    @Test
+    fun sikSatirliMenudeCeviriKutulariUstUsteBinmez() {
+        // Normal aralıkta (ör. ana menü, ~13px) doğal kutular zaten çakışmaz: hiç kısıtlama olmaz
+        assertEquals(3 to 14, rowBounds(12, listOf(12, 25)))
+        assertEquals(16 to 27, rowBounds(25, listOf(12, 25)))
+        // GPIO gibi sık satırlı bir menüde (~10px aralık) çakışan bölge ikiye bölünür, kutular asla kesişmez
+        val gpio = listOf(10, 20, 30, 40)
+        val bounds = gpio.map { rowBounds(it, gpio) }
+        assertEquals(listOf(1 to 11, 12 to 21, 22 to 31, 32 to 42), bounds)
+        for (i in 0 until bounds.size - 1) assertTrue(bounds[i]!!.second <= bounds[i + 1]!!.first)
+        // Her iki komşu da aşırı yakınsa güvenli alan kalmaz: o satır çevrilmez (null), İngilizcesi kalır
+        assertNull(rowBounds(10, listOf(9, 10, 11)))
     }
 
     @Test
