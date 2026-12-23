@@ -268,7 +268,7 @@ fun MarauderScreen() {
             if (connected) add(Line("Kart bilgisini iste", "info") { send(MarauderRequests.simple(MarauderTool.INFO)) })
             marauderWiring.forEach { add(Line(it)) }
             add(Line("Kartta ESP32 Marauder yüklü olmalı"))
-            add(Line("Marauder yüklenince Blackmagic (hata ayıklama) kalkar"))
+            add(Line("Marauder yüklenince Blackmagic kalkar"))
         }
         TAB_TOOLS -> buildList {
             if (state.running != null) add(Line("■ DURDUR: ${state.running!!.title}", "stopscan") { session.stop() })

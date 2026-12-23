@@ -108,7 +108,7 @@ fun MenuList(
                     item.label,
                     style = hudText(13, if (item.enabled) Cd.Text else Cd.TextDim, if (sel) FontWeight.SemiBold else FontWeight.Normal),
                     modifier = Modifier.padding(start = 8.dp).weight(1f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     onTextLayout = {
                         if (it.hasVisualOverflow) com.komuta.merkezi.data.log.ErrorReporter.design(
