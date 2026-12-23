@@ -119,7 +119,7 @@ fun SettingsScreen() {
     fun toggle(action: () -> Unit): (DeckKey) -> Unit = { _ -> action(); feedback.toggle() }
     fun dial(action: (Int) -> Unit): (DeckKey) -> Unit = { k -> action(if (k == DeckKey.Left) -10 else 10); feedback.dial() }
     val rows = listOf(
-        SettingItem("WiFi UNUT", "-", null, open(DeckScreen.WifiForget)),
+        SettingItem("WiFi UNUT", ">", null, open(DeckScreen.WifiForget)),
         SettingItem("SIFIRLA", ">", null, open(DeckScreen.ResetApp)),
         SettingItem("TUŞ SESİ", if (soundOn) "AÇIK" else "KAPALI", null, toggle { c.settings.setSoundOn(!soundOn) }),
         SettingItem("HAREKETİ AZALT", if (reduceMotion) "AÇIK" else "KAPALI", null, toggle { c.settings.setReduceMotion(!reduceMotion) }),

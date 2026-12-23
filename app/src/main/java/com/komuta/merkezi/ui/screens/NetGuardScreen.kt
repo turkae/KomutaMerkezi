@@ -54,7 +54,7 @@ fun NetGuardScreen() {
         MenuEntry("Bu ağı güvenli say", ssid ?: "ad okunamıyor", enabled = ssid != null),
         MenuEntry("Geri"),
     )
-    val items = actions + findings.map { MenuEntry((if (it.warn) "⚠ " else "· ") + it.title, it.detail) }
+    val items = actions + findings.map { MenuEntry((if (it.warn) "⚠ " else "") + it.title, it.detail) }
     var selected by remember { mutableIntStateOf(0) }
     val sel = selected.coerceIn(0, items.size - 1)
     fun activate(i: Int) {
