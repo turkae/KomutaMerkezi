@@ -1,5 +1,6 @@
 package com.komuta.merkezi.ui.screens
 
+import com.komuta.merkezi.ui.components.cyberdeck.motionFloat
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -126,14 +127,14 @@ fun RfidScreen() {
 @Composable
 private fun BlinkingReading() {
     val t = rememberInfiniteTransition(label = "reading")
-    val a by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
+    val a by t.motionFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "a")
     Text("Okunuyor...", style = hudText(13, Cd.Amber.copy(alpha = a)), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
 }
 
 @Composable
 private fun NfcWaves(modifier: Modifier) {
     val t = rememberInfiniteTransition(label = "waves")
-    val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "p")
+    val p by t.motionFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "p", still = 0.35f)
     Canvas(modifier.height(80.dp)) {
         val c = center
         val h = size.height

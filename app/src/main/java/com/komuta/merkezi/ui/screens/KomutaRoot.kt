@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import com.komuta.merkezi.ui.components.cyberdeck.LocalReduceMotion
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -346,11 +347,13 @@ fun KomutaRoot(container: AppContainer, vm: DeckViewModel) {
     val torchState by container.torch.state.collectAsState()
     val torchGlow by animateFloatAsState(if (torchState.lit) 1f else 0f, tween(if (torchState.lit) 50 else 260), label = "torchGlowRoot")
 
+    val reduceMotion by container.settings.reduceMotion.collectAsState()
     CompositionLocalProvider(
         LocalFeedback provides feedback,
         LocalContainer provides container,
         LocalDeck provides vm,
         LocalGlow provides glow,
+        LocalReduceMotion provides reduceMotion,
         LocalDeckImage provides deckImage,
     ) {
         val zoomNow by rememberUpdatedState(zoom)

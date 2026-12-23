@@ -1,5 +1,6 @@
 package com.komuta.merkezi.ui.screens
 
+import com.komuta.merkezi.ui.components.cyberdeck.motionFloat
 import com.komuta.merkezi.flipper.FlipperStatus
 import com.komuta.merkezi.data.hardware.FlipperIrSender
 import androidx.compose.foundation.Canvas
@@ -115,7 +116,7 @@ private fun Flashlight(lit: Boolean, available: Boolean, modifier: Modifier, onT
         if (lit) 1f else 0f, androidx.compose.animation.core.tween(if (lit) 90 else 260), label = "torchGlow",
     )
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "torchDust")
-    val phase by t.animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(5000, easing = androidx.compose.animation.core.LinearEasing)), label = "p")
+    val phase by t.motionFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(5000, easing = androidx.compose.animation.core.LinearEasing)), label = "p", still = 0f)
     Box(modifier.border(1.dp, Cd.Amber.copy(alpha = 0.35f)).background(Color(0xFF05080C)), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width

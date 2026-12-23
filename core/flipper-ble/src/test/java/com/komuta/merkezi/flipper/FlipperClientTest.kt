@@ -162,6 +162,16 @@ class FlipperClientTest {
     }
 
     @Test
+    fun flipperSaatiOkunur() = runBlocking {
+        connectReady()
+        val c = client.readClock()
+        assertEquals(2026, c.get(java.util.Calendar.YEAR))
+        assertEquals(java.util.Calendar.DECEMBER, c.get(java.util.Calendar.MONTH))
+        assertEquals(13, c.get(java.util.Calendar.HOUR_OF_DAY))
+        assertEquals(5, c.get(java.util.Calendar.MINUTE))
+    }
+
+    @Test
     fun subGhzTekSinyalGonderir() = runBlocking {
         connectReady()
         client.openSubGhzRemote("/ext/subghz/a.sub")

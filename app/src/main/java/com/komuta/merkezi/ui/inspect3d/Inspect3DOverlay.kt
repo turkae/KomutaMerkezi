@@ -1,5 +1,6 @@
 package com.komuta.merkezi.ui.inspect3d
 
+import com.komuta.merkezi.ui.components.cyberdeck.motionFloat
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -573,7 +574,7 @@ private fun Telemetry(
 private fun Dot(label: String, st: Int) {
     val color = when (st) { 0 -> Cd.Red; 1 -> Cd.Green; 2 -> Cd.Cyan; else -> Cd.Amber }
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "dot")
-    val a by t.animateFloat(0.15f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(420), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
+    val a by t.motionFloat(0.15f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(420), androidx.compose.animation.core.RepeatMode.Reverse), label = "a")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.size(8.dp).background(color.copy(alpha = if (st == 2) a else 1f), CircleShape))
         Text(label, style = hudText(9, Cd.Text, mono = true))

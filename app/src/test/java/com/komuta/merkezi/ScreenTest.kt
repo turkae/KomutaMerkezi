@@ -497,4 +497,75 @@ class ScreenTest {
         assertTrue(shows("kayıtlı sinyal"))
         c.settings.removeIrSignal("Tv/Power")
     }
+
+    private fun container() = (RuntimeEnvironment.getApplication() as KomutaApp).container
+
+    @Test
+    fun ayarlarVideodakiSirayla_HareketiAzaltKalicidir() {
+        open(DeckScreen.Settings)
+        for ((i, label) in listOf("WiFi UNUT", "SIFIRLA", "TUŞ SESİ", "HAREKETİ AZALT").withIndex()) {
+            if (i > 0) press(DeckKey.Down)
+            settle(300)
+            assertTrue("'$label' görünmüyor", shows(label))
+            assertTrue(shows("${i + 1}/13", exact = true))
+        }
+        press(DeckKey.Ok) // imleç Hareketi azalt'ta
+        assertTrue(container().settings.reduceMotion.value)
+        // Animasyonlar durmuşken de her ekran açılabilmeli
+        for (screen in listOf(DeckScreen.Home, DeckScreen.ClockFace, DeckScreen.RfidRead, DeckScreen.Torch)) open(screen)
+        container().settings.setReduceMotion(false)
+    }
+
+    @Test
+    fun sifirlaOnayIsterVeKorunacaklariSilmez() {
+        val c = container()
+        c.settings.setVolume(30)
+        c.settings.toggleIrFavorite("TV Güç (LG)")
+        c.labScopeStore.addNetwork("lab", "LabAg", null)
+        open(DeckScreen.ResetApp)
+        press(DeckKey.Ok) // Vazgeç
+        assertEquals(30, c.settings.volume.value)
+        open(DeckScreen.ResetApp)
+        press(DeckKey.Down); press(DeckKey.Ok)
+        assertEquals(80, c.settings.volume.value)
+        assertTrue(c.settings.irFavorites.value.isEmpty())
+        assertTrue(c.labScopeStore.networks.value.any { it.ssid == "LabAg" })
+    }
+
+    @Test
+    fun wifiUnutIkiOkIleSiler() {
+        val c = container()
+        c.labScopeStore.networks.value.forEach { c.labScopeStore.removeNetwork(it.id) }
+        c.labScopeStore.addNetwork("lab", "SilinecekAg", null)
+        open(DeckScreen.WifiForget)
+        press(DeckKey.Down); press(DeckKey.Ok)
+        assertEquals(1, c.labScopeStore.networks.value.size)
+        press(DeckKey.Ok)
+        assertTrue(c.labScopeStore.networks.value.isEmpty())
+    }
+
+    @Test
+    fun saatMenusuAyarVeBildirimEkranlariniAcar() {
+        open(DeckScreen.Clock)
+        press(DeckKey.Down); press(DeckKey.Ok)
+        assertEquals(DeckScreen.ClockSet, vm.current)
+        assertTrue(shows("Flipper bağlı değil"))
+        open(DeckScreen.Clock)
+        press(DeckKey.Down); press(DeckKey.Down); press(DeckKey.Ok)
+        assertEquals(DeckScreen.NotifyFilters, vm.current)
+        assertTrue(shows("Bildirim erişimi"))
+        assertTrue(shows("Kısıtlanmış ayarlara izin ver"))
+        open(DeckScreen.ClockFace)
+        assertTrue(shows("BİLDİRİM ERİŞİMİ KAPALI"))
+    }
+
+    @Test
+    fun bildirimFiltresiGizlenenVeSurenleriCikarir() {
+        fun n(key: String, pkg: String, ongoing: Boolean) =
+            com.komuta.merkezi.data.notify.PhoneNotification(key, pkg, pkg, "b", "m", 1L, ongoing)
+        val all = listOf(n("1", "a", false), n("2", "b", false), n("3", "a", true))
+        val store = com.komuta.merkezi.data.notify.NotificationStore
+        assertEquals(listOf("2"), store.visible(all, setOf("a"), false).map { it.key })
+        assertEquals(listOf("1", "3"), store.visible(all, setOf("b"), true).map { it.key })
+    }
 }

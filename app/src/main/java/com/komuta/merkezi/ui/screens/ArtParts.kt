@@ -1,5 +1,6 @@
 package com.komuta.merkezi.ui.screens
 
+import com.komuta.merkezi.ui.components.cyberdeck.motionFloat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -351,8 +352,8 @@ private fun keyLabel(id: String): KeyLabel = when (id) {
 @Composable
 fun KeyboardLightOverlay(modifier: Modifier, light: KeyboardLight) {
     val t = rememberInfiniteTransition(label = "kbBreath")
-    val breath by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2300), RepeatMode.Reverse), label = "b")
-    val hue by t.animateFloat(0f, 360f, infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "hue")
+    val breath by t.motionFloat(0f, 1f, infiniteRepeatable(tween(2300), RepeatMode.Reverse), label = "b", still = 0.7f)
+    val hue by t.motionFloat(0f, 360f, infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "hue", still = 200f)
     val b = light.brightness.coerceIn(0f, 1f)
     val base = (1f - b) * 0.42f
     val darkness = when (light.mode) {
@@ -566,9 +567,9 @@ fun LockedOverlay(
 ) {
     val feedback = LocalFeedback.current
     val t = rememberInfiniteTransition(label = "locked")
-    val breath by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "breath")
-    val mix by t.animateFloat(0f, 1f, infiniteRepeatable(tween(4200), RepeatMode.Reverse), label = "mix")
-    val scan by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart), label = "scan")
+    val breath by t.motionFloat(0.3f, 1f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "breath")
+    val mix by t.motionFloat(0f, 1f, infiniteRepeatable(tween(4200), RepeatMode.Reverse), label = "mix", still = 0.5f)
+    val scan by t.motionFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart), label = "scan", still = 0.5f)
     val pulse = anim.pulse.value
     val alarm = anim.alarm.value
     val latch = anim.latch.value

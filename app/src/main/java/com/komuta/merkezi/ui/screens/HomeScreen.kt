@@ -215,6 +215,7 @@ fun ClockScreen() {
             BarMeter((s?.ramUsedPercent ?: 0) / 100f, Cd.Amber, Modifier.fillMaxWidth())
             MonoLine("PİL %${s?.batteryPercent ?: 0} ${if (s?.charging == true) "ŞARJ" else ""}  ${"%.1f".format(s?.batteryTempC ?: 0f)}°C  ${"%.2f".format(s?.batteryVoltageV ?: 0f)}V", Cd.Text, 9)
         }
+        NotificationBox()
         Column(
             Modifier.fillMaxWidth().border(0.8.dp, Cd.Amber.copy(alpha = 0.5f)).padding(6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -226,6 +227,38 @@ fun ClockScreen() {
             }
         }
     }
+    }
+}
+
+/** Videodaki "Bildirim yok" kutusu: telefonun gerçek bildirimleri (izin verildiyse). Dokununca filtreler. */
+@Composable
+private fun NotificationBox() {
+    val c = LocalContainer.current
+    val deck = LocalDeck.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val items by com.komuta.merkezi.data.notify.NotificationStore.items.collectAsState()
+    val hidden by c.settings.notifyHidden.collectAsState()
+    val ongoing by c.settings.notifyOngoing.collectAsState()
+    val content by c.settings.notifyContent.collectAsState()
+    val granted by produceState(com.komuta.merkezi.data.notify.NotificationStore.accessGranted(context)) {
+        while (true) { delay(1500); value = com.komuta.merkezi.data.notify.NotificationStore.accessGranted(context) }
+    }
+    val shown = com.komuta.merkezi.data.notify.NotificationStore.visible(items, hidden, ongoing)
+    Column(
+        Modifier.fillMaxWidth().border(0.8.dp, Cd.Cyan.copy(alpha = 0.4f))
+            .clickable { deck.navigate(DeckScreen.NotifyFilters) }.padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        when {
+            !granted -> MonoLine("BİLDİRİM ERİŞİMİ KAPALI · dokun: aç", Cd.TextDim, 9)
+            shown.isEmpty() -> MonoLine("Bildirim yok", Cd.TextDim, 9)
+            else -> {
+                shown.take(3).forEach { n ->
+                    MonoLine(if (content) "${n.appName}: ${n.title} ${n.text}".take(60) else "${n.appName} · yeni bildirim", Cd.Text, 9)
+                }
+                if (shown.size > 3) MonoLine("+${shown.size - 3} bildirim daha", Cd.TextDim, 9)
+            }
+        }
     }
 }
 

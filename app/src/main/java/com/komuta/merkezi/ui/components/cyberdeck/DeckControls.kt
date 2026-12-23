@@ -114,7 +114,7 @@ fun BrassKnob(label: String, steps: Int, index: Int, modifier: Modifier = Modifi
 fun InspectButton(modifier: Modifier, glow: Float, active: Boolean, onClick: () -> Unit) {
     val feedback = LocalFeedback.current
     var pressed by remember { mutableStateOf(false) }
-    val pulse by rememberInfiniteTransition(label = "inspect").animateFloat(
+    val pulse by rememberInfiniteTransition(label = "inspect").motionFloat(
         0.55f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse",
     )
     val shape = RoundedCornerShape(10.dp)
@@ -176,9 +176,9 @@ data class LedSpec(val label: String, val mode: LedMode, val color: Color)
 @Composable
 fun LedStrip(items: List<LedSpec>, glow: Float, modifier: Modifier = Modifier) {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "led")
-    val slow by t.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "slow")
-    val fast by t.animateFloat(0f, 1f, infiniteRepeatable(tween(220, easing = androidx.compose.animation.core.LinearEasing)), label = "fast")
-    val beat by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = androidx.compose.animation.core.LinearEasing)), label = "beat")
+    val slow by t.motionFloat(0f, 1f, infiniteRepeatable(tween(900, easing = androidx.compose.animation.core.LinearEasing)), label = "slow", still = 0f)
+    val fast by t.motionFloat(0f, 1f, infiniteRepeatable(tween(220, easing = androidx.compose.animation.core.LinearEasing)), label = "fast", still = 0f)
+    val beat by t.motionFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = androidx.compose.animation.core.LinearEasing)), label = "beat", still = 0.10f)
     Canvas(modifier) {
         val n = items.size
         if (n == 0) return@Canvas
@@ -259,9 +259,9 @@ fun PowerButton(light: PowerLight, glow: Float, modifier: Modifier = Modifier, o
     )
     val onNow by androidx.compose.runtime.rememberUpdatedState(isOn)
     val t = rememberInfiniteTransition(label = "power")
-    val breath by t.animateFloat(0.25f, 1f, infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "breath")
-    val fast by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "fast")
-    val mix by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3400), RepeatMode.Reverse), label = "mix")
+    val breath by t.motionFloat(0.25f, 1f, infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "breath")
+    val fast by t.motionFloat(0.3f, 1f, infiniteRepeatable(tween(260), RepeatMode.Reverse), label = "fast")
+    val mix by t.motionFloat(0f, 1f, infiniteRepeatable(tween(3400), RepeatMode.Reverse), label = "mix", still = 0.5f)
     val color = when (light) {
         PowerLight.StandbyBreath -> androidx.compose.ui.graphics.lerp(Cd.Red, Cd.Amber, mix)
         PowerLight.BootPulse -> Cd.Amber

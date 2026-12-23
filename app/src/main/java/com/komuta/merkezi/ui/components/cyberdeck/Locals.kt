@@ -12,3 +12,6 @@ val LocalDeck = staticCompositionLocalOf<DeckViewModel> { error("DeckViewModel s
 
 /** Neon parlama şiddeti 0..1 (Ayarlar > LED yoğunluğu). */
 val LocalGlow = compositionLocalOf { 0.8f }
+
+/** Ayarlar > Hareketi azalt: sürekli süsleme animasyonları sabit bir karede durur. */
+val LocalReduceMotion = compositionLocalOf { false }

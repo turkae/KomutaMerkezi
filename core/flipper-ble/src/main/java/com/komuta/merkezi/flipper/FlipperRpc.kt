@@ -115,6 +115,8 @@ object FlipperRpc {
     const val F_STORAGE_STAT_REQUEST = 24
     const val F_STORAGE_INFO_REQUEST = 28
     const val F_DEVICE_INFO_REQUEST = 32
+    const val F_GET_DATETIME_REQUEST = 35
+    const val F_GET_DATETIME_RESPONSE = 36
     const val F_SET_DATETIME_REQUEST = 37
     const val F_ALERT_REQUEST = 38
     const val F_POWER_INFO_REQUEST = 44
@@ -173,6 +175,19 @@ object FlipperRpc {
             uint(7, (((cal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7) + 1).toLong())
         }
     }.toByteArray()
+
+    /** GetDateTimeResponse { DateTime datetime = 1 } -> yerel saat; alanlar eksikse null. */
+    fun parseDateTime(content: ByteArray): java.util.Calendar? {
+        val dt = ProtoReader.parse(content).firstOrNull { it.number == 1 && it.wire == 2 } ?: return null
+        val f = ProtoReader.parse(dt.bytes).associate { it.number to it.varint.toInt() }
+        val day = f[4] ?: return null
+        val month = f[5] ?: return null
+        val year = f[6] ?: return null
+        return java.util.Calendar.getInstance().apply {
+            clear()
+            set(year, month - 1, day, f[1] ?: 0, f[2] ?: 0, f[3] ?: 0)
+        }
+    }
 
     /** Ekran akışı karesi: ScreenFrame { bytes data = 1; orientation = 2 }. */
     fun parseScreenFrame(content: ByteArray): FlipperScreenFrame {

@@ -1,5 +1,6 @@
 package com.komuta.merkezi.ui.screens
 
+import com.komuta.merkezi.ui.components.cyberdeck.motionFloat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.Spring
@@ -278,7 +279,7 @@ private fun CapControl(
     val feedback = LocalFeedback.current
     val hue = if (rainbowGlow) {
         val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "hue")
-        tr.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(3000, easing = androidx.compose.animation.core.LinearEasing)), label = "h").value
+        tr.motionFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(3000, easing = androidx.compose.animation.core.LinearEasing)), label = "h", still = 200f).value
     } else 0f
     Box(
         Modifier.disc(g, cx, cy, boxR).pointerInput(Unit) {

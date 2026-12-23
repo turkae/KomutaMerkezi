@@ -204,6 +204,10 @@ object FakeFlipper {
                 ok()
             }
             FlipperRpc.F_GPIO_SET_INPUT_PULL -> ok()
+            FlipperRpc.F_GET_DATETIME_REQUEST -> {
+                val dt = ProtoWriter().apply { uint(1, 13); uint(2, 5); uint(3, 9); uint(4, 23); uint(5, 12); uint(6, 2026); uint(7, 3) }.toByteArray()
+                listOf(frame(id, FlipperRpc.F_GET_DATETIME_RESPONSE, ProtoWriter().apply { bytes(1, dt) }.toByteArray()))
+            }
             FlipperRpc.F_STORAGE_WRITE_REQUEST -> {
                 val file = args.first { it.number == 2 }.bytes
                 val part = ProtoReader.parse(file).first { it.number == 4 }.bytes

@@ -68,5 +68,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Saat ekranındaki bildirim kutusu; yalnız kullanıcı "Bildirim erişimi" verirse çalışır -->
+        <service
+            android:name=".data.notify.KomutaNotificationService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

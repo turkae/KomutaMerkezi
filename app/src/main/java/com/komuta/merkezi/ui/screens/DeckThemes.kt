@@ -1,5 +1,6 @@
 package com.komuta.merkezi.ui.screens
 
+import com.komuta.merkezi.ui.components.cyberdeck.motionFloat
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.animation.core.LinearEasing
@@ -69,7 +70,7 @@ private fun hash(a: Int, b: Int): Int { var h = a * 73856093 xor b * 19349663; h
 @Composable
 fun ThemeWallpaper(theme: DeckTheme, modifier: Modifier = Modifier, dim: Float = 0f) {
     val tr = rememberInfiniteTransition(label = "wall")
-    val t by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "t")
+    val t by tr.motionFloat(0f, 1f, infiniteRepeatable(tween(12000, easing = LinearEasing), RepeatMode.Restart), label = "t", still = 0f)
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE } }
     Canvas(modifier) {
         when (theme) {

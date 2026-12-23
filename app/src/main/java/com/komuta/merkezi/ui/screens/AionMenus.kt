@@ -145,25 +145,8 @@ fun ClockMenuScreen() {
         "SAAT",
         listOf(
             AionItem("Saat Ekranı") { deck.navigate(DeckScreen.ClockFace) },
-            AionItem("Saati Ayarla", "YOK") {
-                deck.openPlanned(
-                    PlannedTopic(
-                        "SAATİ AYARLA", PlannedKind.NotImplemented,
-                        listOf("Saat, Android sistem saatinden okunur; bu uygulama içinde saat ayarlama ekranı henüz yazılmadı.", UNVERIFIED),
-                    ),
-                )
-            },
-            AionItem("Bildirim Filtreleri", "YOK") {
-                deck.openPlanned(
-                    PlannedTopic(
-                        "BİLDİRİM FİLTRELERİ", PlannedKind.NotImplemented,
-                        listOf(
-                            "Bildirim filtreleme henüz uygulanmadı. Telefon bildirimlerini okumak ayrı bir Android izni gerektirir ve bu uygulama o izni istemiyor.",
-                            UNVERIFIED,
-                        ),
-                    ),
-                )
-            },
+            AionItem("Saati Ayarla") { deck.navigate(DeckScreen.ClockSet) },
+            AionItem("Bildirim Filtreleri") { deck.navigate(DeckScreen.NotifyFilters) },
             AionItem("Ana Menü") { deck.home() },
         ),
     )

@@ -1,5 +1,7 @@
 package com.komuta.merkezi.ui.screens
 
+import androidx.compose.foundation.clickable
+import com.komuta.merkezi.ui.components.cyberdeck.motionFloat
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.border
@@ -59,7 +61,7 @@ fun SystemMenuScreen() {
     var selected by remember { mutableIntStateOf(0) }
     val items = listOf(
         MenuEntry("Flipper Zero Yöneticisi"),
-        MenuEntry("Ses · Titreşim · Ekran"),
+        MenuEntry("Ayarlar"),
         MenuEntry("Terminal"),
         MenuEntry("Cihaz İnceleme"),
         MenuEntry("Parmak İzi · Şifre"),
@@ -68,6 +70,7 @@ fun SystemMenuScreen() {
         MenuEntry("Yeniden Başlat"),
         MenuEntry("Güç Kapat (Y. Başlat)"),
         MenuEntry("Kasayı Kilitle / Kapat"),
+        MenuEntry("Ana Menü"),
     )
     fun activate(i: Int) = when (i) {
         0 -> deck.navigate(DeckScreen.FlipperManager)
@@ -79,7 +82,8 @@ fun SystemMenuScreen() {
         6 -> deck.navigate(DeckScreen.Errors)
         7 -> deck.reboot()
         8 -> deck.shutdown()
-        else -> deck.lockCase()
+        9 -> deck.lockCase()
+        else -> deck.home()
     }
     OnDeckKey { key ->
         when (key) {
@@ -107,58 +111,64 @@ fun SettingsScreen() {
     val glow by c.settings.ledGlow.collectAsState()
     val lightMode by c.settings.lightMode.collectAsState()
     val scan by c.settings.scanlines.collectAsState()
+    val reduceMotion by c.settings.reduceMotion.collectAsState()
     var selected by remember { mutableIntStateOf(0) }
-    val count = 9
+
+    // İlk dört satır ve "Geri" videodaki AYARLAR menüsüyle aynı sırada; aradakiler uygulamanın ek ayarları.
+    fun open(screen: DeckScreen): (DeckKey) -> Unit = { k -> if (k == DeckKey.Ok || k == DeckKey.Enter) deck.navigate(screen) }
+    fun toggle(action: () -> Unit): (DeckKey) -> Unit = { _ -> action(); feedback.toggle() }
+    fun dial(action: (Int) -> Unit): (DeckKey) -> Unit = { k -> action(if (k == DeckKey.Left) -10 else 10); feedback.dial() }
+    val rows = listOf(
+        SettingItem("WiFi UNUT", "-", null, open(DeckScreen.WifiForget)),
+        SettingItem("SIFIRLA", ">", null, open(DeckScreen.ResetApp)),
+        SettingItem("TUŞ SESİ", if (soundOn) "AÇIK" else "KAPALI", null, toggle { c.settings.setSoundOn(!soundOn) }),
+        SettingItem("HAREKETİ AZALT", if (reduceMotion) "AÇIK" else "KAPALI", null, toggle { c.settings.setReduceMotion(!reduceMotion) }),
+        SettingItem("SES SEVİYESİ", "%$volume", volume / 100f, dial { c.settings.setVolume(volume + it) }),
+        SettingItem("TİTREŞİM", if (hapticOn) "AÇIK" else "KAPALI", null, toggle { c.settings.setHapticOn(!hapticOn) }),
+        SettingItem("EKRAN PARLAKLIĞI", "%$brightness", brightness / 100f, dial { c.settings.setBrightness(brightness + it) }),
+        SettingItem("KLAVYE / CİHAZ IŞIK PARLAKLIĞI", "%$glow", glow / 100f, dial { c.settings.setLedGlow(glow + it) }),
+        SettingItem("IŞIK MODU", lightMode.label, null) { k -> c.settings.setLightMode(lightMode.next(if (k == DeckKey.Left) -1 else 1)); feedback.toggle() },
+        SettingItem("TARAMA ÇİZGİLERİ", if (scan) "AÇIK" else "KAPALI", null, toggle { c.settings.setScanlines(!scan) }),
+        SettingItem("PARMAK İZİ · ŞİFRE", "AÇ ▶", null, open(DeckScreen.Security)),
+        SettingItem("İZİN YÖNETİCİSİ", "AÇ ▶", null) { k -> if (k == DeckKey.Ok || k == DeckKey.Enter) deck.showPermissions() },
+        SettingItem("GERİ", "", null) { k -> if (k == DeckKey.Ok || k == DeckKey.Enter) deck.back() },
+    )
 
     OnDeckKey { key ->
-        val step = when (key) { DeckKey.Left -> -10; DeckKey.Right -> 10; else -> 0 }
         when (key) {
-            DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, count)
-            DeckKey.Left, DeckKey.Right, DeckKey.Ok, DeckKey.Enter -> when (selected) {
-                0 -> { c.settings.setSoundOn(!soundOn); feedback.toggle() }
-                1 -> { c.settings.setVolume(volume + step); feedback.dial() }
-                2 -> { c.settings.setHapticOn(!hapticOn); feedback.toggle() }
-                3 -> { c.settings.setBrightness(brightness + step); feedback.dial() }
-                4 -> { c.settings.setLedGlow(glow + step); feedback.dial() }
-                5 -> { c.settings.setLightMode(lightMode.next(if (key == DeckKey.Left) -1 else 1)); feedback.toggle() }
-                6 -> { c.settings.setScanlines(!scan); feedback.toggle() }
-                7 -> if (key == DeckKey.Ok || key == DeckKey.Enter) deck.navigate(DeckScreen.Security)
-                8 -> if (key == DeckKey.Ok || key == DeckKey.Enter) deck.showPermissions()
-            }
+            DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, rows.size)
+            DeckKey.Left, DeckKey.Right, DeckKey.Ok, DeckKey.Enter -> rows[selected].action(key)
             else -> {}
         }
     }
 
-    @Composable
-    fun SettingRow(i: Int, label: String, value: String, fraction: Float?) {
-        val sel = i == selected
-        Column(
-            Modifier.fillMaxWidth()
-                .border(if (sel) 1.2.dp else 0.6.dp, if (sel) Cd.Amber else Cd.Cyan.copy(alpha = 0.3f))
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, style = hudText(11, if (sel) Cd.Amber else Cd.Text, FontWeight.SemiBold))
-                Text(value, style = hudText(11, Cd.Cyan, mono = true))
-            }
-            if (fraction != null) BarMeter(fraction, Cd.Amber, Modifier.fillMaxWidth().padding(top = 3.dp))
-        }
-    }
-
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(selected) { listState.animateScrollToItem((selected - 2).coerceAtLeast(0)) }
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        ScreenHeader("AYARLAR", "${selected + 1}/$count")
-        SettingRow(0, "SES", if (soundOn) "AÇIK" else "KAPALI", null)
-        SettingRow(1, "SES SEVİYESİ", "%$volume", volume / 100f)
-        SettingRow(2, "TİTREŞİM", if (hapticOn) "AÇIK" else "KAPALI", null)
-        SettingRow(3, "EKRAN PARLAKLIĞI", "%$brightness", brightness / 100f)
-        SettingRow(4, "KLAVYE / CİHAZ IŞIK PARLAKLIĞI", "%$glow", glow / 100f)
-        SettingRow(5, "IŞIK MODU", lightMode.label, null)
-        SettingRow(6, "TARAMA ÇİZGİLERİ", if (scan) "AÇIK" else "KAPALI", null)
-        SettingRow(7, "PARMAK İZİ · ŞİFRE", "AÇ ▶", null)
-        SettingRow(8, "İZİN YÖNETİCİSİ", "AÇ ▶", null)
+        ScreenHeader("AYARLAR", "${selected + 1}/${rows.size}")
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            items(rows.size) { i ->
+                val row = rows[i]
+                val sel = i == selected
+                Column(
+                    Modifier.fillMaxWidth()
+                        .border(if (sel) 1.2.dp else 0.6.dp, if (sel) Cd.Amber else Cd.Cyan.copy(alpha = 0.3f))
+                        .clickable { selected = i; row.action(DeckKey.Ok) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(row.label, style = hudText(11, if (sel) Cd.Amber else Cd.Text, FontWeight.SemiBold))
+                        Text(row.value, style = hudText(11, Cd.Cyan, mono = true))
+                    }
+                    row.fraction?.let { BarMeter(it, Cd.Amber, Modifier.fillMaxWidth().padding(top = 3.dp)) }
+                }
+            }
+        }
         KeyHint("↑↓ seç · ◀▶ ayarla · OK değiştir")
     }
 }
+
+private class SettingItem(val label: String, val value: String, val fraction: Float?, val action: (DeckKey) -> Unit)
 
 /** Gerçek komutlar çalıştıran terminal: giriş sırasında klavyeye otomatik yakınlaşır. */
 @Composable
@@ -305,7 +315,7 @@ private enum class InspectLevel { Ok, Active, Warn, Missing }
 private fun InspectRow(label: String, value: String, level: InspectLevel) {
     val color = when (level) { InspectLevel.Ok -> Cd.Green; InspectLevel.Active -> Cd.Cyan; InspectLevel.Warn -> Cd.Amber; InspectLevel.Missing -> Cd.Red }
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "inspect")
-    val blink by t.animateFloat(0.2f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(450), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
+    val blink by t.motionFloat(0.2f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(450), androidx.compose.animation.core.RepeatMode.Reverse), label = "b")
     val alpha = if (level == InspectLevel.Active) blink else 1f
     Row(
         Modifier.fillMaxWidth().background(color.copy(alpha = 0.07f), RoundedCornerShape(2.dp)).padding(horizontal = 4.dp, vertical = 2.dp),

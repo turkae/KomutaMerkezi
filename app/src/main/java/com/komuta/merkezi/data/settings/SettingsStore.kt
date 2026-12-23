@@ -116,6 +116,30 @@ class SettingsStore(context: Context) {
         get() = prefs.getString("ac_state", "") ?: ""
         set(v) { prefs.edit().putString("ac_state", v).apply() }
 
+    private val _reduceMotion = MutableStateFlow(prefs.getBoolean("reduce_motion", false))
+    /** Sürekli süsleme animasyonlarını durdurur. */
+    val reduceMotion: StateFlow<Boolean> = _reduceMotion.asStateFlow()
+    fun setReduceMotion(v: Boolean) { _reduceMotion.value = v; prefs.edit().putBoolean("reduce_motion", v).apply() }
+
+    private val _notifyContent = MutableStateFlow(prefs.getBoolean("notify_content", false))
+    /** Bildirim metni gösterilsin mi (varsayılan: yalnız uygulama adı). */
+    val notifyContent: StateFlow<Boolean> = _notifyContent.asStateFlow()
+    fun setNotifyContent(v: Boolean) { _notifyContent.value = v; prefs.edit().putBoolean("notify_content", v).apply() }
+
+    private val _notifyOngoing = MutableStateFlow(prefs.getBoolean("notify_ongoing", false))
+    /** Süren (kapatılamayan) bildirimler de gösterilsin mi. */
+    val notifyOngoing: StateFlow<Boolean> = _notifyOngoing.asStateFlow()
+    fun setNotifyOngoing(v: Boolean) { _notifyOngoing.value = v; prefs.edit().putBoolean("notify_ongoing", v).apply() }
+
+    private val _notifyHidden = MutableStateFlow(prefs.getStringSet("notify_hidden", emptySet())?.toSet() ?: emptySet())
+    /** Bildirimleri gizlenen uygulama paketleri. */
+    val notifyHidden: StateFlow<Set<String>> = _notifyHidden.asStateFlow()
+    fun toggleNotifyHidden(pkg: String) {
+        val next = _notifyHidden.value.let { if (pkg in it) it - pkg else it + pkg }
+        _notifyHidden.value = next
+        prefs.edit().putStringSet("notify_hidden", next).apply()
+    }
+
     private val _controlFavorites = MutableStateFlow(prefs.getStringSet("control_favorites", emptySet())?.toSet() ?: emptySet())
     /** Favori işaretlenmiş Flipper Kontrol Merkezi araçları (etiketleriyle). */
     val controlFavorites: StateFlow<Set<String>> = _controlFavorites.asStateFlow()
@@ -135,6 +159,34 @@ class SettingsStore(context: Context) {
         val next = (listOf(label) + _controlRecents.value.filter { it != label }).take(CONTROL_RECENTS_LIMIT)
         _controlRecents.value = next
         prefs.edit().putString("control_recents", next.joinToString("\n")).apply()
+    }
+
+    /**
+     * Sıfırla: bu depodaki her şeyi varsayılana döndürür (görünüm, ses, favoriler, rekorlar, IR kayıtları,
+     * klima seçimi, bildirim filtreleri). PIN/kilit, laboratuvar kapsamı, denetim kaydı, notlar ve hata
+     * kayıtları ayrı depolardadır ve korunur. İzin ekranı tekrar açılmasın diye o işaret saklanır.
+     */
+    fun resetAll() {
+        val skipped = _permissionsSkipped.value
+        prefs.edit().clear().putBoolean("perm_skipped", skipped).apply()
+        _soundOn.value = true
+        _volume.value = 80
+        _hapticOn.value = true
+        _brightness.value = 100
+        _ledGlow.value = 80
+        _kbLevel.value = 2
+        _deckTheme.value = 0
+        _ledColors.value = listOf(1, 2, 3, 4, 2)
+        _scanlines.value = true
+        _lightMode.value = LightMode.Reactive
+        _irFavorites.value = emptySet()
+        _irLearned.value = emptyMap()
+        _controlFavorites.value = emptySet()
+        _controlRecents.value = emptyList()
+        _reduceMotion.value = false
+        _notifyContent.value = false
+        _notifyOngoing.value = false
+        _notifyHidden.value = emptySet()
     }
 
     companion object {

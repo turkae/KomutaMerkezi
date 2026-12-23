@@ -1195,6 +1195,11 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         if (isReady) scope.launch { stopScreenStream() }
     }
 
+    /** Flipper'ın kendi saatini okur. */
+    suspend fun readClock(): java.util.Calendar =
+        call(FlipperRpc.F_GET_DATETIME_REQUEST).firstNotNullOfOrNull { FlipperRpc.parseDateTime(it.content) }
+            ?: throw IllegalStateException("Flipper saati okunamadı")
+
     /** Flipper'ın saatini telefonun saatine eşitler. */
     suspend fun syncClock() {
         call(FlipperRpc.F_SET_DATETIME_REQUEST, FlipperRpc.dateTimeBody(java.util.Calendar.getInstance()))
