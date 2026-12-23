@@ -4,7 +4,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,13 +30,22 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Rocket
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.SportsTennis
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Flight
 import com.komuta.merkezi.domain.DeckKey
+import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.ui.components.cyberdeck.KeyHint
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
+import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
 import com.komuta.merkezi.ui.components.cyberdeck.LocalFeedback
 import com.komuta.merkezi.ui.components.cyberdeck.OnDeckKey
 import com.komuta.merkezi.ui.components.cyberdeck.ScreenHeader
@@ -46,11 +59,63 @@ private const val COLS = 20
 private const val ROWS = 13
 
 private enum class Dir(val dx: Int, val dy: Int) { Up(0, -1), Down(0, 1), Left(-1, 0), Right(1, 0) }
-private enum class GameState { Ready, Playing, Over }
+internal enum class GameState { Ready, Playing, Over }
+
+private data class GameEntry(val label: String, val icon: ImageVector, val screen: DeckScreen, val high: Int)
+
+/** OYUNLAR ızgarasındaki 5 oyun: ▲▼ seç, OK/dokun başlat. */
+@Composable
+fun GamesScreen() {
+    val deck = LocalDeck.current
+    val c = LocalContainer.current
+    val feedback = LocalFeedback.current
+    val entries = listOf(
+        GameEntry("YILAN", Icons.Filled.SportsEsports, DeckScreen.GameSnake, c.settings.snakeHighScore),
+        GameEntry("PING PONG", Icons.Filled.SportsTennis, DeckScreen.GamePong, c.settings.pongHighScore),
+        GameEntry("FLAPPY", Icons.Filled.Flight, DeckScreen.GameFlappy, c.settings.flappyHighScore),
+        GameEntry("KARŞIYA GEÇ", Icons.Filled.DirectionsCar, DeckScreen.GameCrossy, c.settings.crossyHighScore),
+        GameEntry("UZAY ARACI", Icons.Filled.Rocket, DeckScreen.GameSpace, c.settings.spaceHighScore),
+    )
+    var selected by remember { mutableIntStateOf(0) }
+
+    fun open(i: Int) { feedback.confirm(); deck.navigate(entries[i].screen) }
+
+    OnDeckKey { key ->
+        when (key) {
+            DeckKey.Up -> selected = (selected - 1 + entries.size) % entries.size
+            DeckKey.Down -> selected = (selected + 1) % entries.size
+            DeckKey.Ok, DeckKey.Enter -> open(selected)
+            else -> {}
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        ScreenHeader("OYUNLAR", "${entries.size} OYUN")
+        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            entries.forEachIndexed { i, e ->
+                val sel = selected == i
+                Row(
+                    Modifier.fillMaxWidth().weight(1f)
+                        .background(if (sel) Cd.Amber.copy(alpha = 0.18f) else Color(0xFF0B1A24), RoundedCornerShape(5.dp))
+                        .border(if (sel) 1.4.dp else 0.8.dp, if (sel) Cd.Amber else Cd.Cyan.copy(alpha = 0.4f), RoundedCornerShape(5.dp))
+                        .clickable(remember { MutableInteractionSource() }, null) { selected = i; open(i) }
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(e.icon, null, tint = if (sel) Cd.Amber else Cd.Cyan, modifier = Modifier.size(20.dp))
+                    Text(e.label, style = hudText(12, Cd.Text, FontWeight.Bold), modifier = Modifier.weight(1f))
+                    Text("REKOR ${e.high}", style = hudText(9, Cd.TextDim, mono = true))
+                }
+            }
+        }
+        KeyHint("▲▼ seç · OK oyna · ◀/ESC geri")
+    }
+}
 
 /** Terminal temalı Snake: D-Pad, klavye (oklar / WASD) veya ekrana kaydırma ile oynanır. */
 @Composable
-fun GamesScreen() {
+fun SnakeGameScreen() {
     val c = LocalContainer.current
     val feedback = LocalFeedback.current
     var state by remember { mutableStateOf(GameState.Ready) }
@@ -126,7 +191,7 @@ fun GamesScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ScreenHeader("OYUNLAR · SNAKE", "SKOR $score  REKOR $high")
+        ScreenHeader("OYUNLAR · YILAN", "SKOR $score  REKOR $high")
         Box(
             Modifier
                 .fillMaxWidth()
@@ -161,13 +226,13 @@ fun GamesScreen() {
             }
             if (state != GameState.Playing) {
                 Text(
-                    if (state == GameState.Over) "OYUN BİTTİ\nSKOR $score\nOK: TEKRAR" else "SNAKE\nOK / BOŞLUK: BAŞLAT",
+                    if (state == GameState.Over) "OYUN BİTTİ\nSKOR $score\nOK: TEKRAR" else "YILAN\nOK / BOŞLUK: BAŞLAT",
                     style = hudText(14, Cd.Amber, FontWeight.Bold, glow = 0.8f, mono = true), textAlign = TextAlign.Center,
                     modifier = Modifier.background(Color(0xE602060A), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
         }
-        KeyHint("D-Pad / ok tuşları / WASD / kaydır · ESC çıkış")
+        KeyHint("D-Pad / ok tuşları / WASD / kaydır · ◀/ESC menü")
     }
 }
 

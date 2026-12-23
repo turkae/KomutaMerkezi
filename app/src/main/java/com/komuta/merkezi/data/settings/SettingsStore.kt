@@ -71,6 +71,22 @@ class SettingsStore(context: Context) {
         get() = prefs.getInt("snake_hi", 0)
         set(v) { prefs.edit().putInt("snake_hi", v).apply() }
 
+    var pongHighScore: Int
+        get() = prefs.getInt("pong_hi", 0)
+        set(v) { prefs.edit().putInt("pong_hi", v).apply() }
+
+    var flappyHighScore: Int
+        get() = prefs.getInt("flappy_hi", 0)
+        set(v) { prefs.edit().putInt("flappy_hi", v).apply() }
+
+    var crossyHighScore: Int
+        get() = prefs.getInt("crossy_hi", 0)
+        set(v) { prefs.edit().putInt("crossy_hi", v).apply() }
+
+    var spaceHighScore: Int
+        get() = prefs.getInt("space_hi", 0)
+        set(v) { prefs.edit().putInt("space_hi", v).apply() }
+
     private val _irFavorites = MutableStateFlow(prefs.getStringSet("ir_favorites", emptySet())?.toSet() ?: emptySet())
     /** Favori işaretlenmiş IR komut adları. */
     val irFavorites: StateFlow<Set<String>> = _irFavorites.asStateFlow()

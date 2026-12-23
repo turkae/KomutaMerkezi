@@ -166,6 +166,7 @@ class ScreenTest {
             DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
             DeckScreen.FlipperGpio, // ◀ pin modunu değiştirir (GİRİŞ/ÇIKIŞ), geri gitmez
             DeckScreen.Marauder, // ◀▶ sekme değiştirir; ilk sekmede ◀ geri döner
+            DeckScreen.GameSnake, DeckScreen.GameCrossy, DeckScreen.GameSpace, // ◀ oyunda yön/hareket
         )
         for (s in DeckScreen.entries - own) {
             open(s)

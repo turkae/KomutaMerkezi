@@ -369,6 +369,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Bluetooth,
         DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.FlipperControl,
         DeckScreen.FlipperGpio, DeckScreen.Devboard, DeckScreen.Marauder,
+        DeckScreen.GameSnake, DeckScreen.GameCrossy, DeckScreen.GameSpace,
     )
 
     /** ESC'yi kendisi işleyen ekranlar; diğerlerinde ESC bir önceki ekrana döner. */
