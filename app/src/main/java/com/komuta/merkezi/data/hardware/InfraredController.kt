@@ -63,6 +63,20 @@ class InfraredController(context: Context, private val log: LogBus) {
         return pattern.toIntArray()
     }
 
+    /** Ham sinyali (mark/space, µs) telefonun vericisinden gönderir; klima protokolleri için. */
+    fun sendRaw(timings: IntArray, frequency: Int = 38_000): Result<Unit> {
+        val m = manager ?: return Result.failure(IllegalStateException("IR servisi yok"))
+        if (!m.hasIrEmitter()) return Result.failure(IllegalStateException("Cihazda IR vericisi yok"))
+        return try {
+            m.transmit(frequency, timings)
+            log.ok("IR", "Ham sinyal gönderildi (${timings.size} darbe)")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            log.error("IR", "Gönderim hatası: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
     fun sendNec(address: Int, command: Int): Result<Unit> {
         val m = manager ?: return Result.failure(IllegalStateException("IR servisi yok"))
         if (!m.hasIrEmitter()) return Result.failure(IllegalStateException("Cihazda IR vericisi yok"))

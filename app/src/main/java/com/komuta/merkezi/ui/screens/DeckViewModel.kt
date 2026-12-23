@@ -65,6 +65,19 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
         private set
 
     fun openPlanned(topic: PlannedTopic) { plannedTopic = topic; navigate(DeckScreen.Planned) }
+
+    /** IR ağacındaki seçim; ilgili ekran açılmadan önce ayarlanır. */
+    var irType: com.komuta.merkezi.data.ir.IrDeviceType = com.komuta.merkezi.data.ir.IrDeviceType.Tv
+        private set
+    var irFunction: com.komuta.merkezi.data.ir.IrFunction = com.komuta.merkezi.data.ir.IrFunction.Power
+        private set
+    var irFile: String = ""
+        private set
+    fun openIrType(type: com.komuta.merkezi.data.ir.IrDeviceType) { irType = type; navigate(DeckScreen.IrCommands) }
+    fun openIrCommand(type: com.komuta.merkezi.data.ir.IrDeviceType, function: com.komuta.merkezi.data.ir.IrFunction) {
+        irType = type; irFunction = function; navigate(DeckScreen.IrCommand)
+    }
+    fun openIrFile(path: String) { irFile = path; navigate(DeckScreen.IrSavedFile) }
     fun openDemo(kind: DemoKind) { demoKind = kind; navigate(DeckScreen.AttackDemo) }
 
     private val _phase = MutableStateFlow(Phase.Locked)
@@ -378,7 +391,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
     private val leftConsumers = browserScreens + setOf(
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites,
-        DeckScreen.InfraredSweep, DeckScreen.BluetoothScan, DeckScreen.BluetoothBonded,
+        DeckScreen.InfraredSweep, DeckScreen.IrAc, DeckScreen.BluetoothScan, DeckScreen.BluetoothBonded,
         DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.FlipperControl,
         DeckScreen.FlipperGpio, DeckScreen.Devboard, DeckScreen.Marauder,
         DeckScreen.GameSnake, DeckScreen.GameCrossy, DeckScreen.GameSpace,
@@ -387,7 +400,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** ESC'yi kendisi işleyen ekranlar; diğerlerinde ESC bir önceki ekrana döner. */
     private val escConsumers = browserScreens + setOf(
         DeckScreen.Apps, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperLive,
-        DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites, DeckScreen.InfraredSweep,
+        DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites, DeckScreen.InfraredSweep, DeckScreen.IrCommand,
     )
 
     fun press(key: DeckKey) {

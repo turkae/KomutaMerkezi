@@ -195,46 +195,14 @@ fun InfraredMenuScreen() {
     AionMenu(
         "KIZILÖTESİ",
         listOf(
-            AionItem("Öğren", "YOK") {
-                deck.openPlanned(
-                    PlannedTopic(
-                        "ÖĞREN", PlannedKind.NotImplemented,
-                        listOf(
-                            "Uygulama içinde kızılötesi kod öğrenme henüz uygulanmadı.",
-                            "Videodaki ekran örnek ('DEMO') veriyle çalışıyordu; burada örnek veri gösterilmez.",
-                            UNVERIFIED,
-                        ),
-                    ),
-                )
-            },
-            AionItem("Kayıtlı", "YOK") {
-                deck.openPlanned(
-                    PlannedTopic(
-                        "KAYITLI", PlannedKind.NotImplemented,
-                        listOf(
-                            "Uygulama içinde kaydedilmiş IR komutları henüz uygulanmadı.",
-                            "Flipper'daki .ir dosyaları ayrı bir ekranda, Kumanda (Flipper) altında açılır.",
-                            UNVERIFIED,
-                        ),
-                    ),
-                )
-            },
-            AionItem("Hazır Komutlar") { deck.navigate(DeckScreen.InfraredCommands) },
-            AionItem("Klima Kontrol", "YOK") {
-                deck.openPlanned(
-                    PlannedTopic(
-                        "KLİMA KONTROL", PlannedKind.NotImplemented,
-                        listOf(
-                            "Klima kontrol henüz uygulanmadı: markaya özgü klima protokolleri (Güç, Mod, Sıcaklık, Fan hızı…) bu uygulamada yok.",
-                            "Videodaki klima ekranı 'DEMO' idi; burada sahte klima paneli gösterilmez.",
-                        ),
-                    ),
-                )
-            },
+            AionItem("Öğren") { deck.navigate(DeckScreen.IrLearn) },
+            AionItem("Kayıtlı") { deck.navigate(DeckScreen.IrSaved) },
+            AionItem("Hazır Komutlar") { deck.navigate(DeckScreen.IrTypes) },
+            AionItem("Klima Kontrol") { deck.navigate(DeckScreen.IrAc) },
             AionItem("Toplu TV Kapat") { deck.navigate(DeckScreen.InfraredSweep) },
             AionItem("Favoriler", "${favorites.size}") { deck.navigate(DeckScreen.InfraredFavorites) },
         ),
-        hint = "▲▼ seç · OK aç · ◀ geri · YOK = henüz uygulanmadı",
+        hint = "▲▼ seç · OK aç · ◀ geri",
     )
 }
 

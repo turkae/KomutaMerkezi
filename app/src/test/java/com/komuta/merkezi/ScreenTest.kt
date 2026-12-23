@@ -163,6 +163,7 @@ class ScreenTest {
         val own = setOf(
             DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Apps,
             DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites, DeckScreen.InfraredSweep, // ◀ özel NEC alanında alan değiştirir
+            DeckScreen.IrAc, // ◀ değer azaltır
             DeckScreen.BluetoothScan, DeckScreen.BluetoothBonded, // ◀ kayıtlı/tarama görünümü
             DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth, DeckScreen.FlipperControl,
             DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
@@ -382,13 +383,6 @@ class ScreenTest {
         assertEquals(DeckScreen.Planned, vm.current)
         assertTrue(shows("HENÜZ UYGULANMADI"))
         assertTrue(shows("klonlama bu uygulamaya eklenmeyecek"))
-        // Videoda içi görülmeyen IR satırı
-        open(DeckScreen.Infrared)
-        press(DeckKey.Down); press(DeckKey.Down); press(DeckKey.Down) // Klima Kontrol
-        press(DeckKey.Ok)
-        assertEquals(DeckScreen.Planned, vm.current)
-        assertTrue(shows("HENÜZ UYGULANMADI"))
-        assertTrue(shows("sahte klima paneli gösterilmez"))
     }
 
     @Test
@@ -435,5 +429,72 @@ class ScreenTest {
     fun favorilerSayfasiBosken_aciklamaGosterir() {
         open(DeckScreen.InfraredFavorites)
         assertTrue(shows("Henüz favori yok") || shows("FAVORİLER"))
+    }
+
+    @Test
+    fun irCihazTuruAgaciVideodakiSirayla() {
+        open(DeckScreen.Infrared)
+        press(DeckKey.Down); press(DeckKey.Down) // Hazır Komutlar
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.IrTypes, vm.current)
+        assertMenu(DeckScreen.IrTypes, listOf("TV", "Klima", "Akıllı TV", "Projeksiyon cihazı", "Uydu alıcısı", "Android TV kutusu", "Klasik liste", "Geri"))
+    }
+
+    @Test
+    fun tvKomutlariListelenirAramaSuzerVeFlipperYokkenGonderimYapilmaz() {
+        open(DeckScreen.IrTypes)
+        press(DeckKey.Ok) // TV
+        assertEquals(DeckScreen.IrCommands, vm.current)
+        assertTrue(shows("Komut ara"))
+        assertTrue(shows("Aç/Kapat"))
+        type("ses")
+        assertTrue(shows("Ses +"))
+        assertTrue(shows("Sessiz"))
+        assertTrue(!shows("Kanal +"))
+        press(DeckKey.Down); press(DeckKey.Ok) // Ses +
+        assertEquals(DeckScreen.IrCommand, vm.current)
+        assertTrue(shows("Flipper bağlı değil"))
+        press(DeckKey.Ok)
+        assertTrue(!shows("GÖNDERİLDİ"))
+    }
+
+    @Test
+    fun kutuphanesiOlmayanTurOgrenmeyeYonlendirir() {
+        open(DeckScreen.IrTypes)
+        repeat(4) { press(DeckKey.Down) } // Uydu alıcısı
+        press(DeckKey.Ok)
+        assertTrue(shows("evrensel kütüphanesinde Uydu alıcısı yok"))
+        press(DeckKey.Ok) // Öğren
+        assertEquals(DeckScreen.IrLearn, vm.current)
+    }
+
+    @Test
+    fun klimaDegerleriYonTuslariylaDegisirVeKalici() {
+        open(DeckScreen.IrAc)
+        assertTrue(shows("Protokol: Coolix"))
+        repeat(3) { press(DeckKey.Down) } // Sıcaklık
+        press(DeckKey.Right)
+        assertTrue(shows("Sıcaklık — 25 C"))
+        press(DeckKey.Left); press(DeckKey.Left)
+        assertTrue(shows("Sıcaklık — 23 C"))
+        assertEquals(DeckScreen.IrAc, vm.current)
+        open(DeckScreen.IrAc)
+        assertTrue(shows("Sıcaklık — 23 C"))
+        repeat(3) { press(DeckKey.Down) }
+        press(DeckKey.Down); press(DeckKey.Down); press(DeckKey.Down) // Dene
+        press(DeckKey.Ok)
+        assertTrue(shows("Flipper bağlı değil"))
+    }
+
+    @Test
+    fun kaydedilenSinyalKayitliEkranindaListelenir() {
+        val c = (RuntimeEnvironment.getApplication() as KomutaApp).container
+        c.settings.saveIrSignal("Tv/Power", "type: parsed\nprotocol: NEC\naddress: 04 00 00 00\ncommand: 08 00 00 00\n")
+        open(DeckScreen.IrSaved)
+        assertTrue(shows("TV · Aç/Kapat"))
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.IrCommand, vm.current)
+        assertTrue(shows("kayıtlı sinyal"))
+        c.settings.removeIrSignal("Tv/Power")
     }
 }

@@ -223,7 +223,11 @@ fun InfraredScreen(view: IrView = IrView.All) {
     val customIndex = if (favOnly) -1 else presets.size
     val sweepIndex = if (favOnly) -1 else presets.size + 1
     val openRemoteIndex = if (favOnly) -1 else presets.size + 2
-    val rows = if (favOnly) presets.size else openRemoteIndex + 1
+    // Cihaz ağacından favorilenen komutlar yalnız Favoriler sayfasında, hazır favorilerin ardından gelir
+    val commandFavorites = if (!favOnly) emptyList() else favorites.filter { it.startsWith(COMMAND_FAVORITE) }.sorted()
+        .mapNotNull { com.komuta.merkezi.data.ir.IrDeviceType.parseKey(it.removePrefix(COMMAND_FAVORITE)) }
+    val rows = if (favOnly) presets.size + commandFavorites.size else openRemoteIndex + 1
+    fun openCommandFavorite(i: Int) { commandFavorites.getOrNull(i - presets.size)?.let { (t, f) -> deck.openIrCommand(t, f) } }
     var selected by remember { mutableIntStateOf(if (view == IrView.FocusSweep) sweepIndex else 0) }
     androidx.compose.runtime.LaunchedEffect(rows) { if (selected >= rows) selected = (rows - 1).coerceAtLeast(0) }
     var field by remember { mutableIntStateOf(0) }
@@ -326,6 +330,7 @@ fun InfraredScreen(view: IrView = IrView.All) {
                 sweepIndex -> startSweep()
                 openRemoteIndex -> deck.navigate(DeckScreen.Remote)
                 else -> if (selected in presets.indices || selected == customIndex) { send(selected); deck.setKeyboardFocus(false) }
+                else openCommandFavorite(selected)
             }
             DeckKey.Backspace -> if (selected == customIndex) { if (field == 0) addr = addr.dropLast(1) else cmd = cmd.dropLast(1) }
             is DeckKey.Text -> when {
@@ -353,19 +358,20 @@ fun InfraredScreen(view: IrView = IrView.All) {
         } else {
             val entries = buildList {
                 presets.forEach { add(MenuEntry((if (it.name in favorites) "★ " else "") + it.name, "0x%02X/0x%02X".format(it.address, it.command), canSend)) }
+                commandFavorites.forEach { (t, f) -> add(MenuEntry("★ ${t.label} · ${f.label}", "cihaz ağacı")) }
                 if (!favOnly) {
                     add(MenuEntry("Özel NEC kodu", "ADRES ${addr.padStart(2, '0')} KOMUT ${cmd.padStart(2, '0')}", canSend))
                     add(MenuEntry("Toplu TV Kapat", "${ir.universalPower.size} marka", canSend))
                     add(MenuEntry("Flipper Kumanda'yı Aç"))
                 }
             }
-            if (favOnly && presets.isEmpty()) Notice("Henüz favori yok. Hazır Komutlar'da bir komutun üzerinde F tuşuna basarak ★ ekleyin.", Cd.Amber)
+            if (favOnly && presets.isEmpty() && commandFavorites.isEmpty()) Notice("Henüz favori yok. Hazır Komutlar'da bir komutun üzerinde F tuşuna basarak ★ ekleyin.", Cd.Amber)
             MenuList(entries, selected, Modifier.weight(1f), { selected = it }, { i ->
                 selected = i
                 when (i) {
                     sweepIndex -> startSweep()
                     openRemoteIndex -> deck.navigate(DeckScreen.Remote)
-                    else -> if (i in presets.indices || i == customIndex) send(i)
+                    else -> if (i in presets.indices || i == customIndex) send(i) else openCommandFavorite(i)
                 }
             })
             if (selected == customIndex) {

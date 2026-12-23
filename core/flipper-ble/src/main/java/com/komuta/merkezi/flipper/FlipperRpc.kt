@@ -144,9 +144,11 @@ object FlipperRpc {
         .map { (header, name) -> Triple(header, name, when (name) { "PA7" -> GpioPin.PA7; "PA6" -> GpioPin.PA6; "PA4" -> GpioPin.PA4; "PB3" -> GpioPin.PB3; "PB2" -> GpioPin.PB2; "PC3" -> GpioPin.PC3; "PC1" -> GpioPin.PC1; else -> GpioPin.PC0 }) }
     object GpioPull { const val NO = 0; const val UP = 1; const val DOWN = 2 }
 
-    fun request(commandId: Int, field: Int, body: ByteArray = ByteArray(0)): ByteArray =
+    /** [hasNext]: aynı komutun devam parçası gelecek (flipper.proto -> Main.has_next); parçalı dosya yazımında kullanılır. */
+    fun request(commandId: Int, field: Int, body: ByteArray = ByteArray(0), hasNext: Boolean = false): ByteArray =
         ProtoWriter().apply {
             uint(1, commandId.toLong())
+            if (hasNext) uint(3, 1)
             bytes(field, body)
         }.toByteArray()
 

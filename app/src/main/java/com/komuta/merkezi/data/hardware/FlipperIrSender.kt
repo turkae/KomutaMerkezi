@@ -8,28 +8,36 @@ import com.komuta.merkezi.flipper.FlipperRpcException
  * uygulamaya ait tek bir .ir dosyasına yazar, Infrared uygulamasında açar ve düğmeye basar.
  */
 class FlipperIrSender(private val client: FlipperClient) {
-    private var loaded: String? = null
+    private var loaded: Pair<String, String?>? = null
 
-    suspend fun send(buttons: List<IrPreset>, index: Int) {
-        val content = irFile(buttons)
-        val reused = loaded == content
-        if (!reused) open(content)
+    suspend fun send(buttons: List<IrPreset>, index: Int) = sendContent(PATH, irFile(buttons), "K$index")
+
+    /** [content] dosyasını [path] yoluna yazar (değiştiyse), Infrared uygulamasında açar ve [button] düğmesine basar. */
+    suspend fun sendContent(path: String, content: String, button: String) = press(path, content, button)
+
+    /** Flipper SD kartında zaten duran bir dosyanın düğmesine basar (hiçbir şey yazılmaz). */
+    suspend fun sendExisting(path: String, button: String) = press(path, null, button)
+
+    private suspend fun press(path: String, content: String?, button: String) {
+        val wanted = path to content
+        val reused = loaded == wanted
+        if (!reused) open(path, content)
         try {
-            client.pressInfraredButton("K$index")
+            client.pressInfraredButton(button)
         } catch (e: FlipperRpcException) {
             // Uygulama Flipper'dan elle kapatılmış olabilir: bir kez yeniden açıp dene
             loaded = null
             if (!reused) throw e
-            open(content)
-            client.pressInfraredButton("K$index")
+            open(path, content)
+            client.pressInfraredButton(button)
         }
     }
 
-    private suspend fun open(content: String) {
+    private suspend fun open(path: String, content: String?) {
         loaded = null
-        client.writeFile(PATH, content.toByteArray())
-        client.openInfraredRemote(PATH)
-        loaded = content
+        if (content != null) client.writeFile(path, content.toByteArray())
+        client.openInfraredRemote(path)
+        loaded = path to content
     }
 
     fun close() {
@@ -41,6 +49,9 @@ class FlipperIrSender(private val client: FlipperClient) {
 
     companion object {
         const val PATH = "/ext/infrared/KomutaMerkezi_TV.ir"
+        /** Evrensel tarama parçaları ve klima sinyali için geçici dosyalar. */
+        const val SCAN_PATH = "/ext/infrared/KomutaMerkezi_Scan.ir"
+        const val SIGNAL_PATH = "/ext/infrared/KomutaMerkezi_Sinyal.ir"
 
         private fun bytes(value: Int) = "%02X 00 00 00".format(value and 0xFF)
 

@@ -54,6 +54,7 @@ class AppContainer(app: Application) {
     val torch = TorchController(app, appScope, log, capabilities)
     val infrared = InfraredController(app, log)
     val flipper = FlipperRepository(app, appScope, log)
+    val irLibrary = com.komuta.merkezi.data.ir.IrLibrary({ flipper.client }, app.cacheDir)
     val apps = com.komuta.merkezi.data.apps.AppLauncher(app, log)
 
     private val _hexFeed = MutableStateFlow(ByteArray(0))

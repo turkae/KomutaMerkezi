@@ -1085,10 +1085,38 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     suspend fun fileSize(path: String): Long? =
         FlipperRpc.parseStatSize(call(FlipperRpc.F_STORAGE_STAT_REQUEST, FlipperRpc.pathBody(path)))
 
-    /** Küçük bir dosyayı tek istekte yazar (varsa üzerine). */
+    /**
+     * Dosya yazar (varsa üzerine). Küçük dosya tek istekte gider; büyük dosya aynı komut kimliğiyle
+     * has_next parçalarına bölünür (resmi uygulamanın yöntemi), Flipper yalnız son parçadan sonra yanıtlar.
+     */
     suspend fun writeFile(path: String, data: ByteArray) {
-        require(data.size <= 4096) { "Dosya tek istekte yazılamayacak kadar büyük" }
-        call(FlipperRpc.F_STORAGE_WRITE_REQUEST, FlipperRpc.writeFileBody(path, data), 15_000)
+        require(data.size <= MAX_WRITE_BYTES) { "Dosya yazılamayacak kadar büyük (${data.size / 1024} KB)" }
+        if (data.size <= WRITE_CHUNK) {
+            call(FlipperRpc.F_STORAGE_WRITE_REQUEST, FlipperRpc.writeFileBody(path, data), 15_000)
+            return
+        }
+        if (!isReady) throw IllegalStateException("Flipper bağlı değil")
+        val id = nextId.incrementAndGet()
+        val channel = Channel<RpcFrame>(Channel.UNLIMITED)
+        pending[id] = channel
+        try {
+            val payload = ByteArrayOutputStream()
+            var offset = 0
+            while (offset < data.size) {
+                val end = minOf(data.size, offset + WRITE_CHUNK)
+                val body = FlipperRpc.writeFileBody(path, data.copyOfRange(offset, end))
+                payload.write(FrameAssembler.delimit(FlipperRpc.request(id, FlipperRpc.F_STORAGE_WRITE_REQUEST, body, hasNext = end < data.size)))
+                offset = end
+            }
+            write(payload.toByteArray())
+            val frame = withTimeout(30_000) { channel.receive() }
+            if (frame.status != 0) throw FlipperRpcException(frame.status)
+        } catch (e: TimeoutCancellationException) {
+            throw IllegalStateException("Flipper yanıt vermedi (zaman aşımı)")
+        } finally {
+            pending.remove(id)
+            channel.close()
+        }
     }
 
     suspend fun readFile(path: String): ByteArray {
@@ -1300,5 +1328,7 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         const val MAX_RETRY = 3
         const val MAX_READY_RETRY = 2
         const val MAX_READ_BYTES = 256 * 1024L
+        const val MAX_WRITE_BYTES = 96 * 1024
+        private const val WRITE_CHUNK = 512
     }
 }

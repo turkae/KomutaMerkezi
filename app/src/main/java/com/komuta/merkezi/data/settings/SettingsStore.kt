@@ -97,6 +97,25 @@ class SettingsStore(context: Context) {
         prefs.edit().putStringSet("ir_favorites", next).apply()
     }
 
+    private val _irLearned = MutableStateFlow(
+        prefs.all.entries.filter { it.key.startsWith(IR_LEARNED) }.associate { it.key.removePrefix(IR_LEARNED) to it.value.toString() },
+    )
+    /** "Bu çalıştı" ile saklanan sinyaller: anahtar `TÜR/KOMUT`, değer `.ir` sinyal gövdesi. */
+    val irLearned: StateFlow<Map<String, String>> = _irLearned.asStateFlow()
+    fun saveIrSignal(key: String, body: String) {
+        _irLearned.value = _irLearned.value + (key to body)
+        prefs.edit().putString(IR_LEARNED + key, body).apply()
+    }
+    fun removeIrSignal(key: String) {
+        _irLearned.value = _irLearned.value - key
+        prefs.edit().remove(IR_LEARNED + key).apply()
+    }
+
+    /** Klima ekranının son seçimi (protokol ve durum), "ad|mod|derece|fan|salınım|güç". */
+    var acState: String
+        get() = prefs.getString("ac_state", "") ?: ""
+        set(v) { prefs.edit().putString("ac_state", v).apply() }
+
     private val _controlFavorites = MutableStateFlow(prefs.getStringSet("control_favorites", emptySet())?.toSet() ?: emptySet())
     /** Favori işaretlenmiş Flipper Kontrol Merkezi araçları (etiketleriyle). */
     val controlFavorites: StateFlow<Set<String>> = _controlFavorites.asStateFlow()
@@ -120,5 +139,6 @@ class SettingsStore(context: Context) {
 
     companion object {
         private const val CONTROL_RECENTS_LIMIT = 4
+        private const val IR_LEARNED = "ir_learned:"
     }
 }

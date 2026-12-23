@@ -149,6 +149,19 @@ class FlipperClientTest {
     }
 
     @Test
+    fun buyukDosyaParcalanarakYazilirVeTekYanitBeklenir() = runBlocking {
+        connectReady()
+        val data = ByteArray(20_000) { (it % 241).toByte() }
+        client.writeFile("/ext/infrared/buyuk.ir", data)
+        assertArrayEquals(data, FakeFlipper.written["/ext/infrared/buyuk.ir"])
+        assertEquals(1, FakeFlipper.writeFrames)
+        assertEquals(0, FakeFlipper.violations)
+        // Kanal temizlendi: sonraki istek normal yanıt alır
+        client.writeFile("/ext/infrared/kucuk.ir", byteArrayOf(1, 2, 3))
+        assertArrayEquals(byteArrayOf(1, 2, 3), FakeFlipper.written["/ext/infrared/kucuk.ir"])
+    }
+
+    @Test
     fun subGhzTekSinyalGonderir() = runBlocking {
         connectReady()
         client.openSubGhzRemote("/ext/subghz/a.sub")
