@@ -53,14 +53,15 @@ class FlipperIrSender(private val client: FlipperClient) {
         const val SCAN_PATH = "/ext/infrared/KomutaMerkezi_Scan.ir"
         const val SIGNAL_PATH = "/ext/infrared/KomutaMerkezi_Sinyal.ir"
 
-        private fun bytes(value: Int) = "%02X 00 00 00".format(value and 0xFF)
+        /** `.ir` biçimi: 32 bit, düşük bayt önce. */
+        private fun bytes(value: Int) = (0 until 4).joinToString(" ") { "%02X".format((value ushr (it * 8)) and 0xFF) }
 
-        /** Düğme adları K0, K1… (sırayla); Samsung ve Sony kendi protokolleriyle yazılır. */
+        /** Düğme adları K0, K1… (sırayla); her biri kendi protokolüyle yazılır. */
         fun irFile(buttons: List<IrPreset>): String = buildString {
             append("Filetype: IR signals file\nVersion: 1\n")
             buttons.forEachIndexed { i, b ->
                 append("#\nname: K$i\ntype: parsed\nprotocol: ${b.protocol}\n")
-                append("address: ${bytes(b.flipperAddress)}\ncommand: ${bytes(b.flipperCommand)}\n")
+                append("address: ${bytes(b.address)}\ncommand: ${bytes(b.command)}\n")
             }
         }
     }

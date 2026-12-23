@@ -229,6 +229,8 @@ Ayarlar → WiFi Unut, Sıfırla.
 
 # Uygulama ile karşılaştırma (kaynak koddan)
 
+> Bu karşılaştırma eski bir sürümün anlık kaydıdır; güncel durum aşağıdaki **Uygulama durumu** bölümündedir.
+
 Referans: `HomeScreen.kt`, `WifiScreens.kt`, `BluetoothScreen.kt`, `DeviceScreens.kt`, `RfidScreen.kt`,
 `SystemScreens.kt`, `GamesScreen.kt` ve `DeckScreen` listesi. Durumlar: **Aynı**, **Farklı**, **Eksik**
 (videoda var, uygulamada yok), **Fazla** (uygulamada var, videoda yok). Uygulama değişikliği yapılmadı.
@@ -351,25 +353,47 @@ Sistem'de Flipper Yöneticisi, Terminal, Cihaz İnceleme, Parmak İzi·Şifre, �
 
 # Uygulama durumu
 
-Durum sözlüğü: **Gerçek** = çalışan özelliğe bağlı; **DEMO** = örnek veriyle, hiçbir şey göndermeyen animasyon;
-**YOK** = satır var, ekranında uygulanmadığı yazar. Aşağıdakiler yalnız otomatik testlerden geçti; gerçek cihazda
-denenmedi (tek istisna: Marauder USB bağlantısı ve sürüm okuma).
+Menülerdeki her satır çalışan bir özelliğe gider; demo ve "henüz yok" satırı yoktur. Aşağıdakiler yalnız otomatik
+testlerden geçti (sahte Flipper, Robolectric); gerçek cihazda denenmedi (tek istisna: Marauder USB bağlantısı ve
+sürüm okuma).
 
-| Menü | Satırlar ve durumu |
+| Menü | Satırlar |
 |---|---|
-| Ana menü | 15 karo + Flipper Araç Merkezi (korunuyor) |
-| SAAT `1/4` | Saat Ekranı (gerçek; bildirim kutusu) · Saati Ayarla (Android saat ayarı; Flipper saatini oku/eşitle) · Bildirim Filtreleri (gerçek) · Ana Menü |
-| KIZILÖTESİ `1/6` | Öğren (Flipper'ın Infrared uygulamasını açar) · Kayıtlı (kaydedilen sinyaller + Flipper `.ir` dosyaları) · Hazır Komutlar (Cihaz Türü ağacı) · Klima Kontrol · Toplu TV Kapat · Favoriler |
-| CİHAZ TÜRÜ | TV, Akıllı TV, Projeksiyon: Flipper'ın evrensel IR kütüphanesinden gerçek sinyaller · Klima: Klima Kontrol · Uydu alıcısı, Android TV kutusu: kütüphane yok, Öğren/Kayıtlı |
-| KLİMA | Güç, Mod, Sıcaklık, Fan hızı, Salınım, Dene (Coolix, Gree, Vestel) · Timer: desteklenmiyor |
-| AYARLAR | WiFi Unut · Sıfırla · Tuş sesi · Hareketi azalt · (uygulamanın ek ayarları) · Geri |
-| SİSTEM | Ayarlar, Ana Menü ve uygulamanın ek satırları |
-| RFID `1/6` | Oku (gerçek NFC) · Yayınla / Yaz (YOK, kapsam dışı) · Kayıtlı (YOK) · 125 kHz · Ayarlar (YOK) |
-| 125 kHz `1/3` | Oku (YOK) · Kayıtlı (YOK) · Geri |
-| SALDIRI `1/6` | Videodaki 6 ad; Bağlantı Kesme ve Sahte İkiz alt menüleri yalnız DEMO; her satırın algılama karşılığı var (MITM → Ağ Güvenlik Kontrolü) |
-| BAĞ. KESME `1/5` | 4 mod (DEMO) + Geri |
-| SAHTE İKİZ `1/5` | Başlat (DEMO) · Ayarlar (YOK) · Durum `Özet` · Kimlikleri Temizle (kayıt yok) · Geri |
-| BLUETOOTH `1/3`, OYUNLAR `1/6` | Gerçek |
+| Ana menü | 15 genel karo. Flipper'a dair her şey tek **Flipper** karosunda |
+| SAAT `1/4` | Saat Ekranı (bildirim kutusu) · Saati Ayarla (Android tarih ayarı) · Bildirim Filtreleri · Ana Menü |
+| WiFi `1/4` | Keşif Araçları · Kanal Analizi · Saldırı Tespiti (sahte ikiz, MITM belirtisi, yayın seli, karma) · Ana Menü |
+| BLUETOOTH `1/3` | BT Tara · Kayıtlı Cihazlar · Ana Menü |
+| KIZILÖTESİ `1/6` | Öğren · Kayıtlı · Hazır Komutlar · Klima Kontrol · Toplu TV Kapat · Favoriler |
+| KLİMA | Protokol, Güç, Mod, Sıcaklık, Fan hızı, Salınım, Dene, Timer (süre dolunca "kapat" gönderir; ekran açık kalmalı) |
+| RFID / NFC `1/5` | Oku · Yaz (NDEF metin/URL, yazdıktan sonra doğrulanır) · Kayıtlı (okuma geçmişi) · Ayarlar (Android NFC) · Ana Menü |
+| SİSTEM | Ayarlar · Terminal · Cihaz İnceleme · Parmak İzi·Şifre · İzin Yöneticisi · Hata Raporu · Yeniden Başlat · Güç Kapat · Kasayı Kilitle · Ana Menü |
+| OYUNLAR `1/6` | 5 oyun · Ana Menü |
+
+## Flipper merkezi
+
+Bağlı değilken önce bağlantı ekranı açılır (İzin → Tara → Eşleş → Hazır); araçlara bağlanmadan da göz atılabilir.
+
+| Karo | İçerik |
+|---|---|
+| Ekran | Flipper ekranının canlı görüntüsü ve tuşları |
+| NFC | Flipper'ın NFC uygulamasında okuma · `.nfc` kayıtlarını görüntüleme ve taklit |
+| 125 kHz | RFID uygulamasında okuma · `.rfid` kayıtlarını görüntüleme ve taklit |
+| Sub-GHz | `.sub` kayıtlarını görüntüleme ve gönderme · Flipper'ın Sub-GHz uygulaması |
+| Kızılötesi | `.ir` kumandaları · öğrenme · hazır komut kütüphanesi · Infrared uygulaması |
+| iButton | Okuma · `.ibtn` kayıtlarını görüntüleme ve taklit |
+| USB | BadUSB betiklerini görüntüleme ve Flipper'da açma · U2F |
+| GPIO | Flipper'ın GPIO uygulaması |
+| WiFi Kartı | Marauder · Geliştirme Kartı · SD'deki WiFi kayıtları |
+| Uygulama | SD karttaki `.fap` uygulamalarını başlatma |
+| Dosyalar | SD kartı gezme, görüntüleme, iki basışla silme |
+| Cihaz | Bilgiler, bul, saat eşitle, ping, tüm alanlar, yeniden başlat, bağlantıyı kes |
+
+Taklit ve gönderim yalnız kullanıcı kaydı açıp ayrıca onaylayınca başlar ("■ DURDUR" ile biter).
+
+## Telefonun kızılötesi vericisi
+
+NEC, NECext, Samsung32, Kaseikyo, SIRC, RC5 ve RC6 kodlanır; yedisinin çıktısı birim testinde resmi Flipper firmware'indeki ölçülmüş çerçevelerle karşılaştırılır. "Toplu TV Kapat"
+kodları firmware'in evrensel TV kütüphanesinde bulunan değerlerdir.
 
 ## Videoda doğrulanamayan, tahmin edilmeyen öğeler
 
@@ -382,4 +406,4 @@ denenmedi (tek istisna: Marauder USB bağlantısı ve sürüm okuma).
 | Saati Ayarla, Bildirim Filtreleri, WiFi Unut, Sıfırla | Ad | İç ekran: uygulamadaki içerik uygulamanın kendi tasarımıdır |
 | Kumanda, Fener, Y. Başlat, Keşif Araçları, Kayıtlı Cihazlar, diğer oyunlar | Ad | İç ekranlar |
 
-**Bilinçli olarak yok:** deauth, beacon/probe spam, karma, evil twin, MITM gönderimi; kart yazma, yayınlama, klonlama.
+**Bilinçli olarak yok:** deauth, beacon/probe spam, karma, evil twin, MITM gönderimi (bunların yerine algılama var); kart klonlama ve ham kart yazma.

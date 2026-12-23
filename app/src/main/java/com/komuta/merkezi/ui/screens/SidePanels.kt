@@ -145,7 +145,7 @@ fun LeftShortcutPanel() {
         }
         val flipperBatt = if (flipper.status == FlipperStatus.READY) info?.batteryPercent?.let { " · FLP %$it" } ?: "" else ""
         ShortcutButton(
-            "PİL: %${stats?.batteryPercent ?: 0}", Icons.Filled.BatteryFull, Cd.Cyan, stats?.charging == true, Modifier.weight(1f),
+            "PİL: ${stats?.batteryText ?: "—"}", Icons.Filled.BatteryFull, Cd.Cyan, stats?.charging == true, Modifier.weight(1f),
             sub = "${"%.1f".format(stats?.batteryTempC ?: 0f)}°C$flipperBatt",
         ) {
             if (enabled) {

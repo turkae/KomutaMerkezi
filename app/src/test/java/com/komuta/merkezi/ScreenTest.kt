@@ -34,6 +34,7 @@ import com.komuta.merkezi.ui.screens.CenterRouter
 import com.komuta.merkezi.ui.screens.DeckViewModel
 import com.komuta.merkezi.ui.theme.KomutaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -427,6 +428,28 @@ class ScreenTest {
     }
 
     private fun container() = (RuntimeEnvironment.getApplication() as KomutaApp).container
+
+    @Test
+    fun gunlukEnYeniKaydiGosterirVeGeriyeKaydirilir() {
+        repeat(80) { container().log.info("TEST", "kayit-$it.") }
+        open(DeckScreen.Logs)
+        assertTrue(shows("kayit-79."))
+        repeat(20) { press(DeckKey.Up) }
+        assertFalse(shows("kayit-79."))
+        press(DeckKey.Ok)
+        assertTrue(shows("kayit-79."))
+    }
+
+    @Test
+    fun klimaZamanlayiciSuresiDegisirVeBaglantisizBaslamaz() {
+        open(DeckScreen.IrAc)
+        repeat(7) { press(DeckKey.Down) } // Timer
+        assertTrue(shows("Timer — 30 dk sonra kapat"))
+        press(DeckKey.Right)
+        assertTrue(shows("Timer — 60 dk sonra kapat"))
+        press(DeckKey.Ok)
+        assertFalse(shows("OK iptal"))
+    }
 
     @Test
     fun ayarlarVideodakiSirayla_HareketiAzaltKalicidir() {

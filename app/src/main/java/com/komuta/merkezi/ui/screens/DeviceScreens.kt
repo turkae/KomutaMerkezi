@@ -38,7 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -206,7 +205,7 @@ enum class IrView {
     FocusSweep,
 }
 
-/** Kızılötesi: gerçek ConsumerIrManager (NEC). Verici yoksa Flipper kumandasına yönlendirir. */
+/** Kızılötesi: gerçek ConsumerIrManager (protokolüne göre kodlanır). Verici yoksa Flipper'dan gönderilir. */
 @Composable
 fun InfraredScreen(view: IrView = IrView.All) {
     val c = LocalContainer.current
@@ -219,7 +218,6 @@ fun InfraredScreen(view: IrView = IrView.All) {
     val favFirst = ir.presets.withIndex().sortedByDescending { it.value.name in favorites }
         .let { l -> if (favOnly) l.filter { it.value.name in favorites } else l }
     val presets = favFirst.map { it.value }
-    val presetOrigIndex = favFirst.map { it.index }
     // Favoriler görünümünde yalnız ★'lı komutlar listelenir; özel kod / toplu kapat / Flipper satırları yoktur.
     val customIndex = if (favOnly) -1 else presets.size
     val sweepIndex = if (favOnly) -1 else presets.size + 1
@@ -268,9 +266,9 @@ fun InfraredScreen(view: IrView = IrView.All) {
     fun send(i: Int) {
         if (viaFlipper) { sendViaFlipper(i); return }
         if (!ir.available) { feedback.reject(); status = "IR vericisi yok"; return }
-        val (a, k) = if (i < presets.size) presets[i].address to presets[i].command else parse(addr) to parse(cmd)
-        val r = ir.sendNec(a, k)
-        status = if (r.isSuccess) "GÖNDERİLDİ  NEC 0x%02X / 0x%02X".format(a, k) else "HATA: ${r.exceptionOrNull()?.message}"
+        val p = if (i < presets.size) presets[i] else IrPreset("Özel", parse(addr), parse(cmd))
+        val r = ir.send(p.protocol, p.address, p.command)
+        status = if (r.isSuccess) "GÖNDERİLDİ  ${p.protocol} 0x%02X / 0x%02X".format(p.address, p.command) else "HATA: ${r.exceptionOrNull()?.message}"
         if (r.isSuccess) feedback.confirm() else feedback.reject()
     }
 
@@ -303,7 +301,13 @@ fun InfraredScreen(view: IrView = IrView.All) {
                         return@launch
                     }
                 } else {
-                    ir.sendNec(p.address, p.command)
+                    val r = ir.send(p.protocol, p.address, p.command)
+                    if (r.isFailure) {
+                        sweepProgress = null
+                        status = "HATA: ${r.exceptionOrNull()?.message}"
+                        feedback.reject()
+                        return@launch
+                    }
                 }
                 delay(220)
             }
@@ -362,7 +366,7 @@ fun InfraredScreen(view: IrView = IrView.All) {
                 commandFavorites.forEach { (t, f) -> add(MenuEntry("★ ${t.label} · ${f.label}", "cihaz ağacı")) }
                 if (!favOnly) {
                     add(MenuEntry("Özel NEC kodu", "ADRES ${addr.padStart(2, '0')} KOMUT ${cmd.padStart(2, '0')}", canSend))
-                    add(MenuEntry("Toplu TV Kapat", "${ir.universalPower.size} marka", canSend))
+                    add(MenuEntry("Toplu TV Kapat", "${ir.universalPower.size} kod", canSend))
                     add(MenuEntry("Flipper Kumanda'yı Aç"))
                 }
             }

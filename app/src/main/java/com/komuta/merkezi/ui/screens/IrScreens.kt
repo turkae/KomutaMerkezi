@@ -1,5 +1,7 @@
 package com.komuta.merkezi.ui.screens
 
+import androidx.compose.ui.platform.LocalView
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -326,6 +328,8 @@ private fun decodeAc(saved: String): Pair<AcProtocol, AcState> {
     )
 }
 
+private val TIMER_MINUTES = listOf(1, 15, 30, 60, 120)
+
 private fun <T> List<T>.cycle(current: T, delta: Int): T = this[(indexOf(current) + delta + size) % size]
 
 @Composable
@@ -374,6 +378,31 @@ fun IrAcScreen() {
         }
     }
 
+    // Kapatma zamanlayıcısı telefonda sayar; süre dolunca o anki protokolle "kapat" gönderilir
+    var timerMinutes by remember { mutableIntStateOf(30) }
+    var timerLeft by remember { mutableStateOf<Int?>(null) }
+    var timerJob by remember { mutableStateOf<Job?>(null) }
+    val view = LocalView.current
+    DisposableEffect(timerLeft != null) {
+        view.keepScreenOn = timerLeft != null
+        onDispose { view.keepScreenOn = false }
+    }
+    fun startTimer() {
+        if (!phone && !ready) { feedback.reject(); status = "HATA: Flipper bağlı değil"; return }
+        val deadline = SystemClock.elapsedRealtime() + timerMinutes * 60_000L
+        timerLeft = timerMinutes
+        status = "Zamanlayıcı bu ekran açık kaldığı sürece çalışır"
+        feedback.confirm()
+        timerJob = scope.launch {
+            while (SystemClock.elapsedRealtime() < deadline) {
+                timerLeft = ((deadline - SystemClock.elapsedRealtime() + 59_999) / 60_000).toInt()
+                delay(1_000)
+            }
+            timerLeft = null
+            transmit(protocol.encode(state.copy(power = false)), "zamanlayıcı: ${protocol.label} KAPAT")
+        }
+    }
+
     // Sıra videodaki gibi: Güç, Mod, Sıcaklık, Fan hızı, Salınım, Dene, Timer. Başta protokol seçimi.
     val changers: List<((Int) -> Unit)?> = listOf(
         { d -> update(p = AcProtocol.entries.cycle(protocol, d)) },
@@ -382,6 +411,8 @@ fun IrAcScreen() {
         { d -> update(s = state.copy(temp = if (state.temp + d > protocol.maxTemp) protocol.minTemp else if (state.temp + d < protocol.minTemp) protocol.maxTemp else state.temp + d)) },
         { d -> update(s = state.copy(fan = AcFan.entries.cycle(state.fan, d))) },
         if (protocol.swingIsToggle) null else { _ -> update(s = state.copy(swing = !state.swing)) },
+        null, // Dene
+        if (timerLeft != null) null else { d -> timerMinutes = TIMER_MINUTES.cycle(timerMinutes, d); feedback.dial() },
     )
     val rows = listOf(
         Row2("Protokol: ${protocol.label}", protocol.brands) { changers[0]!!(1) },
@@ -395,7 +426,11 @@ fun IrAcScreen() {
             val summary = if (state.power) "${protocol.label} ${state.mode.label} ${state.temp}C fan ${state.fan.label}" else "${protocol.label} KAPAT"
             transmit(protocol.encode(state), summary)
         },
-        Row2("Timer", "desteklenmiyor", false) {},
+        if (timerLeft != null) Row2("Timer — $timerLeft dk sonra kapat", "OK iptal") {
+            timerJob?.cancel(); timerJob = null; timerLeft = null
+            status = "Zamanlayıcı iptal edildi"
+        }
+        else Row2("Timer — $timerMinutes dk sonra kapat", "◀▶ · OK başlat", phone || ready) { startTimer() },
         Row2("Geri") { deck.back() },
     )
     RowScreen(

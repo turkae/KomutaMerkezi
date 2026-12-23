@@ -131,7 +131,7 @@ fun HomeScreen() {
                 else -> "WiFi: BAĞLI DEĞİL"
             }
             Text(wifiText, style = hudText(9, Cd.Text, FontWeight.SemiBold), maxLines = 1)
-            Text("PİL ${stats?.let { "%${it.batteryPercent}" } ?: "—"}", style = hudText(10, Cd.Cyan, mono = true))
+            Text("PİL ${stats?.batteryText ?: "—"}", style = hudText(10, Cd.Cyan, mono = true))
         }
         for (row in 0 until 3) {
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -179,7 +179,7 @@ fun ClockScreen() {
     Box(Modifier.fillMaxSize()) {
     ThemeWallpaper(th, Modifier.fillMaxSize(), dim = 0.45f)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ScreenHeader("SAAT / SİSTEM  ·  ${th.label}", stats?.let { "%${it.batteryPercent}" })
+        ScreenHeader("SAAT / SİSTEM  ·  ${th.label}", stats?.batteryText)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.Center) {
             Text(hm, style = hudText(44, if (th.plain) Cd.Amber else th.accent, FontWeight.Black, glow = 1f, mono = true))
             Text(":$ss", style = hudText(18, Cd.Amber2dim, FontWeight.Bold, mono = true), modifier = Modifier.padding(bottom = 8.dp))
@@ -195,7 +195,7 @@ fun ClockScreen() {
             BarMeter((s?.appCpuPercent ?: 0f) / 100f, Cd.Cyan, Modifier.fillMaxWidth())
             MonoLine("RAM ${s?.ramUsedMb ?: 0}/${s?.ramTotalMb ?: 0} MB (%${s?.ramUsedPercent ?: 0})", Cd.Amber, 9)
             BarMeter((s?.ramUsedPercent ?: 0) / 100f, Cd.Amber, Modifier.fillMaxWidth())
-            MonoLine("PİL %${s?.batteryPercent ?: 0} ${if (s?.charging == true) "ŞARJ" else ""}  ${"%.1f".format(s?.batteryTempC ?: 0f)}°C  ${"%.2f".format(s?.batteryVoltageV ?: 0f)}V", Cd.Text, 9)
+            MonoLine("PİL ${s?.batteryText ?: "—"} ${if (s?.charging == true) "ŞARJ" else ""}  ${"%.1f".format(s?.batteryTempC ?: 0f)}°C  ${"%.2f".format(s?.batteryVoltageV ?: 0f)}V", Cd.Text, 9)
         }
         NotificationBox()
     }

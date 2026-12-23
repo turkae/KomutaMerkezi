@@ -1,5 +1,8 @@
 package com.komuta.merkezi.ui.screens
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.clickable
 import com.komuta.merkezi.ui.components.cyberdeck.motionFloat
 import android.os.Build
@@ -201,8 +204,8 @@ fun TerminalScreen() {
                 "BLE:${caps.hasBle} NFC:${caps.hasNfc} IR:${caps.hasIr} FLAŞ:${caps.hasFlash}",
                 "FLIPPER: ${flipper.status}",
             )
-            cmd == "pil" -> lines += "pil %${stats?.batteryPercent} ${stats?.batteryTempC}°C ${stats?.batteryVoltageV}V ${if (stats?.charging == true) "şarjda" else ""}"
-            cmd == "ram" -> lines += "ram ${stats?.ramUsedMb}/${stats?.ramTotalMb} MB · uyg. cpu %${"%.0f".format(stats?.appCpuPercent ?: 0f)}"
+            cmd == "pil" -> lines += stats?.let { "pil ${it.batteryText} ${it.batteryTempC}°C ${it.batteryVoltageV}V ${if (it.charging) "şarjda" else ""}" } ?: "pil bilgisi henüz okunmadı"
+            cmd == "ram" -> lines += stats?.let { "ram ${it.ramUsedMb}/${it.ramTotalMb} MB · uyg. cpu %${"%.0f".format(it.appCpuPercent)}" } ?: "bellek bilgisi henüz okunmadı"
             cmd == "saat" -> lines += java.text.SimpleDateFormat("d MMMM yyyy EEEE HH:mm:ss", java.util.Locale("tr")).format(java.util.Date())
             cmd == "bt" -> {
                 val d = c.bleRadar.state.value.devices
@@ -297,10 +300,10 @@ fun InspectScreen() {
                 InspectRow("İZİN WiFi/KONUM", if (c.permissions.wifiGranted) "VERİLDİ" else "EKSİK", if (c.permissions.wifiGranted) InspectLevel.Ok else InspectLevel.Missing)
                 val cpu = stats?.appCpuPercent ?: 0f
                 val ram = stats?.ramUsedPercent ?: 0
-                val bat = stats?.batteryPercent ?: 0
+                val bat = stats?.batteryPercent?.coerceAtLeast(0) ?: 0
                 Meter("UYG. CPU", "%${"%.0f".format(cpu)}", cpu / 100f, Cd.Cyan)
                 Meter("RAM", "${stats?.ramUsedMb ?: 0}/${stats?.ramTotalMb ?: 0} MB", ram / 100f, Cd.Amber)
-                Meter(if (stats?.charging == true) "PİL ⚡" else "PİL", "%$bat · ${"%.1f".format(stats?.batteryTempC ?: 0f)}°C", bat / 100f, if (bat < 20) Cd.Red else Cd.Green)
+                Meter(if (stats?.charging == true) "PİL ⚡" else "PİL", "${stats?.batteryText ?: "—"} · ${"%.1f".format(stats?.batteryTempC ?: 0f)}°C", bat / 100f, if (bat < 20) Cd.Red else Cd.Green)
             }
         }
         KeyHint("CİHAZI İNCELE: kapat · gerçek zamanlı donanım durumu")
@@ -340,25 +343,29 @@ private fun Meter(label: String, value: String, fraction: Float, color: androidx
 fun LogsScreen() {
     val c = LocalContainer.current
     val logs by c.log.lines.collectAsState()
-    var offset by remember { mutableIntStateOf(0) }
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val newestFirst = logs.asReversed()
     OnDeckKey { key ->
-        when (key) {
-            DeckKey.Up -> offset = (offset + 1).coerceAtMost((logs.size - 1).coerceAtLeast(0))
-            DeckKey.Down -> offset = (offset - 1).coerceAtLeast(0)
-            DeckKey.Ok -> offset = 0
-            else -> {}
+        val target = when (key) {
+            DeckKey.Up -> state.firstVisibleItemIndex + 3
+            DeckKey.Down -> state.firstVisibleItemIndex - 3
+            DeckKey.Ok -> 0
+            else -> return@OnDeckKey
         }
+        scope.launch { state.scrollToItem(target.coerceIn(0, (logs.size - 1).coerceAtLeast(0))) }
     }
-    val end = (logs.size - offset).coerceAtLeast(0)
-    val view = logs.subList((end - 17).coerceAtLeast(0), end)
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         ScreenHeader("SİSTEM GÜNLÜĞÜ", "${logs.size} KAYIT")
-        for (l in view) {
-            val col = when (l.level) { LogLevel.ERROR -> Cd.Red; LogLevel.WARN -> Cd.Amber; LogLevel.OK -> Cd.Green; LogLevel.INFO -> Cd.Cyan }
-            Text("${l.time} [${l.level.tag}] ${l.source}: ${l.message}", style = hudText(8, col, mono = true), maxLines = 2)
+        // Ters yerleşim: ilk öğe (en yeni) altta durur
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state, reverseLayout = true) {
+            items(newestFirst) { l ->
+                val col = when (l.level) { LogLevel.ERROR -> Cd.Red; LogLevel.WARN -> Cd.Amber; LogLevel.OK -> Cd.Green; LogLevel.INFO -> Cd.Cyan }
+                Text("${l.time} [${l.level.tag}] ${l.source}: ${l.message}", style = hudText(8, col, mono = true))
+            }
         }
-        if (view.isEmpty()) MonoLine("Kayıt yok", Cd.TextDim, 10)
-        KeyHint("↑↓ kaydır · OK en yeni")
+        if (logs.isEmpty()) MonoLine("Kayıt yok", Cd.TextDim, 10)
+        KeyHint("↑↓ / sürükle: kaydır · OK en yeni")
     }
 }
 
@@ -367,7 +374,8 @@ fun HexScreen() {
     val c = LocalContainer.current
     val nfc by c.nfc.state.collectAsState()
     val feed by c.hexFeed.collectAsState()
-    var row by remember { mutableIntStateOf(0) }
+    val state = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val tag = nfc.tag
     val data = tag?.dump?.takeIf { it.isNotEmpty() } ?: feed
     val source = when {
@@ -376,11 +384,13 @@ fun HexScreen() {
         else -> "KAYNAK YOK"
     }
     OnDeckKey { key ->
-        when (key) {
-            DeckKey.Up -> row = (row - 1).coerceAtLeast(0)
-            DeckKey.Down -> row = (row + 1).coerceAtMost(((data.size + 7) / 8 - 1).coerceAtLeast(0))
-            else -> {}
+        val step = when (key) {
+            DeckKey.Up -> -1
+            DeckKey.Down -> 1
+            else -> return@OnDeckKey
         }
+        val last = ((data.size + 7) / 8 - 1).coerceAtLeast(0)
+        scope.launch { state.scrollToItem((state.firstVisibleItemIndex + step).coerceIn(0, last)) }
     }
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
         ScreenHeader("HEX DUMP", "${data.size} BAYT")
@@ -389,11 +399,13 @@ fun HexScreen() {
             MonoLine("0x0000  VERİ YOK", Cd.TextDim, 10)
             MonoLine("Bir NFC kartı okuyun veya Flipper'a bağlanın.", Cd.TextDim, 9)
         } else {
-            val lines = hexDumpLines(data, 8, 4096)
-            for ((i, l) in lines.withIndex().drop(row).take(15)) {
-                val chunk = data.copyOfRange(i * 8, minOf(data.size, i * 8 + 8))
-                val ascii = chunk.map { b -> val ch = b.toInt() and 0xFF; if (ch in 32..126) ch.toChar() else '.' }.joinToString("")
-                MonoLine("$l  |$ascii|", Cd.Cyan, 9)
+            val lines = remember(data) { hexDumpLines(data, 8, 4096) }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = state) {
+                itemsIndexed(lines) { i, l ->
+                    val chunk = data.copyOfRange(i * 8, minOf(data.size, i * 8 + 8))
+                    val ascii = chunk.map { b -> val ch = b.toInt() and 0xFF; if (ch in 32..126) ch.toChar() else '.' }.joinToString("")
+                    MonoLine("$l  |$ascii|", Cd.Cyan, 9)
+                }
             }
         }
         KeyHint("↑↓ kaydır · NFC okunduysa kart verisi, yoksa BLE akışı")

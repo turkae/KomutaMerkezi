@@ -48,7 +48,11 @@ class HardwareCapabilities(private val context: Context) {
             hasFlash = flashCameraId() != null,
             hasWifi = wifi != null,
             wifiOn = wifi?.isWifiEnabled == true,
-            locationOn = loc?.isLocationEnabled == true,
+            // isLocationEnabled Android 9 ile geldi; öncesinde sağlayıcılara bakılır
+            locationOn = loc?.let {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.isLocationEnabled
+                else it.isProviderEnabled(LocationManager.GPS_PROVIDER) || it.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            } == true,
         )
     }
 

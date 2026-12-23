@@ -30,7 +30,10 @@ data class SystemStats(
     val wifiRssi: Int?,
     val wifiSsid: String?,
     val uptimeSeconds: Long,
-)
+) {
+    /** Sistem pil düzeyi vermezse (-1) sayı uydurulmaz. */
+    val batteryText: String get() = if (batteryPercent >= 0) "%$batteryPercent" else "—"
+}
 
 /** Gerçek sistem verilerini saniyede bir okur. */
 class SystemStatsSource(private val context: Context) {
