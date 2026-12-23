@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -228,9 +227,9 @@ fun FlipperLiveScreen() {
         if (!ready) {
             Notice("BAĞLI DEĞİL - Flipper Zero Bekleniyor\nFlipper yöneticisinden bağlanın", Cd.Amber)
         } else {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // Mevcut tüm alan kullanılır (PC ekranı gibi büyük); 128x64 piksel buna göre esner, en-boy sabit tutulmaz
             Box(
-                Modifier.aspectRatio(2f, matchHeightConstraintsFirst = true)
+                Modifier.weight(1f).fillMaxWidth()
                     .background(Color(0xFF0A0600), RoundedCornerShape(4.dp))
                     .border(1.dp, Cd.Amber.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
                     .padding(2.dp)
@@ -275,7 +274,6 @@ fun FlipperLiveScreen() {
                         textAlign = TextAlign.Center,
                     )
                 }
-            }
             }
             // Ekrandaki satırların büyük Türkçe düğmeleri
             val items = shot?.texts.orEmpty().filter { !FlipperScreenReader.isHeader(it) }

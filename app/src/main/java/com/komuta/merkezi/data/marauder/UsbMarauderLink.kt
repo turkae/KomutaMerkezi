@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
@@ -30,8 +31,23 @@ class UsbMarauderOpener(context: Context) : MarauderLinkOpener {
     // Bilerek withContext yok: açma biter bitmez iptal gelirse port sahipsiz kalmasın
     override suspend fun open(listener: MarauderLinkListener): MarauderLink {
         val um = manager ?: throw IllegalStateException("Bu telefonda USB host desteği yok")
-        val device = pick(um.deviceList.values) ?: throw IllegalStateException(
-            "USB seri cihaz bulunamadı. Flipper'ı veri kablosuyla telefona takın (USB-C - USB-C ya da OTG)",
+        // Donanım OTG desteklemiyorsa cihaz asla listede görünmez; "kabloyu tak" demek yanıltıcı olur
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)) {
+            throw IllegalStateException(
+                "Bu telefon USB host (OTG) donanımını desteklemiyor; kart kabloyla hiçbir zaman bağlanamaz. " +
+                    "Flipper Bluetooth ile uzaktan kontrol edilebilir ama Marauder kartı yalnız USB köprüsünden konuşur",
+            )
+        }
+        val seen = um.deviceList.values
+        val device = pick(seen) ?: throw IllegalStateException(
+            if (seen.isEmpty()) {
+                "USB seri cihaz bulunamadı (hiçbir USB cihazı görünmüyor). Flipper'ı veri kablosuyla telefona takın; " +
+                    "kablo doğru takılıysa birkaç saniye bekleyip 'Şimdi yeniden dene'ye dokunun"
+            } else {
+                "USB'de ${seen.size} cihaz var ama Flipper'ın seri arayüzü (VID 0483:5740 ya da CDC) yok: " +
+                    seen.joinToString { "%04x:%04x".format(it.vendorId, it.productId) } +
+                    ". Flipper'da GPIO > USB-UART Bridge açık mı kontrol edin"
+            },
         )
         if (!um.hasPermission(device)) {
             listener.onPermissionPrompt()

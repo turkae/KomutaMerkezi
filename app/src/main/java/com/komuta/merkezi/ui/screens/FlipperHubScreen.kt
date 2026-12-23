@@ -43,7 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.komuta.merkezi.domain.DeckKey
 import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.flipper.FlipperStatus
@@ -145,12 +147,19 @@ private fun FlipperToolGrid(ready: Boolean, onNeedLink: () -> Unit) {
                             .background(if (sel) Cd.Amber.copy(alpha = 0.18f) else Color(0xFF07131B), RoundedCornerShape(5.dp))
                             .border(if (sel) 1.6.dp else 0.8.dp, if (sel) Cd.Amber else Cd.Cyan.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
                             .clickable(src, null) { feedback.dial(); activate(i) }
-                            .padding(2.dp),
+                            .padding(horizontal = 1.dp, vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(tile.icon, null, tint = if (usable) Cd.Amber else Cd.TextDim, modifier = Modifier.size(22.dp))
-                        Text(tile.label, style = hudText(9, if (usable) Cd.Text else Cd.TextDim), textAlign = TextAlign.Center, maxLines = 1)
+                        Icon(tile.icon, null, tint = if (usable) Cd.Amber else Cd.TextDim, modifier = Modifier.size(19.dp))
+                        Text(
+                            tile.label,
+                            style = hudText(8, if (usable) Cd.Text else Cd.TextDim).copy(lineHeight = 9.sp),
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
