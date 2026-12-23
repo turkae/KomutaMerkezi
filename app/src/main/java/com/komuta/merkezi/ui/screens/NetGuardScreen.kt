@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,14 +43,18 @@ fun NetGuardScreen() {
     val link by produceState<NetworkGuard.Link?>(null) {
         while (true) { value = runCatching { NetworkGuard.read(context) }.getOrNull(); delay(2000) }
     }
-    LaunchedEffect(Unit) { c.wifi.start(); runCatching { c.wifi.scan() } }
+    val granted = rememberPermission { c.permissions.wifiGranted }
+    DisposableEffect(granted) {
+        if (granted) { c.wifi.start(); c.wifi.scan() }
+        onDispose { c.wifi.stop() }
+    }
 
     // Ağ adı okunamıyorsa referans tutulmaz: farklı ağlar karışmasın
     val ssid = link?.ssid
     val baseline = remember(ssid, baselineVersion) { ssid?.let { c.settings.netBaseline(it) } }
     val findings = NetworkGuard.connection(link, baseline) + NetworkGuard.evilTwin(scan.networks)
     val actions = listOf(
-        MenuEntry("Yeniden tara", "${scan.networks.size} ağ"),
+        MenuEntry(if (granted) "Yeniden tara" else "WiFi izni ver", if (granted) "${scan.networks.size} ağ" else "ağlar taranamıyor"),
         MenuEntry("Bu ağı güvenli say", ssid ?: "ad okunamıyor", enabled = ssid != null),
         MenuEntry("Geri"),
     )
@@ -59,7 +63,7 @@ fun NetGuardScreen() {
     val sel = selected.coerceIn(0, items.size - 1)
     fun activate(i: Int) {
         when (i) {
-            0 -> { runCatching { c.wifi.scan() }; feedback.button() }
+            0 -> { if (granted) c.wifi.scan() else deck.permissionRequester?.invoke(); feedback.button() }
             1 -> link?.let { l ->
                 l.ssid?.let { c.settings.saveNetBaseline(it, l.encode()); baselineVersion++; feedback.confirm() }
             }
