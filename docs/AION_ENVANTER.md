@@ -349,25 +349,37 @@ Sistem'de Flipper Yöneticisi, Terminal, Cihaz İnceleme, Parmak İzi·Şifre, �
 
 ---
 
-# Uygulama durumu (menü ağacı geliştirmesi sonrası)
+# Uygulama durumu
 
-Kaynak: onaylanan kararlar. Durum sözlüğü: **Gerçek** = mevcut çalışan özelliğe bağlı; **DEMO** = örnek veriyle çalışan, hiçbir şey göndermeyen animasyon;
-**YOK** = satır var, ekranında "HENÜZ UYGULANMADI" / "BU UYGULAMADA YOK" yazar. Hiçbir ekran gerçek donanımda denenmedi; yalnız otomatik testlerden geçti.
+Durum sözlüğü: **Gerçek** = çalışan özelliğe bağlı; **DEMO** = örnek veriyle, hiçbir şey göndermeyen animasyon;
+**YOK** = satır var, ekranında uygulanmadığı yazar. Aşağıdakiler yalnız otomatik testlerden geçti; gerçek cihazda
+denenmedi (tek istisna: Marauder USB bağlantısı ve sürüm okuma).
 
-| Menü (sayaç = gerçek satır sayısı) | Satırlar ve durumu |
+| Menü | Satırlar ve durumu |
 |---|---|
-| Ana menü `n/16` | 15 karo + Flipper Araç Merkezi korunuyor; sayaç ipucu satırında. Karolar: Saat, WiFi, Bluetooth, Kumanda, Kızılötesi, RFID, Oyunlar, Fener, Not, Hesap, Uygulama, Terminal, Hata, Sistem, Y. Başlat |
-| SAAT `1/4` | Saat Ekranı (gerçek) · Saati Ayarla (YOK) · Bildirim Filtreleri (YOK) · Ana Menü |
-| BLUETOOTH `1/3` | BT Tara (gerçek) · Kayıtlı Cihazlar (gerçek) · Ana Menü |
-| KIZILÖTESİ `1/6` | Öğren (YOK) · Kayıtlı (YOK) · Hazır Komutlar (gerçek) · Klima Kontrol (YOK) · Toplu TV Kapat (gerçek; yalnız açar, OK'a basılana kadar göndermez) · Favoriler `n` (gerçek, yalnız ★'lı komutlar) |
-| RFID `1/6` | Oku (gerçek NFC) · Yayınla (YOK, kapsam dışı) · Yaz (YOK, kapsam dışı) · Kayıtlı (YOK) · 125 kHz · Ayarlar (YOK) |
+| Ana menü | 15 karo + Flipper Araç Merkezi (korunuyor) |
+| SAAT `1/4` | Saat Ekranı (gerçek; bildirim kutusu) · Saati Ayarla (Android saat ayarı; Flipper saatini oku/eşitle) · Bildirim Filtreleri (gerçek) · Ana Menü |
+| KIZILÖTESİ `1/6` | Öğren (Flipper'ın Infrared uygulamasını açar) · Kayıtlı (kaydedilen sinyaller + Flipper `.ir` dosyaları) · Hazır Komutlar (Cihaz Türü ağacı) · Klima Kontrol · Toplu TV Kapat · Favoriler |
+| CİHAZ TÜRÜ | TV, Akıllı TV, Projeksiyon: Flipper'ın evrensel IR kütüphanesinden gerçek sinyaller · Klima: Klima Kontrol · Uydu alıcısı, Android TV kutusu: kütüphane yok, Öğren/Kayıtlı |
+| KLİMA | Güç, Mod, Sıcaklık, Fan hızı, Salınım, Dene (Coolix, Gree, Vestel) · Timer: desteklenmiyor |
+| AYARLAR | WiFi Unut · Sıfırla · Tuş sesi · Hareketi azalt · (uygulamanın ek ayarları) · Geri |
+| SİSTEM | Ayarlar, Ana Menü ve uygulamanın ek satırları |
+| RFID `1/6` | Oku (gerçek NFC) · Yayınla / Yaz (YOK, kapsam dışı) · Kayıtlı (YOK) · 125 kHz · Ayarlar (YOK) |
 | 125 kHz `1/3` | Oku (YOK) · Kayıtlı (YOK) · Geri |
-| SALDIRI `1/6` | Aynı 6 ad ve sıra; ★ Bağlantı Kesme ve Sahte İkiz kartlarında "ALT MENÜ ▸ DEMO" bağlantısı; diğerleri açıklama + algılama karşılığı (değişmedi) |
-| BAĞ. KESME `1/5` | 4 mod (DEMO) + Geri — hiçbir bağlantı kesilmez |
-| SAHTE İKİZ `1/5` | Başlat (DEMO) · Ayarlar (YOK) · Durum `Özet` (bilgi) · Kimlikleri Temizle (bilgi: kayıt yok) · Geri |
-| OYUNLAR `1/6` | 5 oyun + Ana Menü satırı |
+| SALDIRI `1/6` | Videodaki 6 ad; Bağlantı Kesme ve Sahte İkiz alt menüleri yalnız DEMO; her satırın algılama karşılığı var (MITM → Ağ Güvenlik Kontrolü) |
+| BAĞ. KESME `1/5` | 4 mod (DEMO) + Geri |
+| SAHTE İKİZ `1/5` | Başlat (DEMO) · Ayarlar (YOK) · Durum `Özet` · Kimlikleri Temizle (kayıt yok) · Geri |
+| BLUETOOTH `1/3`, OYUNLAR `1/6` | Gerçek |
 
-**Henüz uygulanmayanlar / bilinçli olarak yok:** Saati Ayarla, Bildirim Filtreleri, IR Öğren / Kayıtlı / Klima Kontrol, RFID Yayınla / Yaz (kapsam dışı) / Kayıtlı / Ayarlar,
-125 kHz Oku / Kayıtlı, Sahte İkiz Ayarlar; Ayarlar altındaki WiFi Unut / Sıfırla / Hareketi azalt; IR Cihaz Türü → komut ağacı (TV 1/57 …);
-saldırı menüsünün videoda görünmeyen 7. satırı; Kumanda / Fener / Y. Başlat videoda açılmadığı için karşılaştırılamadı.
-**Sınırlar:** DEMO ekranları videodaki başlık/etiketleri örnek veriyle yeniden çizer; 2.–4. bağlantı kesme modları videoda gösterilmediği için ayrı davranışları yoktur (aynı genel demo).
+## Videoda doğrulanamayan, tahmin edilmeyen öğeler
+
+| Yer | Görünen | Görünmeyen |
+|---|---|---|
+| CİHAZ TÜRÜ `1/24` | 6 tür | Kalan 18 tür |
+| TV `1/57` | Komut ara, Aç/Kapat, Ses +, Ses -, Sessiz, Kanal + | Kalan 51 satır. Uygulama yalnız kütüphanede sinyali olan komutları (ve Kanal -'yi) sunar |
+| KLİMA `1/13` | İlk 7 satır | 8–13. satırlar |
+| KIZILÖTESİ `1/7`, RFID `1/7`, SALDIRI `1/7` | 6 satır | 7. satır |
+| Saati Ayarla, Bildirim Filtreleri, WiFi Unut, Sıfırla | Ad | İç ekran: uygulamadaki içerik uygulamanın kendi tasarımıdır |
+| Kumanda, Fener, Y. Başlat, Keşif Araçları, Kayıtlı Cihazlar, diğer oyunlar | Ad | İç ekranlar |
+
+**Bilinçli olarak yok:** deauth, beacon/probe spam, karma, evil twin, MITM gönderimi; kart yazma, yayınlama, klonlama.

@@ -81,6 +81,49 @@ gösterilir. Akış komutlarından önce `stopscan` gönderilir (Marauder meşgu
 
 `join` parolayı kartın ayarlarına kaydeder (Marauder'ın davranışı). Uygulama kaydında parola gizlenir.
 
+### v1.7.1 (kullanıcının kartı) farkları
+
+Yukarıdaki tablo yeni sürümün (v1.22.0) biçimidir. `v1.7.1` etiketindeki kaynakla karşılaştırma:
+
+| Konu | v1.7.1 |
+|---|---|
+| `scanall` | `RSSI: -42 Ch: 6 BSSID: <mac> ESSID: <ad>`; yetenek baytları ayrı `Beacon: 11 04 …` satırında |
+| `sniffbeacon` | `RSSI: -50 Ch: 1 BSSID: <mac> ESSID Len: 7 ESSID: <ad>` |
+| `sniffprobe` | `RSSI: -48 Ch: 6 Client: <mac> Requesting: <ad>` |
+| `sniffdeauth` | `RSSI: -40 Ch: 6 BSSID: <mac> -> <mac>` |
+| `channel` | `Current channel: 6` / `Set channel: 6` |
+| `sniffpwn` | `Pwnagotchi Name: …` + `Pwnd Totals: n` |
+| Olmayan komutlar | `sniffsae`, `arpscan`, `list -p/-x/-m`, `csimotion` — ekranda "kartta yok" gösterilir, gönderilmez |
+
+Uygulama 1.0.66 ve öncesi `RSSI:`/`BSSID:` ön ekli satırları tanımıyordu; iki biçim de artık ayrıştırılıyor.
+
+## Algılama sonuçları ne demek
+
+| Ekrandaki uyarı | Firmware ölçütü | Yanlış alarm olabilir mi |
+|---|---|---|
+| Pineapple şüphesi · `SUSP_OUI` | MAC'in ilk 3 baytı listedeki üreticilerden (bazıları yalnız açık ya da yalnız parolalı ağda) | Evet: MediaTek gibi yaygın çipler sıradan cihazlarda da var |
+| Pineapple şüphesi · `TAG+SUSP_CAP` | Yetenek alanı `0x0001` ve beacon'da yalnız ad + kanal | Evet, az rastlanır |
+| Çok ağ adlı cihaz | Aynı MAC'ten en az 3 farklı ad (sayaç 3'te durur) | Evet: bazı cihazlar tek MAC ile çok ad yayınlar |
+| Bağlantı kesme çerçevesi | Deauth (0xC0) **ya da** disassoc (0xA0); çıktı ikisini ayırmaz | Evet: tek tük çerçeve olağandır |
+
+`Stopping … detection until scan is restarted` satırı listenin dolduğunu bildirir; yeni bulgu için taramayı
+yeniden başlatın.
+
+## Ağ güvenlik kontrolü (karttan bağımsız)
+
+**WiFi ▸ Ağ Güvenlik Kontrolü** (MITM Sınama satırından da açılır). Telefonun tarama sonucu ve kendi
+bağlantı ayarları okunur, paket gönderilmez.
+
+| Denetlenen | Yakalayabildiği | Yakalayamadığı |
+|---|---|---|
+| Aynı ad hem açık hem parolalı | Parolasız sahte ikiz | Aynı parolayla/aynı güvenlikle kurulmuş kopya |
+| Aynı adda farklı üretici | Zayıf işaret | MAC'i kopyalanmış sahte ikiz; mesh ağlarında yanlış alarm |
+| Kayıtlı referansa göre geçit / DNS | Farklı ağ ayarı dağıtan araya girme ya da sahte nokta | Aynı geçit IP'siyle ARP sahteciliği |
+| Giriş sayfası (captive portal) | Parola isteyen sahte portal olasılığı | Portal göstermeyen sahte nokta |
+
+**Kalan boşluk:** Android 10+ uygulamalara ağ geçidinin MAC adresini vermez, bu yüzden ARP sahteciliği
+telefondan görülemez. Sertifika/trafik denetimi de yapılmaz.
+
 ## Donanım nedeniyle devboard'da olmayanlar
 
 | Marauder özelliği | Neden |
@@ -144,20 +187,30 @@ girişi güvenle iptal edilir.
 Sınır: Marauder protokolünde istek numarası yoktur. Zaman aşımına uğrayan bir komutun çok geç gelen
 yankısı, hemen ardından gönderilen **birebir aynı** komutun yankısından ayırt edilemez.
 
-## S23 Ultra'da deneme adımları
+## Gerçek donanım doğrulama planı
 
-1. Devboard'a Marauder'ın **Flipper Zero WiFi Dev Board** sürümünü yükleyin (kart S2 modunda; Blackmagic silinir).
-2. Flipper'ı kapatın, kartı takın, Flipper'ı açın.
-3. APK'yı kurun, uygulamadan Flipper'a Bluetooth ile bağlanın.
-4. WiFi > Marauder (Devboard) > KURULUM > **1 · Flipper'da köprüyü aç**. Flipper ekranında USB-UART Bridge görünmeli
-   (görünmezse Flipper'da elle: GPIO > USB-UART Bridge).
-5. Telefonu Flipper'a **veri aktaran** USB-C – USB-C kabloyla bağlayın.
-6. **2 · USB'den karta bağlan** > **İzin ver**. Beklenen: üstte "BAĞLI", "Marauder v…".
-7. ARAÇLAR > **Ağ yayınlarını dinle** > SONUÇ: ağlar listelenmeli, Flipper'da TX/RX sayacı artmalı.
-8. ■ DURDUR, sonra kabloyu çekip takın: "Kablo bekleniyor" ardından yeniden "BAĞLI" görünmeli.
-9. KAYIT > **Kaydı paylaş** ile ham kaydı saklayın (ağ adları ve MAC adresleri içerir).
+Yalnız **kendi** ağınız ve cihazlarınızla yapın. Her adımda KAYIT ▸ **Kaydı paylaş** ile ham kaydı saklayın
+(ağ adları ve MAC adresleri içerir).
 
-Ayrıştırılamayan satır varsa kayıt `app/src/test/resources/marauder/` altına eklenip ayrıştırıcı düzeltilmeli.
+Bağlantı: kartı Flipper'a takın → uygulamadan Flipper'a Bluetooth ile bağlanın → WiFi ▸ Marauder ▸ KURULUM ▸
+**1 · Flipper'da köprüyü aç** → veri aktaran USB-C kablo → **2 · USB'den karta bağlan** ▸ İzin ver.
+
+| # | Yapılacak | Geçti sayılır | Durum |
+|---|---|---|---|
+| 1 | Bağlan | "BAĞLI", `Marauder v1.7.1` | **geçti** (kullanıcı ekran görüntüsü) |
+| 2 | Ağ yayınlarını dinle, 20 sn | SONUÇ'ta kendi ağınız doğru ad/kanal ile | bekliyor |
+| 3 | Ağ ve cihaz tara, telefonunuz ağa bağlıyken | Telefonunuz bağlı cihazlarda | bekliyor |
+| 4 | Aranan ağları dinle, telefonda WiFi kapat-aç | Aranan ağ adı listede | bekliyor |
+| 5 | Kanalı 6 yap, sonra Kanalı göster | `6` | bekliyor |
+| 6 | Bağlantı kesme algıla, telefonda ağdan elle ayrıl | En az 1 çerçeve (bazı modemlerde 0 olabilir) | bekliyor |
+| 7 | Sahte ikiz / Pineapple algıla, 60 sn | Hata yok; çıkan her uyarıyı modem MAC'leriyle karşılaştırın | bekliyor |
+| 8 | Ağ listesi → kendi ağınıza bağlan → ping tara → IP listesi → port tara (kendi cihazınız) | IP ve açık portlar doğru | bekliyor |
+| 9 | Kabloyu çek, tak | "Kablo bekleniyor" → "BAĞLI"; komut kendiliğinden yinelenmez | bekliyor |
+| 10 | Tarama sürerken Flipper'ı kapat | Uygulama çökmez, durum hata/kopuk | bekliyor |
+| 11 | Ağ Güvenlik Kontrolü: "Bu ağı güvenli say", WiFi kapat-aç | "Referansla aynı" | bekliyor |
+| 12 | Modemde DNS'i geçici değiştirip yeniden bağlan | "DNS sunucusu değişti" | bekliyor |
+
+Ayrıştırılamayan satır varsa kayıt `app/src/test/resources/marauder/gercek-*.txt` olarak eklenip ayrıştırıcı düzeltilmeli.
 
 ## Doğrulama durumu
 
@@ -177,4 +230,5 @@ Ayrıştırılamayan satır varsa kayıt `app/src/test/resources/marauder/` alt�
 | Flipper'da köprüyü Bluetooth'tan açma | ✘ yok | ✔ menü sırası | bekliyor |
 | 115200 ve 13/14 hattı | ✘ | ✔ (kart izleri üçüncü taraf) | bekliyor |
 
-**Gerçek donanımda test edilen: hiçbir şey.**
+**Gerçek donanımda gözlenen (kullanıcı ekran görüntüsü, S23 Ultra):** USB izni, Flipper köprüsü, komut/cevap ve
+sürüm okuma (`v1.7.1`). Bunun dışındaki hiçbir satır gerçek donanımda doğrulanmadı.

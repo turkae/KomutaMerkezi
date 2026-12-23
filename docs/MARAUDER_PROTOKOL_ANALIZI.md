@@ -58,6 +58,10 @@ alt tipin geldiği metin çıktısında hiç görünmez.
 bizim ayrıştırıcımızın eksikliği değil, **firmware'in kendi metin çıktısının taşıdığı bilginin
 sınırı**. Düzeltmek için firmware'in kendisinin ayrı bir alan basması gerekir.
 
+**v1.7.1 (kullanıcının kartı):** `deauthSnifferCallback` de aynı koşulu kullanır
+(`payload[0] == 0xA0 || 0xC0`) ve alt tipi yazmaz; satır `RSSI: … Ch: … BSSID: <kaynak> -> <hedef>` biçimindedir.
+Uygulama bu kısıtı sonuç ekranında da belirtir.
+
 ## 3. Deauthentication — saldırı tarafı (yalnız kaynak incelemesi, UYGULANMADI)
 
 **[KAYNAK]** `CommandLine.cpp:1334-1380`, `ATTACK_CMD` + `ATTACK_TYPE_DEAUTH` dalı. Dört mod:
@@ -193,10 +197,10 @@ veya "arpspoof" dizgisi aranan tüm `.cpp`/`.h` dosyalarında **tek bir eşleşm
 **yok**" anlamında bir yorum satırı — saldırı özelliği değil). Firmware'de ARP sahteciliği,
 trafik yönlendirme/yakalama veya SSL soyma gibi bir ağ-katmanı MITM modülü **yoktur**.
 
-**[ÇIKARIM]** Bu nedenle `WifiAttackToolsScreen`'deki "MITM Sınama" öğesinin savunma karşılığının
-"henüz uygulanmadı" olarak işaretlenmesi doğru: ortada firmware tarafında bile karşılığı olan bir
-saldırı mekanizması yok, dolayısıyla üretilecek bir "algılama" aracı da anlamlı bir hedefe sahip
-değil. Bu durum bir eksiklik değil, **doğru bilgi**: var olmayan bir şeyin algılayıcısı yazılamaz.
+**[ÇIKARIM]** Kart tarafında MITM'e ait bir algılama sinyali de yoktur. Araya girme belirtileri bu yüzden
+telefonda denetlenir: **WiFi ▸ Ağ Güvenlik Kontrolü** (`data/net/NetworkGuard.kt`) ağ geçidi/DNS değişimini,
+giriş sayfasını ve aynı adlı açık/parolalı ağları gösterir. ARP sahteciliği Android kısıtı yüzünden
+görülemez (bkz. `MARAUDER.md`, "Ağ güvenlik kontrolü").
 
 ## 8. Test kapsamı — doğrulanan ve eksik
 
@@ -238,11 +242,11 @@ değil. Bu durum bir eksiklik değil, **doğru bilgi**: var olmayan bir şeyin a
    deauth/pineapple/multissid tespitleri de laboratuvar oturumunun bir parçası olarak kaydedilir) —
    isterseniz ayrı bir görev olarak değerlendirebilirim.
 4. **Evil Twin algılama boşluğu (§6.4)**: Firmware'de karşılığı olmadığı için bizim tarafta da
-   yeni bir algılama *yazılamaz*; ama kullanıcıya bu boşluğu açıkça gösteren bir not zaten
+   Marauder üzerinden yeni bir algılama yazılamaz (telefon tarafındaki kısmi kontrol için §7); kullanıcıya bu boşluğu açıkça gösteren bir not zaten
    `WifiAttackToolsScreen`'de var — bu belge o notun kaynağını teyit ediyor, değişiklik gerekmiyor.
 
 ## 10. Donanım durumu
 
-**Gerçek donanımda test edilmedi.** Bu belgedeki her [KAYNAK] bulgusu firmware kaynak kodundan,
+**Bu belgedeki algılama davranışları gerçek donanımda test edilmedi** (yalnız USB bağlantısı ve sürüm okuma gözlendi). Bu belgedeki her [KAYNAK] bulgusu firmware kaynak kodundan,
 her test §8'deki sentetik veriden gelir. Hiçbir iddia gerçek bir Marauder kartından, gerçek bir
 pineapple/karma cihazından ya da gerçek bir pwnagotchi'den alınmış canlı veriyle doğrulanmadı.
