@@ -150,7 +150,7 @@ fun LeftShortcutPanel() {
         ) {
             if (enabled) {
                 feedback.button()
-                if (deck.current != DeckScreen.Clock) deck.navigate(DeckScreen.Clock)
+                if (deck.current != DeckScreen.ClockFace) deck.navigate(DeckScreen.ClockFace)
             }
         }
     }

@@ -174,7 +174,7 @@ fun HomeScreen() {
         ) {
             Text("🐬  FLIPPER ARAÇ MERKEZİ", style = hudText(12, Cd.Amber, FontWeight.Bold), maxLines = 1)
         }
-        KeyHint("▲▼◀▶ seç  ·  OK aç  ·  TEMA: ${th.label}")
+        KeyHint("${deck.homeIndex + 1}/${homeItems.size + 1}  ·  ▲▼◀▶ seç  ·  OK aç  ·  TEMA: ${th.label}")
     }
     }
 }

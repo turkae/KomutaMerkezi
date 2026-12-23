@@ -23,16 +23,27 @@ sealed interface DeckKey {
 
 enum class DeckScreen(val title: String) {
     Home("ANA MENÜ"),
-    Clock("SAAT / SİSTEM"),
+    Clock("SAAT"),
+    ClockFace("SAAT / SİSTEM"),
     WifiMenu("WiFi"),
     WifiScan("WiFi TARAMA"),
     WifiChannels("KANAL ANALİZİ"),
     WifiAttacks("SALDIRI ARAÇLARI"),
+    WifiDeauth("BAĞ. KESME"),
+    WifiTwin("SAHTE İKİZ"),
+    AttackDemo("DEMO"),
     FlipperWifiFiles("FLIPPER WiFi KAYITLARI"),
     Bluetooth("BLUETOOTH"),
+    BluetoothScan("BT TARA"),
+    BluetoothBonded("KAYITLI CİHAZLAR"),
     Remote("KUMANDA (FLIPPER)"),
     Infrared("KIZILÖTESİ"),
-    Rfid("RFID / NFC"),
+    InfraredCommands("HAZIR KOMUTLAR"),
+    InfraredFavorites("IR FAVORİLER"),
+    InfraredSweep("TOPLU TV KAPAT"),
+    Rfid("RFID"),
+    RfidRead("RFID / NFC"),
+    Rfid125("125 kHz"),
     FlipperNfcFiles("FLIPPER NFC / RFID"),
     Games("OYUNLAR"),
     GameSnake("YILAN"),
@@ -62,6 +73,7 @@ enum class DeckScreen(val title: String) {
     Errors("HATA RAPORU"),
     Notepad("NOT DEFTERİ"),
     Calculator("HESAP MAKİNESİ"),
+    Planned("HENÜZ UYGULANMADI"),
 }
 
 /** Standby: tüm ekranlar kapalı. Booting: güç tuşuna basıldı, orta ekranda açılış. */

@@ -56,6 +56,17 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Ana menü ızgarasında seçili kutucuk (ekranlar arası korunur). */
     var homeIndex by mutableIntStateOf(0)
 
+    /** "Henüz uygulanmadı / bilgi" ekranının konusu; ekran açılmadan önce [openPlanned] ile ayarlanır. */
+    var plannedTopic: PlannedTopic = PlannedTopic.Default
+        private set
+
+    /** DEMO (simülasyon) ekranının türü; ekran açılmadan önce [openDemo] ile ayarlanır. */
+    var demoKind: DemoKind = DemoKind.Deauth("Standart Bağlantı Kesme")
+        private set
+
+    fun openPlanned(topic: PlannedTopic) { plannedTopic = topic; navigate(DeckScreen.Planned) }
+    fun openDemo(kind: DemoKind) { demoKind = kind; navigate(DeckScreen.AttackDemo) }
+
     private val _phase = MutableStateFlow(Phase.Locked)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
 
@@ -366,7 +377,8 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
 
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
     private val leftConsumers = browserScreens + setOf(
-        DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Bluetooth,
+        DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites,
+        DeckScreen.InfraredSweep, DeckScreen.BluetoothScan, DeckScreen.BluetoothBonded,
         DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.FlipperControl,
         DeckScreen.FlipperGpio, DeckScreen.Devboard, DeckScreen.Marauder,
         DeckScreen.GameSnake, DeckScreen.GameCrossy, DeckScreen.GameSpace,
@@ -374,7 +386,8 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
 
     /** ESC'yi kendisi işleyen ekranlar; diğerlerinde ESC bir önceki ekrana döner. */
     private val escConsumers = browserScreens + setOf(
-        DeckScreen.Apps, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperLive, DeckScreen.Infrared,
+        DeckScreen.Apps, DeckScreen.Notepad, DeckScreen.Calculator, DeckScreen.FlipperLive,
+        DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites, DeckScreen.InfraredSweep,
     )
 
     fun press(key: DeckKey) {
@@ -463,8 +476,8 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     }
 
     private val hotkeyScreens = setOf(
-        DeckScreen.Home, DeckScreen.Clock, DeckScreen.Logs, DeckScreen.Hex, DeckScreen.Bluetooth, DeckScreen.WifiMenu,
-        DeckScreen.Rfid, DeckScreen.SystemMenu, DeckScreen.Settings, DeckScreen.FlipperManager,
+        DeckScreen.Home, DeckScreen.Clock, DeckScreen.ClockFace, DeckScreen.Logs, DeckScreen.Hex, DeckScreen.Bluetooth,
+        DeckScreen.BluetoothScan, DeckScreen.WifiMenu, DeckScreen.Rfid, DeckScreen.RfidRead, DeckScreen.SystemMenu, DeckScreen.Settings, DeckScreen.FlipperManager,
         DeckScreen.WifiChannels, DeckScreen.Remote,
     )
 

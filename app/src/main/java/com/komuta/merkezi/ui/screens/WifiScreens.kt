@@ -265,16 +265,19 @@ private data class AttackTool(
     val about: String,
     val defense: String?,
     val defenseScreen: DeckScreen?,
+    /** Videodaki alt menü (yalnız açıklayıcı ekran + DEMO; gerçek işlev yok). */
+    val submenu: DeckScreen? = null,
 )
 
 private val attackTools = listOf(
     AttackTool(
-        "Bağlantı Kesme (4 mod)",
+        "Bağlantı Kesme",
         "WiFi ▸ Saldırı Araçları ▸ Bağlantı Kesme",
         "Orijinalde 4 alt mod vardı: Standart Bağlantı Kesme, Bağlantı Engelleme, Kanal Manipülasyonu, " +
             "İleri Bağlantı Engelleme. Hepsi seçilen ağdaki cihazları deauth/disassociation çerçeveleriyle ağdan düşürür.",
         "Marauder ▸ ARAÇLAR ▸ \"Bağlantı kesme sinyali algıla\" — kendi ağınızdaki deauth çerçevelerini sayar ve uyarır.",
         DeckScreen.Marauder,
+        submenu = DeckScreen.WifiDeauth,
     ),
     AttackTool(
         "Toplu Ağ Yayını",
@@ -303,6 +306,7 @@ private val attackTools = listOf(
         "Hedef ağın birebir aynı adıyla sahte bir erişim noktası açıp kullanıcıların şifresini yakalardı.",
         "Marauder ▸ ARAÇLAR ▸ \"Sahte ikiz belirtisi algıla\" — tek cihazdan çok ağ adı yayınını tespit eder.",
         DeckScreen.Marauder,
+        submenu = DeckScreen.WifiTwin,
     ),
     AttackTool(
         "MITM Sınama",
@@ -327,13 +331,13 @@ fun WifiAttackToolsScreen() {
     OnDeckKey { key ->
         when (key) {
             DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, attackTools.size)
-            DeckKey.Ok, DeckKey.Enter -> attackTools[selected].defenseScreen?.let(deck::navigate)
+            DeckKey.Ok, DeckKey.Enter -> attackTools[selected].let { t -> (t.submenu ?: t.defenseScreen)?.let(deck::navigate) }
             else -> {}
         }
     }
     LaunchedEffect(selected) { listState.animateScrollToItem(selected) }
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ScreenHeader("SALDIRI ARAÇLARI", "${selected + 1}/${attackTools.size}")
+        ScreenHeader("SALDIRI", "${selected + 1}/${attackTools.size}")
         Notice("Saldırı menüsü kaldırılmadı: her öğe adıyla, durumuyla ve algılama karşılığıyla aşağıda.", Cd.Red)
         LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             itemsIndexed(attackTools) { i, tool ->
@@ -349,9 +353,22 @@ fun WifiAttackToolsScreen() {
                     Text(tool.title, style = hudText(13, Cd.Amber, FontWeight.Bold))
                     MonoLine(tool.location, Cd.TextDim, 9)
                     Text(tool.about, style = hudText(11, Cd.Text))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(8.dp).background(Cd.Red, androidx.compose.foundation.shape.CircleShape))
-                        Text("UYGULANMADI — bilinçli karar", style = hudText(10, Cd.Red, FontWeight.SemiBold))
+                        Text("UYGULANMADI — bilinçli karar", style = hudText(10, Cd.Red, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                        if (tool.submenu != null) {
+                            Text(
+                                "ALT MENÜ ▸ DEMO",
+                                style = hudText(10, Cd.Cyan, FontWeight.SemiBold),
+                                modifier = Modifier
+                                    .border(0.8.dp, Cd.Cyan.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .clickable(remember { MutableInteractionSource() }, null) {
+                                        selected = i
+                                        deck.navigate(tool.submenu)
+                                    },
+                            )
+                        }
                     }
                     if (tool.defense != null) {
                         Text(
@@ -373,6 +390,6 @@ fun WifiAttackToolsScreen() {
                 }
             }
         }
-        KeyHint("↑↓ seç · OK/dokun: algılama aracını aç · < geri")
+        KeyHint("↑↓ seç · OK: alt menü (DEMO) / algılama aracı · < geri")
     }
 }

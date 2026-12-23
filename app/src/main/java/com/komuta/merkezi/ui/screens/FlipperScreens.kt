@@ -461,7 +461,7 @@ fun FlipperBrowserScreen(
             }
             DeckKey.Left, DeckKey.Esc ->
                 if (path != rootPath && path.contains('/')) path = path.substringBeforeLast('/') else deck.back()
-            DeckKey.Right -> if (irMode) deck.navigate(DeckScreen.Infrared)
+            DeckKey.Right -> if (irMode) deck.navigate(DeckScreen.InfraredCommands)
             else -> {}
         }
     }

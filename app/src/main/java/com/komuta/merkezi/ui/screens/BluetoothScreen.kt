@@ -66,14 +66,14 @@ import kotlin.math.sin
 
 /** Gerçek BLE taraması + canlı dönen cyan radar (referans görsel 1000188216.jpg). */
 @Composable
-fun BluetoothScreen() {
+fun BluetoothScreen(startBonded: Boolean = false) {
     val c = LocalContainer.current
     val deck = LocalDeck.current
     val feedback = LocalFeedback.current
     val state by c.bleRadar.state.collectAsState()
     val granted = rememberPermission { c.permissions.bluetoothGranted }
     var selected by remember { mutableIntStateOf(0) }
-    var showBonded by remember { mutableStateOf(false) }
+    var showBonded by remember { mutableStateOf(startBonded) }
     val angle = remember { Animatable(0f) }
     val devicesNow by rememberUpdatedState(state.devices)
     val listState = rememberLazyListState()
@@ -97,8 +97,8 @@ fun BluetoothScreen() {
     OnDeckKey { key ->
         when (key) {
             DeckKey.Up, DeckKey.Down -> selected = moveSelection(key, selected, if (showBonded) bonded.size else state.devices.size)
-            DeckKey.Right -> { showBonded = true; selected = 0 }
-            DeckKey.Left -> if (showBonded) { showBonded = false; selected = 0 } else deck.back()
+            DeckKey.Right -> if (!startBonded) { showBonded = true; selected = 0 }
+            DeckKey.Left -> if (showBonded && !startBonded) { showBonded = false; selected = 0 } else deck.back()
             DeckKey.Ok -> {
                 if (showBonded) { /* bilgi amaçlı liste: bağlanma Flipper/Uygulama Yöneticisi üzerinden */ }
                 else if (!granted) deck.permissionRequester?.invoke()

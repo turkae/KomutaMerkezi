@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Rocket
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SportsTennis
@@ -61,7 +62,8 @@ private const val ROWS = 13
 private enum class Dir(val dx: Int, val dy: Int) { Up(0, -1), Down(0, 1), Left(-1, 0), Right(1, 0) }
 internal enum class GameState { Ready, Playing, Over }
 
-private data class GameEntry(val label: String, val icon: ImageVector, val screen: DeckScreen, val high: Int)
+/** [screen] null: "Ana Menü" satırı (videodaki OYUNLAR listesinin son satırı). */
+private data class GameEntry(val label: String, val icon: ImageVector, val screen: DeckScreen?, val high: Int)
 
 /** OYUNLAR ızgarasındaki 5 oyun: ▲▼ seç, OK/dokun başlat. */
 @Composable
@@ -75,10 +77,14 @@ fun GamesScreen() {
         GameEntry("FLAPPY", Icons.Filled.Flight, DeckScreen.GameFlappy, c.settings.flappyHighScore),
         GameEntry("KARŞIYA GEÇ", Icons.Filled.DirectionsCar, DeckScreen.GameCrossy, c.settings.crossyHighScore),
         GameEntry("UZAY ARACI", Icons.Filled.Rocket, DeckScreen.GameSpace, c.settings.spaceHighScore),
+        GameEntry("ANA MENÜ", Icons.Filled.Home, null, 0),
     )
     var selected by remember { mutableIntStateOf(0) }
 
-    fun open(i: Int) { feedback.confirm(); deck.navigate(entries[i].screen) }
+    fun open(i: Int) {
+        feedback.confirm()
+        entries[i].screen?.let(deck::navigate) ?: deck.home()
+    }
 
     OnDeckKey { key ->
         when (key) {
@@ -90,7 +96,7 @@ fun GamesScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        ScreenHeader("OYUNLAR", "${entries.size} OYUN")
+        ScreenHeader("OYUNLAR", "${selected + 1}/${entries.size}")
         Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             entries.forEachIndexed { i, e ->
                 val sel = selected == i
@@ -105,7 +111,7 @@ fun GamesScreen() {
                 ) {
                     Icon(e.icon, null, tint = if (sel) Cd.Amber else Cd.Cyan, modifier = Modifier.size(20.dp))
                     Text(e.label, style = hudText(12, Cd.Text, FontWeight.Bold), modifier = Modifier.weight(1f))
-                    Text("REKOR ${e.high}", style = hudText(9, Cd.TextDim, mono = true))
+                    if (e.screen != null) Text("REKOR ${e.high}", style = hudText(9, Cd.TextDim, mono = true))
                 }
             }
         }

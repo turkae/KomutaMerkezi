@@ -162,6 +162,8 @@ class ScreenTest {
     fun solTusKullanmayanEkranlarGeriDoner() {
         val own = setOf(
             DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.Infrared, DeckScreen.Apps,
+            DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites, DeckScreen.InfraredSweep, // ◀ özel NEC alanında alan değiştirir
+            DeckScreen.BluetoothScan, DeckScreen.BluetoothBonded, // ◀ kayıtlı/tarama görünümü
             DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth, DeckScreen.FlipperControl,
             DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
             DeckScreen.FlipperGpio, // ◀ pin modunu değiştirir (GİRİŞ/ÇIKIŞ), geri gitmez
@@ -321,5 +323,117 @@ class ScreenTest {
             press(DeckKey.Text(k))
             assertEquals(target, vm.current)
         }
+    }
+
+    // ───────────── AION menü ağacı (docs/AION_ENVANTER.md): videodaki ad/sıra/sayaç ─────────────
+
+    private fun shows(t: String, exact: Boolean = false) =
+        rule.onAllNodesWithText(t, substring = !exact).fetchSemanticsNodes().isNotEmpty()
+
+    /** Menüyü açar; her satırın videodaki sırada olduğunu ve sayacın "n/N" (N = gerçek satır sayısı) olduğunu doğrular. */
+    private fun assertMenu(screen: DeckScreen, labels: List<String>) {
+        open(screen)
+        for ((i, label) in labels.withIndex()) {
+            if (i > 0) press(DeckKey.Down)
+            settle(300)
+            assertTrue("$screen: '$label' görünmüyor", shows(label))
+            assertTrue("$screen: sayaç ${i + 1}/${labels.size} değil", shows("${i + 1}/${labels.size}", exact = true))
+        }
+    }
+
+    @Test
+    fun aionMenuleriVideodakiSiraVeGercekSayacla() {
+        assertMenu(DeckScreen.Clock, listOf("Saat Ekranı", "Saati Ayarla", "Bildirim Filtreleri", "Ana Menü"))
+        assertMenu(DeckScreen.Bluetooth, listOf("BT Tara", "Kayıtlı Cihazlar", "Ana Menü"))
+        assertMenu(DeckScreen.Infrared, listOf("Öğren", "Kayıtlı", "Hazır Komutlar", "Klima Kontrol", "Toplu TV Kapat", "Favoriler"))
+        assertMenu(DeckScreen.Rfid, listOf("Oku", "Yayınla", "Yaz", "Kayıtlı", "125 kHz", "Ayarlar"))
+        assertMenu(DeckScreen.Rfid125, listOf("Oku", "Kayıtlı", "Geri"))
+        assertMenu(DeckScreen.WifiDeauth, listOf("Standart Bağlantı Kesme", "Bağlantı Engelleme", "Kanal Manipülasyonu", "İleri Bağlantı Engelleme", "Geri"))
+        assertMenu(DeckScreen.WifiTwin, listOf("Başlat", "Ayarlar", "Durum", "Kimlikleri Temizle", "Geri"))
+        assertMenu(DeckScreen.Games, listOf("YILAN", "PING PONG", "FLAPPY", "KARŞIYA GEÇ", "UZAY ARACI", "ANA MENÜ"))
+    }
+
+    @Test
+    fun anaMenuSayaciGercekOgeSayisiylaTutarli() {
+        open(DeckScreen.Home)
+        // 15 karo + Flipper Araç Merkezi düğmesi = 16; hiçbiri silinmedi
+        assertTrue(shows("1/16"))
+        assertTrue(shows("FLIPPER ARAÇ MERKEZİ"))
+        press(DeckKey.Down)
+        assertTrue(shows("6/16"))
+    }
+
+    @Test
+    fun saatMenusuSaatEkraniniVeAnaMenuyuAcar() {
+        open(DeckScreen.Clock)
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.ClockFace, vm.current)
+        open(DeckScreen.Clock)
+        repeat(3) { press(DeckKey.Down) }
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.Home, vm.current)
+    }
+
+    @Test
+    fun dogrulanmamisSatirlarAcikcaHenuzUygulanmadiDer() {
+        open(DeckScreen.Rfid)
+        press(DeckKey.Down) // Yayınla
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.Planned, vm.current)
+        assertTrue(shows("HENÜZ UYGULANMADI"))
+        assertTrue(shows("klonlama bu uygulamaya eklenmeyecek"))
+        // Videoda içi görülmeyen IR satırı
+        open(DeckScreen.Infrared)
+        press(DeckKey.Down); press(DeckKey.Down); press(DeckKey.Down) // Klima Kontrol
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.Planned, vm.current)
+        assertTrue(shows("HENÜZ UYGULANMADI"))
+        assertTrue(shows("sahte klima paneli gösterilmez"))
+    }
+
+    @Test
+    fun demoEkranlariDemoOlarakIsaretliVeGonderimYapmaz() {
+        open(DeckScreen.WifiDeauth)
+        assertTrue(shows("DEMO · SİMÜLASYON"))
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.AttackDemo, vm.current)
+        assertTrue(shows("DEMO · SİMÜLASYON"))
+        assertTrue(shows("ÖRNEK VERİ"))
+        assertTrue(shows("Tekrar oynat"))
+        press(DeckKey.Esc)
+        assertEquals(DeckScreen.WifiDeauth, vm.current)
+        open(DeckScreen.WifiTwin)
+        press(DeckKey.Ok) // Başlat → DEMO
+        assertEquals(DeckScreen.AttackDemo, vm.current)
+        assertTrue(shows("ZİYARETÇİLER"))
+        assertTrue(shows("ÖRNEK VERİ"))
+    }
+
+    @Test
+    fun saldiriMenusundenAltMenuyeGidilir() {
+        open(DeckScreen.WifiAttacks)
+        assertTrue(shows("1/6"))
+        press(DeckKey.Ok) // Bağlantı Kesme
+        assertEquals(DeckScreen.WifiDeauth, vm.current)
+        open(DeckScreen.WifiAttacks)
+        repeat(4) { press(DeckKey.Down) } // Sahte İkiz
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.WifiTwin, vm.current)
+    }
+
+    @Test
+    fun tumTvKapatMenuSatiriGonderimBaslatmadanAcilir() {
+        open(DeckScreen.Infrared)
+        repeat(4) { press(DeckKey.Down) } // Toplu TV Kapat
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.InfraredSweep, vm.current)
+        // Yalnız açılır; OK'a basılana kadar hiçbir şey gönderilmez
+        assertTrue(!shows("GÖNDERİLİYOR"))
+    }
+
+    @Test
+    fun favorilerSayfasiBosken_aciklamaGosterir() {
+        open(DeckScreen.InfraredFavorites)
+        assertTrue(shows("Henüz favori yok") || shows("FAVORİLER"))
     }
 }

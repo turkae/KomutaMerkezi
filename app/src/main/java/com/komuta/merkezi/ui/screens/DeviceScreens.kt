@@ -193,23 +193,39 @@ private fun Flashlight(lit: Boolean, available: Boolean, modifier: Modifier, onT
     }
 }
 
+/** Kızılötesi ekranının hangi görünümle açılacağı (AION menüsündeki ilgili satır). */
+enum class IrView {
+    /** Hazır Komutlar: tüm liste (favoriler üstte), özel NEC kodu, Toplu TV Kapat, Flipper kumandası. */
+    All,
+
+    /** Favoriler: yalnız ★'lı hazır komutlar. */
+    Favorites,
+
+    /** Toplu TV Kapat: tam liste, imleç Toplu TV Kapat satırında (OK'a basılana kadar bir şey gönderilmez). */
+    FocusSweep,
+}
+
 /** Kızılötesi: gerçek ConsumerIrManager (NEC). Verici yoksa Flipper kumandasına yönlendirir. */
 @Composable
-fun InfraredScreen() {
+fun InfraredScreen(view: IrView = IrView.All) {
     val c = LocalContainer.current
     val deck = LocalDeck.current
     val feedback = LocalFeedback.current
     val ir = c.infrared
     val favorites by c.settings.irFavorites.collectAsState()
     // Favoriler en üstte, sonra geri kalan hazır komutlar (sıra sabit kalsın diye orijinal index saklanır)
+    val favOnly = view == IrView.Favorites
     val favFirst = ir.presets.withIndex().sortedByDescending { it.value.name in favorites }
+        .let { l -> if (favOnly) l.filter { it.value.name in favorites } else l }
     val presets = favFirst.map { it.value }
     val presetOrigIndex = favFirst.map { it.index }
-    val customIndex = presets.size
-    val sweepIndex = customIndex + 1
-    val openRemoteIndex = sweepIndex + 1
-    val rows = openRemoteIndex + 1
-    var selected by remember { mutableIntStateOf(0) }
+    // Favoriler görünümünde yalnız ★'lı komutlar listelenir; özel kod / toplu kapat / Flipper satırları yoktur.
+    val customIndex = if (favOnly) -1 else presets.size
+    val sweepIndex = if (favOnly) -1 else presets.size + 1
+    val openRemoteIndex = if (favOnly) -1 else presets.size + 2
+    val rows = if (favOnly) presets.size else openRemoteIndex + 1
+    var selected by remember { mutableIntStateOf(if (view == IrView.FocusSweep) sweepIndex else 0) }
+    androidx.compose.runtime.LaunchedEffect(rows) { if (selected >= rows) selected = (rows - 1).coerceAtLeast(0) }
     var field by remember { mutableIntStateOf(0) }
     var addr by remember { mutableStateOf("04") }
     var cmd by remember { mutableStateOf("08") }
@@ -309,7 +325,7 @@ fun InfraredScreen() {
             DeckKey.Ok, DeckKey.Enter -> when (selected) {
                 sweepIndex -> startSweep()
                 openRemoteIndex -> deck.navigate(DeckScreen.Remote)
-                else -> { send(selected); deck.setKeyboardFocus(false) }
+                else -> if (selected in presets.indices || selected == customIndex) { send(selected); deck.setKeyboardFocus(false) }
             }
             DeckKey.Backspace -> if (selected == customIndex) { if (field == 0) addr = addr.dropLast(1) else cmd = cmd.dropLast(1) }
             is DeckKey.Text -> when {
@@ -327,7 +343,7 @@ fun InfraredScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ScreenHeader("KIZILÖTESİ (IR)", "${if (ir.available) "VERİCİ HAZIR" else if (viaFlipper) "FLIPPER İLE" else "VERİCİ YOK"}  ★${favorites.size}")
+        ScreenHeader(if (favOnly) "KIZILÖTESİ · FAVORİLER" else if (view == IrView.FocusSweep) "KIZILÖTESİ · TOPLU TV KAPAT" else "KIZILÖTESİ · HAZIR KOMUTLAR", "${if (ir.available) "VERİCİ HAZIR" else if (viaFlipper) "FLIPPER İLE" else "VERİCİ YOK"}  ★${favorites.size}")
         if (viaFlipper) Notice("Telefonda IR vericisi yok: komutlar Flipper Zero'dan gönderilir.", Cd.Cyan)
         else if (!ir.available) Notice("Bu cihazda IR vericisi yok. Flipper Zero'yu bağlayın; komutlar ondan gönderilir.", Cd.Amber)
         if (sweepProgress != null) {
@@ -337,16 +353,19 @@ fun InfraredScreen() {
         } else {
             val entries = buildList {
                 presets.forEach { add(MenuEntry((if (it.name in favorites) "★ " else "") + it.name, "0x%02X/0x%02X".format(it.address, it.command), canSend)) }
-                add(MenuEntry("Özel NEC kodu", "ADRES ${addr.padStart(2, '0')} KOMUT ${cmd.padStart(2, '0')}", canSend))
-                add(MenuEntry("Toplu TV Kapat", "${ir.universalPower.size} marka", canSend))
-                add(MenuEntry("Flipper Kumanda'yı Aç"))
+                if (!favOnly) {
+                    add(MenuEntry("Özel NEC kodu", "ADRES ${addr.padStart(2, '0')} KOMUT ${cmd.padStart(2, '0')}", canSend))
+                    add(MenuEntry("Toplu TV Kapat", "${ir.universalPower.size} marka", canSend))
+                    add(MenuEntry("Flipper Kumanda'yı Aç"))
+                }
             }
+            if (favOnly && presets.isEmpty()) Notice("Henüz favori yok. Hazır Komutlar'da bir komutun üzerinde F tuşuna basarak ★ ekleyin.", Cd.Amber)
             MenuList(entries, selected, Modifier.weight(1f), { selected = it }, { i ->
                 selected = i
                 when (i) {
                     sweepIndex -> startSweep()
                     openRemoteIndex -> deck.navigate(DeckScreen.Remote)
-                    else -> send(i)
+                    else -> if (i in presets.indices || i == customIndex) send(i)
                 }
             })
             if (selected == customIndex) {
