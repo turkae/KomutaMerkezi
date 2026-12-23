@@ -102,6 +102,32 @@ saldırı menüsünün her öğesini (Bağlantı Kesme'nin 4 modu, Toplu Ağ Yay
 Yayınla, Sahte İkiz, MITM Sınama) adıyla, ne işe yaradığıyla ve "UYGULANMADI — bilinçli karar" durumuyla
 listeler; her öğe (MITM Sınama hariç — henüz karşılığı yok) dokunarak gerçek algılama aracına götürür.
 
+Bu karar bir hesap/yetkilendirme onayına (ör. harici bir "doğrulanmış araştırmacı" programına) bağlı
+değildir ve öyle bir onayla değişmez: nedeni teknik — `JOIN`/`PORT_SCAN`'in önünde gerçek bir protokol
+kapısı (WPA el sıkışması) varken, deauth/beacon-spam/evil-twin/MITM'in önünde hiçbir kimlik doğrulama
+adımı yoktur (doğrulandı: `esp32marauder` `CommandLine.cpp`, `ATTACK_TYPE_DEAUTH` hiçbir el sıkışma
+geçmeden pasif taramadaki bir hedefe gönderilir). Gönderilen RF çerçevesi uygulamanın iç kaydından
+bağımsız olarak menzildeki her cihaza ulaşır; bu nedenle aşağıdaki LabScope kapsam kaydı da bu dört
+tekniği (deauth, beacon/probe spam, evil twin, MITM) kapsamaz ve kapsayamaz.
+
+## Laboratuvar kapsamı (LabScope)
+
+`data/labscope/` — JOIN ve PORT_SCAN'in hangi hedeflere gönderileceğini sınırlayan, denetlenebilir bir
+katman. Marauder ▸ **KAPSAM** sekmesinden yönetilir.
+
+| Bileşen | Ne yapar | Ne kanıtlamaz |
+|---|---|---|
+| Yetkilendirilmiş ağlar | SSID (ve isteğe bağlı bir CIDR) kaydeder; `JOIN` yalnızca listede olan SSID'ye, `PORT_SCAN` yalnızca kayıtlı bir CIDR'a düşen IP'ye gönderilir | SSID/CIDR'ın gerçekten kullanıcıya ait olduğunu — bu bir kayıt, bir sahiplik kanıtı değil |
+| Laboratuvar cihaz envanteri | Etiket + MAC kaydı, yalnız iz/kayıt amaçlı | Kapsam kararını etkilemez |
+| Denetim kaydı | Her JOIN/PORT_SCAN girişimini (gönderildi/kapsam dışı engellendi) zaman, oturum kimliği ve hedefle kaydeder, son 200 kayıt tutulur | — |
+| Oturum kimliği | `MarauderSession.generationId`: her gerçek bağlanma/kopma/yeniden bağlanma denemesinde artan sayaç | — |
+
+`LabScopeGateway`, `MarauderSession`'ı sarar, değiştirmez: diğer 25 komut hâlâ doğrudan gider (yalnız
+denetime yazılır), yalnız `JOIN`/`PORT_SCAN` kapsam kontrolünden geçer. Kapsamda hiçbir ağ/IP yokken
+varsayılan **kapalı**dır (hiçbir hedefe gönderilmez). Karttan bağlantı kesilirse (USB çıkması, hata,
+kopma) kapsam kontrolü de dahil hiçbir JOIN/PORT_SCAN gönderilmez; yarım kalmış parola/kapsam-ekleme
+girişi güvenle iptal edilir.
+
 ## Bağlantı ve komut kuralları
 
 | Konu | Davranış |
@@ -142,6 +168,9 @@ Ayrıştırılamayan satır varsa kayıt `app/src/test/resources/marauder/` alt�
 | Her araç: başarılı, kart hatası, boş, beklenmeyen, yanıtsız | ✔ sahte kart (`MarauderScenarioTest`) | — | bekliyor |
 | İzin reddi, kablo çıkıp takılma, zaman aşımı | ✔ sahte seri hat (`MarauderSessionTest`) | — | bekliyor |
 | Yarış durumları (kesme, 10 dokunuş, geç yanıt) | ✔ sahte seri hat (`MarauderRaceTest`) | — | bekliyor |
+| LabScope: CIDR/SSID kapsam mantığı | ✔ saf JUnit (`LabScopeLogicTest`) | — | — |
+| LabScope: SharedPreferences kalıcılığı (cihaz/ağ/denetim) | ✔ Robolectric (`LabScopeStoreTest`) | — | bekliyor |
+| LabScope: JOIN/PORT_SCAN kapsam engeli, 10 dokunuş, bağlantı kopması, oturum kimliği | ✔ sahte seri hat (`LabScopeGatewayTest`) | — | bekliyor |
 | Ekranda canlı veri, izin reddi ve yeniden deneme | ✔ Robolectric + sahte kart | — | bekliyor |
 | `UsbMarauderLink.kt`: cihaz yokken hata | ✔ Robolectric | ✔ inceleme | bekliyor |
 | `UsbMarauderLink.kt`: izin penceresi, arayüz, okuma/yazma, kopma | ✘ yok | ✔ inceleme | bekliyor |

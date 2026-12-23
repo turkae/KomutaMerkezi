@@ -114,6 +114,10 @@ class MarauderSession(
     private val _state = MutableStateFlow(MarauderState())
     val state: StateFlow<MarauderState> = _state.asStateFlow()
 
+    /** Geçerli "kuşak" sayacı: her [connect]/[disconnect] ve her yeniden bağlanma denemesinde artar.
+     * Salt okunur, davranışı değiştirmez; oturum bazlı izleme (LabScope denetim kaydı) içindir. */
+    val generationId: Int get() = generation
+
     private val parser = MarauderParser()
     private val lock = Any()
     private val commandLock = Mutex()

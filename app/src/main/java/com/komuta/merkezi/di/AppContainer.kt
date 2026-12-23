@@ -11,6 +11,8 @@ import com.komuta.merkezi.data.hardware.PermissionChecker
 import com.komuta.merkezi.data.hardware.SystemStatsSource
 import com.komuta.merkezi.data.hardware.TorchController
 import com.komuta.merkezi.data.hardware.WifiScanner
+import com.komuta.merkezi.data.labscope.LabScopeGateway
+import com.komuta.merkezi.data.labscope.LabScopeStore
 import com.komuta.merkezi.data.log.LogBus
 import com.komuta.merkezi.data.settings.SettingsStore
 import com.komuta.merkezi.security.LockManager
@@ -43,6 +45,11 @@ class AppContainer(app: Application) {
     var marauder = com.komuta.merkezi.data.marauder.MarauderSession(
         appScope, com.komuta.merkezi.data.marauder.UsbMarauderOpener(app),
     )
+    val labScopeStore = LabScopeStore(app)
+    /** JOIN/PORT_SCAN'i [labScopeStore] kapsamıyla denetler; [marauder] testte değiştirilebildiği
+     * için her erişimde güncel oturuma sarılarak yeniden kurulur (bkz. LabScopeGateway). */
+    val labScope: LabScopeGateway
+        get() = LabScopeGateway(marauder, labScopeStore)
     val nfc = NfcReaderSource(app, log)
     val torch = TorchController(app, appScope, log, capabilities)
     val infrared = InfraredController(app, log)

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.komuta.merkezi.data.labscope.LabScopeGateway
 import com.komuta.merkezi.data.marauder.MarauderData
 import com.komuta.merkezi.data.marauder.MarauderGroup
 import com.komuta.merkezi.data.marauder.MarauderRequest
@@ -56,14 +57,31 @@ import com.komuta.merkezi.ui.theme.hudText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val tabs = listOf("KURULUM", "ARAÇLAR", "SONUÇ", "KAYIT")
+private val tabs = listOf("KURULUM", "ARAÇLAR", "SONUÇ", "KAYIT", "KAPSAM")
 private const val TAB_SETUP = 0
 private const val TAB_TOOLS = 1
 private const val TAB_RESULTS = 2
 private const val TAB_LOG = 3
+private const val TAB_SCOPE = 4
 
 /** Listedeki satır; [run] yoksa yalnız bilgi gösterir. */
 private class Line(val label: String, val detail: String? = null, val run: (() -> Unit)? = null)
+
+/** KAPSAM sekmesindeki "+ ekle" akışı: tek metin alanı, adım adım ilerler (parola girişiyle aynı desen). */
+private sealed interface ScopeForm {
+    val step: Int
+    data class Device(override val step: Int, val label: String = "", val mac: String = "") : ScopeForm
+    data class Network(override val step: Int, val label: String = "", val ssid: String = "", val cidr: String = "") : ScopeForm
+}
+
+private fun scopeFormPrompt(f: ScopeForm): String = when (f) {
+    is ScopeForm.Device -> if (f.step == 0) "CİHAZ ETİKETİ" else "MAC ADRESİ"
+    is ScopeForm.Network -> when (f.step) {
+        0 -> "AĞ ETİKETİ"
+        1 -> "AĞ ADI (SSID)"
+        else -> "IP ARALIĞI, ÖR. 192.168.1.0/24 (boş: yalnız JOIN)"
+    }
+}
 
 /** Donanım bağlantısı. Kaynak: Flipper furi_hal pin tablosu, devboard UART0 (GPIO43/44), Marauder Flipper derlemesi. */
 internal val marauderWiring = listOf(
@@ -90,6 +108,10 @@ fun MarauderScreen() {
     val session = c.marauder
     val state by session.state.collectAsState()
     val flipper by c.flipper.connection.collectAsState()
+    val scopeStore = c.labScopeStore
+    val scopeNetworks by scopeStore.networks.collectAsState()
+    val scopeDevices by scopeStore.devices.collectAsState()
+    val scopeAudit by scopeStore.audit.collectAsState()
 
     var tab by remember { mutableIntStateOf(TAB_SETUP) }
     var selected by remember { mutableIntStateOf(0) }
@@ -98,17 +120,31 @@ fun MarauderScreen() {
     /** Parola girilen ağın `list -a` numarası. */
     var passwordFor by remember { mutableStateOf<Int?>(null) }
     var password by remember { mutableStateOf("") }
+    var scopeForm by remember { mutableStateOf<ScopeForm?>(null) }
+    var scopeText by remember { mutableStateOf("") }
 
     DisposableEffect(Unit) { onDispose { deck.setKeyboardFocus(false) } }
+
+    // Karttan bağlantı koparsa yarım kalmış kapsam formu ya da parola girişi güvenle iptal edilir
+    LaunchedEffect(state.linked) {
+        if (!state.linked) {
+            if (passwordFor != null) { passwordFor = null; password = ""; note = "Bağlantı kesildi: parola girişi iptal edildi" }
+            if (scopeForm != null) { scopeForm = null; scopeText = ""; note = "Bağlantı kesildi: kapsam girişi iptal edildi" }
+        }
+    }
 
     fun openTab(i: Int) {
         tab = i
         selected = 0
         apMenu = null
         passwordFor = null
+        scopeForm = null
+        scopeText = ""
         deck.setKeyboardFocus(false)
     }
 
+    /** Dinleme/algılama/liste/kart komutları için: JOIN ve PORT_SCAN buradan gönderilmez, onlar
+     * kapsam kontrollü [commitPassword] ve `portscan` satırından (c.labScope ile) gider. */
     fun send(request: MarauderRequest) {
         note = null
         if (!state.linked) {
@@ -116,7 +152,7 @@ fun MarauderScreen() {
             feedback.reject()
             return
         }
-        session.send(request)
+        c.labScope.sendPassive(request)
     }
 
     fun openBridge() {
@@ -152,14 +188,56 @@ fun MarauderScreen() {
 
     fun commitPassword() {
         val index = passwordFor ?: return
-        try {
-            send(MarauderRequests.join(index, password))
-            passwordFor = null
-            password = ""
-            deck.setKeyboardFocus(false)
-        } catch (e: IllegalArgumentException) {
-            note = e.message
+        if (!state.linked) {
+            note = "Önce KURULUM sekmesinden karta bağlanın"
             feedback.reject()
+            return
+        }
+        val ssid = state.data.apList.firstOrNull { it.index == index }?.ssid.orEmpty()
+        when (val result = c.labScope.joinNetwork(index, ssid, password)) {
+            is LabScopeGateway.Result.Sent -> {
+                passwordFor = null
+                password = ""
+                deck.setKeyboardFocus(false)
+            }
+            is LabScopeGateway.Result.Blocked -> {
+                note = result.reason
+                feedback.reject()
+            }
+        }
+    }
+
+    fun commitScopeForm() {
+        when (val f = scopeForm) {
+            is ScopeForm.Device -> when (f.step) {
+                0 -> { scopeForm = f.copy(step = 1, label = scopeText); scopeText = "" }
+                else -> {
+                    scopeStore.addDevice(f.label, scopeText)
+                    scopeForm = null
+                    scopeText = ""
+                    note = "Laboratuvar cihazı eklendi: ${f.label}"
+                    deck.setKeyboardFocus(false)
+                }
+            }
+            is ScopeForm.Network -> when (f.step) {
+                0 -> { scopeForm = f.copy(step = 1, label = scopeText); scopeText = "" }
+                1 -> {
+                    if (scopeText.isBlank()) {
+                        note = "Ağ adı (SSID) boş olamaz"
+                        feedback.reject()
+                    } else {
+                        scopeForm = f.copy(step = 2, ssid = scopeText); scopeText = ""
+                    }
+                }
+                else -> {
+                    scopeStore.addNetwork(f.label, f.ssid, scopeText.ifBlank { null })
+                    scopeForm = null
+                    scopeText = ""
+                    note = "Yetkilendirilmiş ağ eklendi: ${f.ssid}"
+                    deck.setKeyboardFocus(false)
+                }
+            }
+            null -> {}
         }
     }
 
@@ -216,7 +294,27 @@ fun MarauderScreen() {
                 deck.setKeyboardFocus(true)
             },
             send = ::send,
+            onPortScan = { ipIndex, ip ->
+                note = null
+                if (!state.linked) {
+                    note = "Önce KURULUM sekmesinden karta bağlanın"
+                    feedback.reject()
+                } else when (val result = c.labScope.portScan(ipIndex, ip)) {
+                    is LabScopeGateway.Result.Sent -> {}
+                    is LabScopeGateway.Result.Blocked -> { note = result.reason; feedback.reject() }
+                }
+            },
             onClear = { session.clearResults() },
+        )
+        TAB_SCOPE -> scopeLines(
+            networks = scopeNetworks,
+            devices = scopeDevices,
+            audit = scopeAudit,
+            onRemoveNetwork = { scopeStore.removeNetwork(it) },
+            onRemoveDevice = { scopeStore.removeDevice(it) },
+            onAddNetwork = { scopeForm = ScopeForm.Network(0); scopeText = ""; deck.setKeyboardFocus(true) },
+            onAddDevice = { scopeForm = ScopeForm.Device(0); scopeText = ""; deck.setKeyboardFocus(true) },
+            onClearAudit = { scopeStore.clearAudit() },
         )
         else -> buildList {
             add(Line("Kaydı paylaş", "${state.log.size} satır") { share() })
@@ -232,6 +330,20 @@ fun MarauderScreen() {
                 DeckKey.Ok, DeckKey.Enter -> commitPassword()
                 DeckKey.Esc -> {
                     passwordFor = null
+                    deck.setKeyboardFocus(false)
+                }
+                else -> {}
+            }
+            return@OnDeckKey
+        }
+        if (scopeForm != null) {
+            when (key) {
+                is DeckKey.Text -> scopeText = (scopeText + key.value).take(64)
+                DeckKey.Backspace -> scopeText = scopeText.dropLast(1)
+                DeckKey.Ok, DeckKey.Enter -> commitScopeForm()
+                DeckKey.Esc -> {
+                    scopeForm = null
+                    scopeText = ""
                     deck.setKeyboardFocus(false)
                 }
                 else -> {}
@@ -286,6 +398,7 @@ fun MarauderScreen() {
             ?: if (state.busy) "⏳ İşlem sürüyor…" else null
         if (message != null) Text(message, style = hudText(9, if (state.status == MarauderStatus.CONNECTED) Cd.Green else Cd.Amber), maxLines = 3)
         if (passwordFor != null) MonoLine("PAROLA: ${"•".repeat(password.length)}▌ (Enter: bağlan, Esc: vazgeç)", Cd.Amber, 9)
+        scopeForm?.let { f -> MonoLine("${scopeFormPrompt(f)}: $scopeText▌ (Enter: ileri, Esc: vazgeç)", Cd.Amber, 9) }
 
         MenuList(
             lines.map { MenuEntry(it.label, it.detail, enabled = it.run != null) },
@@ -322,6 +435,7 @@ private fun resultLines(
     onAp: (Int?) -> Unit,
     onJoin: (Int) -> Unit,
     send: (MarauderRequest) -> Unit,
+    onPortScan: (Int, String) -> Unit,
     onClear: () -> Unit,
 ): List<Line> {
     val d: MarauderData = state.data
@@ -399,7 +513,7 @@ private fun resultLines(
         }
         if (d.hostList.isNotEmpty()) {
             add(Line("— IP LİSTESİ (dokun: port tara) —"))
-            d.hostList.sortedBy { it.index }.forEach { h -> add(Line("[${h.index}] ${h.ip}", "portscan") { send(MarauderRequests.portScan(h.index)) }) }
+            d.hostList.sortedBy { it.index }.forEach { h -> add(Line("[${h.index}] ${h.ip}", "portscan") { onPortScan(h.index, h.ip) }) }
         }
         d.openPorts.forEach { add(Line("Açık port: ${it.ip}", "${it.port}")) }
         d.portProgress?.let { add(Line("Taranıyor: ${it.ip}", "port ${it.port}")) }
@@ -415,4 +529,39 @@ private fun resultLines(
         if (isEmpty()) add(Line("Henüz veri yok: ARAÇLAR'dan bir tarama başlatın"))
         else add(Line("Sonuçları temizle", "") { onClear() })
     }
+}
+
+/**
+ * Laboratuvar kapsamı: yetkilendirilmiş ağlar, kayıtlı cihazlar, denetim kaydı. Buradaki kayıt
+ * bir sahiplik kanıtı değildir — yalnız JOIN/PORT_SCAN'in hangi hedeflere gönderildiğini sınırlar
+ * ve izlenebilir kılar. Deauth/Evil Twin/MITM gönderimi burada da yoktur.
+ */
+private fun scopeLines(
+    networks: List<com.komuta.merkezi.data.labscope.ScopeNetwork>,
+    devices: List<com.komuta.merkezi.data.labscope.LabDevice>,
+    audit: List<com.komuta.merkezi.data.labscope.AuditEntry>,
+    onRemoveNetwork: (String) -> Unit,
+    onRemoveDevice: (String) -> Unit,
+    onAddNetwork: () -> Unit,
+    onAddDevice: () -> Unit,
+    onClearAudit: () -> Unit,
+): List<Line> = buildList {
+    add(Line("— YETKİLENDİRİLMİŞ AĞLAR (dokun: sil) —"))
+    if (networks.isEmpty()) add(Line("Henüz ağ yok: JOIN ve PORT_SCAN hiçbir hedefe gönderilmez"))
+    networks.forEach { n ->
+        add(Line(n.label.ifBlank { n.ssid } + " · " + n.ssid, n.cidr ?: "yalnız JOIN") { onRemoveNetwork(n.id) })
+    }
+    add(Line("+ Yeni yetkilendirilmiş ağ ekle", "") { onAddNetwork() })
+
+    add(Line("— LABORATUVAR CİHAZLARI (dokun: sil) —"))
+    if (devices.isEmpty()) add(Line("Henüz cihaz yok (yalnız kayıt/iz amaçlı, kapsamı etkilemez)"))
+    devices.forEach { d -> add(Line(d.label.ifBlank { d.mac }, d.mac) { onRemoveDevice(d.id) }) }
+    add(Line("+ Yeni laboratuvar cihazı ekle", "") { onAddDevice() })
+
+    add(Line("— DENETİM KAYDI: ${audit.size} —"))
+    if (audit.isEmpty()) add(Line("Henüz komut gönderilmedi"))
+    audit.take(40).forEach { a ->
+        add(Line("[#${a.sessionId}] ${a.tool}" + (a.target?.let { " → $it" } ?: ""), a.result.label))
+    }
+    if (audit.isNotEmpty()) add(Line("Denetim kaydını temizle", "") { onClearAudit() })
 }
