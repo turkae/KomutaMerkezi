@@ -66,8 +66,8 @@ const val TAB_RESULTS = 2
 const val TAB_LOG = 3
 const val TAB_SCOPE = 4
 
-/** Listedeki satır; [run] yoksa yalnız bilgi gösterir. */
-private class Line(val label: String, val detail: String? = null, val run: (() -> Unit)? = null)
+/** Listedeki satır; [run] yoksa yalnız bilgi gösterir. [color] önem derecesini gösterir (ör. şüpheli bulgu = kırmızı). */
+private class Line(val label: String, val detail: String? = null, val color: androidx.compose.ui.graphics.Color? = null, val run: (() -> Unit)? = null)
 
 /** KAPSAM sekmesindeki "+ ekle" akışı: tek metin alanı, adım adım ilerler (parola girişiyle aynı desen). */
 private sealed interface ScopeForm {
@@ -410,7 +410,7 @@ fun MarauderScreen(initialTab: Int = TAB_SETUP) {
         scopeForm?.let { f -> MonoLine("${scopeFormPrompt(f)}: $scopeText▌ (Enter: ileri, Esc: vazgeç)", Cd.Amber, 9) }
 
         MenuList(
-            lines.map { MenuEntry(it.label, it.detail, enabled = it.run != null) },
+            lines.map { MenuEntry(it.label, it.detail, enabled = it.run != null, accent = it.color ?: if (it.label.startsWith("— ")) Cd.Cyan else null) },
             selected.coerceIn(0, (lines.size - 1).coerceAtLeast(0)),
             Modifier.weight(if (tab == TAB_LOG) 0.4f else 1f).fillMaxWidth(),
             { selected = it },
@@ -477,30 +477,31 @@ private fun resultLines(
             Line(
                 "ÖZET: Ağ ${d.networks.size + d.apList.size} · Cihaz ${d.clients.size} · Arama ${d.probes.size}",
                 if (onlySuspicious) "‹ tümünü göster" else "şüpheli $suspiciousCount (dokun: filtrele)",
+                color = if (suspiciousCount > 0 && !onlySuspicious) Cd.Red else Cd.Amber,
             ) { onToggleFilter() },
         )
 
         if (d.deauthCount > 0) {
-            add(Line("⚠ Bağlantı kesme çerçevesi görüldü", "${d.deauthCount}"))
-            d.recentDeauth.firstOrNull()?.let { add(Line("  ${it.source} → ${it.destination}", "CH${it.channel}")) }
-            MarauderExplain.deauth.forEach { add(Line("  $it")) }
+            add(Line("⚠ Bağlantı kesme çerçevesi görüldü", "${d.deauthCount}", color = Cd.Red))
+            d.recentDeauth.firstOrNull()?.let { add(Line("  ${it.source} → ${it.destination}", "CH${it.channel}", color = Cd.TextDim)) }
+            MarauderExplain.deauth.forEach { add(Line("  $it", color = Cd.TextDim)) }
         }
         d.pineapples.values.forEach {
-            add(Line("⚠ Pineapple şüphesi: ${it.ssid}", "CH${it.channel} ${it.rssi}"))
-            add(Line("  ${it.mac}"))
-            MarauderExplain.pineapple(it.detection, it.mac).forEach { text -> add(Line("  $text")) }
+            add(Line("⚠ Pineapple şüphesi: ${it.ssid}", "CH${it.channel} ${it.rssi}", color = Cd.Red))
+            add(Line("  ${it.mac}", color = Cd.TextDim))
+            MarauderExplain.pineapple(it.detection, it.mac).forEach { text -> add(Line("  $text", color = Cd.TextDim)) }
         }
         d.multiSsid.values.forEach {
             // Firmware 3 farklı addan sonrasını saymaz: "3" en az 3 demektir
-            add(Line("⚠ Çok ağ adlı cihaz: ${it.mac}", "${it.count}+ ad"))
-            add(Line("  son ad: ${it.ssid}", "CH${it.channel} ${it.rssi}"))
-            MarauderExplain.multiSsid.forEach { text -> add(Line("  $text")) }
+            add(Line("⚠ Çok ağ adlı cihaz: ${it.mac}", "${it.count}+ ad", color = Cd.Red))
+            add(Line("  son ad: ${it.ssid}", "CH${it.channel} ${it.rssi}", color = Cd.TextDim))
+            MarauderExplain.multiSsid.forEach { text -> add(Line("  $text", color = Cd.TextDim)) }
         }
-        d.pwnagotchis.forEach { (name, pwned) -> add(Line("⚠ Pwnagotchi: $name", pwned?.let { "pwnd $it" })) }
-        d.duplicateNames.forEach { (ssid, list) -> add(Line("Aynı adlı erişim noktası: $ssid", "${list.size} adet")) }
-        if (d.duplicateNames.isNotEmpty()) add(Line("  Tek başına kanıt değil: mesh/tekrarlayıcı da böyle görünür"))
-        if (d.saeCount > 0) add(Line("WPA3 SAE commit çerçevesi", "${d.saeCount}"))
-        if (onlySuspicious && suspiciousCount == 0) add(Line("  Şüpheli bulgu yok (şimdilik)"))
+        d.pwnagotchis.forEach { (name, pwned) -> add(Line("⚠ Pwnagotchi: $name", pwned?.let { "pwnd $it" }, color = Cd.Red)) }
+        d.duplicateNames.forEach { (ssid, list) -> add(Line("Aynı adlı erişim noktası: $ssid", "${list.size} adet", color = Cd.Amber)) }
+        if (d.duplicateNames.isNotEmpty()) add(Line("  Tek başına kanıt değil: mesh/tekrarlayıcı da böyle görünür", color = Cd.TextDim))
+        if (d.saeCount > 0) add(Line("WPA3 SAE commit çerçevesi", "${d.saeCount}", color = Cd.Amber))
+        if (onlySuspicious && suspiciousCount == 0) add(Line("  Şüpheli bulgu yok (şimdilik)", color = Cd.Green))
 
         if (!onlySuspicious) {
             if (d.counters.isNotEmpty()) {
@@ -570,8 +571,8 @@ private fun resultLines(
                 d.info.forEach { (k, v) -> add(Line(k, v)) }
             }
         }
-        if (!hasAnyData) add(Line("Henüz veri yok: ARAÇLAR'dan bir tarama başlatın"))
-        else add(Line("Sonuçları temizle", "") { onClear() })
+        if (!hasAnyData) add(Line("Henüz veri yok: ARAÇLAR'dan bir tarama başlatın", color = Cd.TextDim))
+        else add(Line("Sonuçları temizle", "", color = Cd.Cyan) { onClear() })
     }
 }
 

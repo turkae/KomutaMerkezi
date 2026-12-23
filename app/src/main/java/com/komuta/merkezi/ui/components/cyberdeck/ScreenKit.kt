@@ -78,7 +78,8 @@ fun KeyHint(text: String, modifier: Modifier = Modifier) {
     Text(text, style = hudText(9, Cd.TextDim, mono = true), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 }
 
-data class MenuEntry(val label: String, val detail: String? = null, val enabled: Boolean = true)
+/** [accent] varsa madde işareti ve metin bu renkte gösterilir (ör. önem derecesi); yoksa varsayılan renk kullanılır. */
+data class MenuEntry(val label: String, val detail: String? = null, val enabled: Boolean = true, val accent: Color? = null)
 
 /** Referans görsellerdeki gibi kehribar seçim çerçeveli, madde işaretli liste. Dokunma ve tuş ile çalışır. */
 @Composable
@@ -103,10 +104,10 @@ fun MenuList(
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(9.dp).background(if (item.enabled) Cd.Amber else Cd.TextDim, CircleShape))
+                Box(Modifier.size(9.dp).background(item.accent ?: if (item.enabled) Cd.Amber else Cd.TextDim, CircleShape))
                 Text(
                     item.label,
-                    style = hudText(13, if (item.enabled) Cd.Text else Cd.TextDim, if (sel) FontWeight.SemiBold else FontWeight.Normal),
+                    style = hudText(13, item.accent ?: if (item.enabled) Cd.Text else Cd.TextDim, if (sel) FontWeight.SemiBold else FontWeight.Normal),
                     modifier = Modifier.padding(start = 8.dp).weight(1f),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
