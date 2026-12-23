@@ -196,8 +196,11 @@ fun DevboardScreen() {
         task("LED ayarlanıyor") { client.led(r, g, b) }
     }
 
-    LaunchedEffect(tab, info != null) {
-        if (tab == tabs.lastIndex && info != null && settings == null) {
+    // Başka bir istek sürerken AYAR sekmesi açılırsa okuma, o istek bitince bir kez yapılır (hatada yinelenmez)
+    var autoLoad by remember(tab, info != null) { mutableStateOf(true) }
+    LaunchedEffect(tab, info != null, busy) {
+        if (autoLoad && !busy && tab == tabs.lastIndex && info != null && settings == null) {
+            autoLoad = false
             task("Ayarlar okunuyor") { settings = client.settings() }
         }
     }

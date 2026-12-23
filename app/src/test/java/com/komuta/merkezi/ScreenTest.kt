@@ -568,4 +568,33 @@ class ScreenTest {
         assertEquals(listOf("2"), store.visible(all, setOf("a"), false).map { it.key })
         assertEquals(listOf("1", "3"), store.visible(all, setOf("b"), true).map { it.key })
     }
+
+    @Test
+    fun agGuvenligiMitmVeWifiMenusundenAcilir() {
+        open(DeckScreen.WifiMenu)
+        repeat(6) { press(DeckKey.Down) }
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.NetGuard, vm.current)
+        assertTrue(shows("ARP sahteciliği buradan görülemez"))
+    }
+
+    @Test
+    fun agGuvenligiSahteIkizVeDegisenGecidiBildirir() {
+        fun ag(ssid: String, bssid: String, security: String) =
+            com.komuta.merkezi.data.hardware.WifiNetwork(ssid, bssid, -50, 2437, 6, "2.4 GHz", security, 20, "")
+        val guard = com.komuta.merkezi.data.net.NetworkGuard
+        val twins = guard.evilTwin(
+            listOf(
+                ag("Ev", "AA:BB:CC:00:00:01", "WPA2"), ag("Ev", "11:22:33:00:00:02", "AÇIK"),
+                ag("Ofis", "AA:BB:CC:00:00:03", "WPA2"), ag("Ofis", "AA:BB:CC:00:00:04", "WPA2"),
+                ag("Kafe", "AA:BB:CC:00:00:05", "WPA2"), ag("Kafe", "DD:EE:FF:00:00:06", "WPA2"),
+            ),
+        )
+        assertEquals(listOf("Sahte ikiz şüphesi: Ev" to true, "Farklı üretici: Kafe" to false), twins.map { it.title to it.warn })
+
+        val link = com.komuta.merkezi.data.net.NetworkGuard.Link("Ev", "192.168.1.1", listOf("192.168.1.1"))
+        assertTrue(guard.connection(link, link.encode()).none { it.warn })
+        val changed = guard.connection(link.copy(gateway = "192.168.1.66", dns = listOf("10.0.0.9")), link.encode())
+        assertEquals(listOf("Ağ geçidi değişti", "DNS sunucusu değişti"), changed.filter { it.warn }.map { it.title })
+    }
 }

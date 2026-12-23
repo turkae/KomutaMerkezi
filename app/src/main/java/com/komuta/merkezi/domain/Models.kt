@@ -65,6 +65,7 @@ enum class DeckScreen(val title: String) {
     NotifyFilters("BİLDİRİM FİLTRELERİ"),
     WifiForget("WiFi UNUT"),
     ResetApp("SIFIRLA"),
+    NetGuard("AĞ GÜVENLİĞİ"),
     FlipperManager("FLIPPER ZERO"),
     FlipperControl("FLIPPER KONTROL MERKEZİ"),
     FlipperLive("FLIPPER CANLI EKRAN"),

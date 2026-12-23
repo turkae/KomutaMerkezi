@@ -84,6 +84,7 @@ fun WifiMenuScreen() {
         MenuEntry("Flipper WiFi Kayıtları"),
         MenuEntry("WiFi Geliştirme Kartı"),
         MenuEntry("Marauder (Devboard)"),
+        MenuEntry("Ağ Güvenlik Kontrolü"),
         MenuEntry("Ana Menü"),
     )
     fun activate(i: Int) = when (i) {
@@ -93,6 +94,7 @@ fun WifiMenuScreen() {
         3 -> deck.navigate(DeckScreen.FlipperWifiFiles)
         4 -> deck.navigate(DeckScreen.Devboard)
         5 -> deck.navigate(DeckScreen.Marauder)
+        6 -> deck.navigate(DeckScreen.NetGuard)
         else -> deck.home()
     }
     OnDeckKey { key ->
@@ -312,8 +314,8 @@ private val attackTools = listOf(
         "MITM Sınama",
         "WiFi ▸ Saldırı Araçları ▸ MITM Sınama",
         "ARP sahteciliğiyle araya girip trafiği dinler ya da değiştirirdi.",
-        null,
-        null,
+        "Ağ Güvenlik Kontrolü — ağ geçidi/DNS değişimini ve aynı adlı açık ağları denetler (ARP'ı göremez).",
+        DeckScreen.NetGuard,
     ),
 )
 

@@ -218,7 +218,7 @@ fun ResetScreen() {
                 feedback.confirm()
             },
         ),
-        notice = "Silinir: görünüm ve ses ayarları, favoriler, oyun rekorları, IR kayıtları, klima seçimi, bildirim filtreleri.\n" +
+        notice = "Silinir: görünüm ve ses ayarları, favoriler, oyun rekorları, IR kayıtları, klima seçimi, bildirim filtreleri, güvenli ağ referansları.\n" +
             "Korunur: PIN ve kilit, laboratuvar kapsamı, denetim kaydı, notlar, hata kayıtları.",
         noticeColor = Cd.Amber,
         status = if (done) "Ayarlar varsayılana döndürüldü" else null,

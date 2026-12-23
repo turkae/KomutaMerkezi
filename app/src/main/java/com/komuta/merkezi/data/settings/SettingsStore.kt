@@ -166,6 +166,10 @@ class SettingsStore(context: Context) {
      * klima seçimi, bildirim filtreleri). PIN/kilit, laboratuvar kapsamı, denetim kaydı, notlar ve hata
      * kayıtları ayrı depolardadır ve korunur. İzin ekranı tekrar açılmasın diye o işaret saklanır.
      */
+    /** Kullanıcının güvenli saydığı ağın geçit/DNS bilgisi (Ağ Güvenlik Kontrolü). */
+    fun netBaseline(ssid: String): String? = prefs.getString("net_base:$ssid", null)
+    fun saveNetBaseline(ssid: String, value: String) = prefs.edit().putString("net_base:$ssid", value).apply()
+
     fun resetAll() {
         val skipped = _permissionsSkipped.value
         prefs.edit().clear().putBoolean("perm_skipped", skipped).apply()

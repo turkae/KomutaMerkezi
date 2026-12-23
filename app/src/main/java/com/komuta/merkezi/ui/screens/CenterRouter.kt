@@ -53,6 +53,7 @@ fun CenterRouter(screen: DeckScreen) {
             DeckScreen.NotifyFilters -> NotifyFiltersScreen()
             DeckScreen.WifiForget -> WifiForgetScreen()
             DeckScreen.ResetApp -> ResetScreen()
+            DeckScreen.NetGuard -> NetGuardScreen()
             DeckScreen.FlipperManager -> FlipperManagerScreen()
             DeckScreen.FlipperControl -> FlipperControlScreen()
             DeckScreen.FlipperLive -> FlipperLiveScreen()
