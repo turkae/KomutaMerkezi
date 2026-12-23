@@ -165,7 +165,7 @@ class ScreenTest {
             DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites, DeckScreen.InfraredSweep, // ◀ özel NEC alanında alan değiştirir
             DeckScreen.IrAc, // ◀ değer azaltır
             DeckScreen.BluetoothScan, DeckScreen.BluetoothBonded, // ◀ kayıtlı/tarama görünümü
-            DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth, DeckScreen.FlipperControl,
+            DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth,
             DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
             DeckScreen.FlipperGpio, // ◀ pin modunu değiştirir (GİRİŞ/ÇIKIŞ), geri gitmez
             DeckScreen.Marauder, // ◀▶ sekme değiştirir; ilk sekmede ◀ geri döner
@@ -176,29 +176,6 @@ class ScreenTest {
             press(DeckKey.Left)
             assertEquals("$s ekranında ◀ tepkisiz", DeckScreen.Home, vm.current)
         }
-    }
-
-    @Test
-    fun wifiSaldiriAraclariListelenirVeSavunmayaYonlendirir() {
-        open(DeckScreen.WifiMenu)
-        rule.onAllNodesWithText("Saldırı Araçları")[0].performClick()
-        settle()
-        assertEquals(DeckScreen.WifiAttacks, vm.current)
-        // Orijinal AION menüsündeki her saldırı öğesi, kaydırarak, hiçbiri gizlenmeden görünür
-        val names = listOf("Bağlantı Kesme", "Toplu Ağ Yayını", "Talep Spam", "Aranan Ağları Yayınla", "Sahte İkiz", "MITM Sınama")
-        for ((i, name) in names.withIndex()) {
-            if (i > 0) press(DeckKey.Down)
-            assertTrue("$i: $name", rule.onAllNodesWithText(name, substring = true).fetchSemanticsNodes().isNotEmpty())
-        }
-        assertTrue(rule.onAllNodesWithText("UYGULANMADI — bilinçli karar").fetchSemanticsNodes().isNotEmpty())
-        // Son öğenin (MITM) savunma karşılığı yoktur; bir önceki (Sahte İkiz) gerçek algılama ekranına yönlendirir
-        press(DeckKey.Up)
-        settle(300) // listState.animateScrollToItem bitsin
-        rule.onAllNodesWithText("Marauder", substring = true).let { nodes ->
-            nodes[nodes.fetchSemanticsNodes().size - 1].performClick()
-        }
-        settle()
-        assertEquals(DeckScreen.Marauder, vm.current)
     }
 
     @Test
@@ -277,16 +254,6 @@ class ScreenTest {
     }
 
     @Test
-    fun anaMenudenFlipperAracMerkeziAcilir() {
-        open(DeckScreen.Home)
-        vm.homeIndex = 0
-        press(DeckKey.Up) // en üst satırdan yukarı: alttaki geniş düğme
-        press(DeckKey.Ok)
-        assertEquals(DeckScreen.FlipperControl, vm.current)
-        rule.onNode(hasText("Canlı Ekran")).assertExists()
-    }
-
-    @Test
     fun tamKonumYaklasikKonumlaBirlikteIstenir() {
         val checker = (RuntimeEnvironment.getApplication() as KomutaApp).container.permissions
         for (g in PermissionGroup.entries) {
@@ -317,7 +284,7 @@ class ScreenTest {
     fun anaMenuKisayollariDogruEkraniAcar() {
         val map = mapOf(
             "t" to DeckScreen.Terminal, "f" to DeckScreen.Torch, "j" to DeckScreen.Calculator, "m" to DeckScreen.Notepad,
-            "w" to DeckScreen.WifiMenu, "b" to DeckScreen.Bluetooth, "n" to DeckScreen.Rfid, "u" to DeckScreen.FlipperManager,
+            "w" to DeckScreen.WifiMenu, "b" to DeckScreen.Bluetooth, "n" to DeckScreen.Rfid, "u" to DeckScreen.FlipperHub,
         )
         for ((k, target) in map) {
             open(DeckScreen.Home)
@@ -347,21 +314,22 @@ class ScreenTest {
         assertMenu(DeckScreen.Clock, listOf("Saat Ekranı", "Saati Ayarla", "Bildirim Filtreleri", "Ana Menü"))
         assertMenu(DeckScreen.Bluetooth, listOf("BT Tara", "Kayıtlı Cihazlar", "Ana Menü"))
         assertMenu(DeckScreen.Infrared, listOf("Öğren", "Kayıtlı", "Hazır Komutlar", "Klima Kontrol", "Toplu TV Kapat", "Favoriler"))
-        assertMenu(DeckScreen.Rfid, listOf("Oku", "Yayınla", "Yaz", "Kayıtlı", "125 kHz", "Ayarlar"))
-        assertMenu(DeckScreen.Rfid125, listOf("Oku", "Kayıtlı", "Geri"))
-        assertMenu(DeckScreen.WifiDeauth, listOf("Standart Bağlantı Kesme", "Bağlantı Engelleme", "Kanal Manipülasyonu", "İleri Bağlantı Engelleme", "Geri"))
-        assertMenu(DeckScreen.WifiTwin, listOf("Başlat", "Ayarlar", "Durum", "Kimlikleri Temizle", "Geri"))
+        assertMenu(DeckScreen.Rfid, listOf("Oku", "Yaz", "Kayıtlı", "Ayarlar", "Ana Menü"))
         assertMenu(DeckScreen.Games, listOf("YILAN", "PING PONG", "FLAPPY", "KARŞIYA GEÇ", "UZAY ARACI", "ANA MENÜ"))
     }
 
     @Test
     fun anaMenuSayaciGercekOgeSayisiylaTutarli() {
         open(DeckScreen.Home)
-        // 15 karo + Flipper Araç Merkezi düğmesi = 16; hiçbiri silinmedi
-        assertTrue(shows("1/16"))
-        assertTrue(shows("FLIPPER ARAÇ MERKEZİ"))
+        // 5x3 = 15 karo; Flipper'a dair tek giriş "Flipper" karosu
+        assertTrue(shows("1/15"))
+        assertTrue(shows("Flipper", exact = true))
+        assertTrue(!shows("Kumanda", exact = true))
         press(DeckKey.Down)
-        assertTrue(shows("6/16"))
+        assertTrue(shows("6/15"))
+        press(DeckKey.Up)
+        press(DeckKey.Up) // en üstten yukarı: en alt satıra sarar
+        assertTrue(shows("11/15"))
     }
 
     @Test
@@ -373,46 +341,6 @@ class ScreenTest {
         repeat(3) { press(DeckKey.Down) }
         press(DeckKey.Ok)
         assertEquals(DeckScreen.Home, vm.current)
-    }
-
-    @Test
-    fun dogrulanmamisSatirlarAcikcaHenuzUygulanmadiDer() {
-        open(DeckScreen.Rfid)
-        press(DeckKey.Down) // Yayınla
-        press(DeckKey.Ok)
-        assertEquals(DeckScreen.Planned, vm.current)
-        assertTrue(shows("HENÜZ UYGULANMADI"))
-        assertTrue(shows("klonlama bu uygulamaya eklenmeyecek"))
-    }
-
-    @Test
-    fun demoEkranlariDemoOlarakIsaretliVeGonderimYapmaz() {
-        open(DeckScreen.WifiDeauth)
-        assertTrue(shows("DEMO · SİMÜLASYON"))
-        press(DeckKey.Ok)
-        assertEquals(DeckScreen.AttackDemo, vm.current)
-        assertTrue(shows("DEMO · SİMÜLASYON"))
-        assertTrue(shows("ÖRNEK VERİ"))
-        assertTrue(shows("Tekrar oynat"))
-        press(DeckKey.Esc)
-        assertEquals(DeckScreen.WifiDeauth, vm.current)
-        open(DeckScreen.WifiTwin)
-        press(DeckKey.Ok) // Başlat → DEMO
-        assertEquals(DeckScreen.AttackDemo, vm.current)
-        assertTrue(shows("ZİYARETÇİLER"))
-        assertTrue(shows("ÖRNEK VERİ"))
-    }
-
-    @Test
-    fun saldiriMenusundenAltMenuyeGidilir() {
-        open(DeckScreen.WifiAttacks)
-        assertTrue(shows("1/6"))
-        press(DeckKey.Ok) // Bağlantı Kesme
-        assertEquals(DeckScreen.WifiDeauth, vm.current)
-        open(DeckScreen.WifiAttacks)
-        repeat(4) { press(DeckKey.Down) } // Sahte İkiz
-        press(DeckKey.Ok)
-        assertEquals(DeckScreen.WifiTwin, vm.current)
     }
 
     @Test
@@ -546,9 +474,13 @@ class ScreenTest {
 
     @Test
     fun saatMenusuAyarVeBildirimEkranlariniAcar() {
+        // Telefon saati Android ayarından değişir
+        var opened: String? = null
+        vm.settingsOpener = { opened = it }
         open(DeckScreen.Clock)
         press(DeckKey.Down); press(DeckKey.Ok)
-        assertEquals(DeckScreen.ClockSet, vm.current)
+        assertEquals(android.provider.Settings.ACTION_DATE_SETTINGS, opened)
+        open(DeckScreen.ClockSet) // Flipper saati: Flipper merkezindeki cihaz ekranından açılır
         assertTrue(shows("Flipper bağlı değil"))
         open(DeckScreen.Clock)
         press(DeckKey.Down); press(DeckKey.Down); press(DeckKey.Ok)
@@ -572,7 +504,7 @@ class ScreenTest {
     @Test
     fun agGuvenligiMitmVeWifiMenusundenAcilir() {
         open(DeckScreen.WifiMenu)
-        repeat(6) { press(DeckKey.Down) }
+        repeat(2) { press(DeckKey.Down) }
         press(DeckKey.Ok)
         assertEquals(DeckScreen.NetGuard, vm.current)
         assertTrue(shows("ARP sahteciliği buradan görülemez"))
@@ -596,5 +528,109 @@ class ScreenTest {
         assertTrue(guard.connection(link, link.encode()).none { it.warn })
         val changed = guard.connection(link.copy(gateway = "192.168.1.66", dns = listOf("10.0.0.9")), link.encode())
         assertEquals(listOf("Ağ geçidi değişti", "DNS sunucusu değişti"), changed.filter { it.warn }.map { it.title })
+    }
+
+    // ───────────── Flipper merkezi ─────────────
+
+    private fun tap(text: String) {
+        rule.onAllNodesWithText(text)[0].performClick()
+        settle()
+    }
+
+    /** Bağlantı listesinin son satırı "Bağlanmadan araçlara göz at": yukarı ile başa sarılıp seçilir. */
+    private fun browseOffline() {
+        press(DeckKey.Up)
+        settle(400) // listState.animateScrollToItem bitsin
+        assertTrue(shows("Bağlanmadan araçlara göz at"))
+        press(DeckKey.Ok)
+    }
+
+    @Test
+    fun flipperKarosuBaglantiAsamasiniSonraAraclariAcar() {
+        open(DeckScreen.Home)
+        vm.homeIndex = 3
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.FlipperHub, vm.current)
+        assertTrue(shows("FLIPPER · BAĞLANTI"))
+        assertTrue(shows("1 İZİN"))
+        browseOffline()
+        for (tile in listOf("Ekran", "NFC", "125 kHz", "Sub-GHz", "Kızılötesi", "iButton", "USB", "GPIO", "WiFi Kartı", "Uygulama", "Dosyalar", "Cihaz")) {
+            assertTrue(tile, shows(tile, exact = true))
+        }
+        // Flipper isteyen karo bağlantı aşamasına döndürür
+        tap("NFC")
+        assertEquals(DeckScreen.FlipperHub, vm.current)
+        assertTrue(shows("FLIPPER · BAĞLANTI"))
+    }
+
+    @Test
+    fun flipperWifiKartiAraclariBaglantisizAcilir() {
+        open(DeckScreen.FlipperHub)
+        browseOffline()
+        tap("WiFi Kartı")
+        assertEquals(DeckScreen.FlipperWifi, vm.current)
+        press(DeckKey.Ok)
+        assertEquals(DeckScreen.Marauder, vm.current)
+        press(DeckKey.Esc)
+        assertEquals(DeckScreen.FlipperWifi, vm.current)
+    }
+
+    @Test
+    fun flipperKategoriMenuleriBagliDegilkenBaglantiyaYonlendirir() {
+        for (s in listOf(DeckScreen.FlipperNfc, DeckScreen.FlipperRfid, DeckScreen.FlipperRadio, DeckScreen.FlipperIButtonMenu, DeckScreen.FlipperUsb)) {
+            open(s)
+            assertTrue("$s", shows("BAĞLI DEĞİL"))
+            press(DeckKey.Ok)
+            assertEquals("$s", DeckScreen.FlipperManager, vm.current)
+        }
+    }
+
+    @Test
+    fun rfidMenusuYazmaVeGecmisEkranlariniAcar() {
+        open(DeckScreen.Rfid)
+        press(DeckKey.Down); press(DeckKey.Ok)
+        assertEquals(DeckScreen.NfcWrite, vm.current)
+        type("merhaba")
+        assertTrue(shows("merhaba"))
+        press(DeckKey.Backspace)
+        assertTrue(shows("merhab", exact = true))
+        open(DeckScreen.Rfid)
+        press(DeckKey.Down); press(DeckKey.Down); press(DeckKey.Ok)
+        assertEquals(DeckScreen.NfcHistory, vm.current)
+    }
+
+    @Test
+    fun nfcGecmisiKaydedilipGeriOkunur() {
+        val records = listOf(
+            com.komuta.merkezi.data.hardware.NfcRecord(5L, "04:AA", "NTAG", "a\tb"),
+            com.komuta.merkezi.data.hardware.NfcRecord(4L, "04:BB", "MIFARE Classic 1024B", null),
+        )
+        val codec = com.komuta.merkezi.data.hardware.NfcHistoryCodec
+        assertEquals(listOf(records[0].copy(ndef = "a b"), records[1]), codec.decode(codec.encode(records)))
+        assertTrue(codec.decode("bozuk satır").isEmpty())
+    }
+
+    @Test
+    fun flipperKayitDosyasiOkunurAlanlaraAyrilir() {
+        val sub = "Filetype: Flipper SubGhz Key File\nVersion: 1\nFrequency: 433920000\n" +
+            "Preset: FuriHalSubGhzPresetOok650Async\nProtocol: Princeton\nBit: 24\nKey: 00 00 00 00 00 95 D5 D4\n"
+        val fields = com.komuta.merkezi.data.flipper.FlipperKeyFile.describe(sub)
+        assertEquals("Frequency" to "433.92 MHz", fields[0])
+        assertEquals("Protocol" to "Princeton", fields[1])
+        assertTrue(fields.contains("Preset" to "Ook650"))
+        assertTrue(fields.none { it.first == "Filetype" })
+    }
+
+    @Test
+    fun yayinSeliVeKarmaBelirtisiBildirilir() {
+        fun ag(ssid: String, bssid: String) =
+            com.komuta.merkezi.data.hardware.WifiNetwork(ssid, bssid, -50, 2437, 6, "2.4 GHz", "AÇIK", 20, "")
+        val guard = com.komuta.merkezi.data.net.NetworkGuard
+        val normal = listOf(ag("Ev", "A4:11:22:33:44:55"), ag("Misafir", "A6:11:22:33:44:55"))
+        assertTrue(guard.airspace(normal).isEmpty())
+        val flood = (0 until 12).map { ag("Sahte$it", "02:00:00:00:00:%02X".format(it)) }
+        assertEquals(listOf("Yayın seli şüphesi"), guard.airspace(flood).map { it.title })
+        val karma = listOf("Kafe", "Otel", "Havaalani").map { ag(it, "A4:11:22:33:44:55") }
+        assertEquals(listOf("Tek vericiden 3 ağ adı"), guard.airspace(karma).map { it.title })
     }
 }

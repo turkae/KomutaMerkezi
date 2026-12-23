@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.komuta.merkezi.data.hardware.hex
 import com.komuta.merkezi.domain.DeckKey
-import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.ui.components.cyberdeck.KeyHint
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
 import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
@@ -89,7 +88,6 @@ fun RfidScreen() {
                     context.findActivity()?.let { c.nfc.enable(it) }
                 }
             }
-            DeckKey.Right -> deck.navigate(DeckScreen.FlipperNfcFiles)
             else -> {}
         }
     }
@@ -98,7 +96,7 @@ fun RfidScreen() {
         ScreenHeader("RFID / NFC", if (nfc.reading) "OKUYUCU AÇIK" else "KAPALI", Cd.Cyan)
         val tag = nfc.tag
         when {
-            !nfc.available -> Notice("Bu cihazda NFC donanımı yok. Flipper Zero RFID/NFC dosyaları için SAĞ ▶ tuşunu kullanın.", Cd.Red)
+            !nfc.available -> Notice("Bu cihazda NFC donanımı yok. Flipper ile okumak için ana menüdeki Flipper bölümünü kullanın.", Cd.Red)
             !nfc.enabled -> Notice("NFC KAPALI — OK ile NFC ayarlarını aç", Cd.Amber)
             tag == null -> {
                 NfcWaves(Modifier.fillMaxWidth().weight(1f))
@@ -120,7 +118,7 @@ fun RfidScreen() {
                 }
             }
         }
-        KeyHint("OK yeniden oku · SAĞ ▶ Flipper NFC/RFID dosyaları")
+        KeyHint("OK yeniden oku · ◀ geri")
     }
 }
 

@@ -56,16 +56,6 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Ana menü ızgarasında seçili kutucuk (ekranlar arası korunur). */
     var homeIndex by mutableIntStateOf(0)
 
-    /** "Henüz uygulanmadı / bilgi" ekranının konusu; ekran açılmadan önce [openPlanned] ile ayarlanır. */
-    var plannedTopic: PlannedTopic = PlannedTopic.Default
-        private set
-
-    /** DEMO (simülasyon) ekranının türü; ekran açılmadan önce [openDemo] ile ayarlanır. */
-    var demoKind: DemoKind = DemoKind.Deauth("Standart Bağlantı Kesme")
-        private set
-
-    fun openPlanned(topic: PlannedTopic) { plannedTopic = topic; navigate(DeckScreen.Planned) }
-
     /** IR ağacındaki seçim; ilgili ekran açılmadan önce ayarlanır. */
     var irType: com.komuta.merkezi.data.ir.IrDeviceType = com.komuta.merkezi.data.ir.IrDeviceType.Tv
         private set
@@ -78,7 +68,6 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
         irType = type; irFunction = function; navigate(DeckScreen.IrCommand)
     }
     fun openIrFile(path: String) { irFile = path; navigate(DeckScreen.IrSavedFile) }
-    fun openDemo(kind: DemoKind) { demoKind = kind; navigate(DeckScreen.AttackDemo) }
 
     private val _phase = MutableStateFlow(Phase.Locked)
     val phase: StateFlow<Phase> = _phase.asStateFlow()
@@ -385,15 +374,15 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     /** Flipper .ir / dosya gezgini ekranları (◀ ve ESC: önce görüntüleyici/üst dizin, sonra geri). */
     private val browserScreens = setOf(
         DeckScreen.Remote, DeckScreen.FlipperWifiFiles, DeckScreen.FlipperNfcFiles, DeckScreen.FlipperFiles, DeckScreen.FlipperApps,
-        DeckScreen.FlipperSubGhz, DeckScreen.FlipperIButton,
+        DeckScreen.FlipperSubGhz, DeckScreen.FlipperIButton, DeckScreen.FlipperRfidFiles, DeckScreen.FlipperBadUsb,
     )
 
     /** Sol yön tuşunun kendi anlamı olan ekranlar; diğerlerinde "<" geri gider. */
     private val leftConsumers = browserScreens + setOf(
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites,
         DeckScreen.InfraredSweep, DeckScreen.IrAc, DeckScreen.BluetoothScan, DeckScreen.BluetoothBonded,
-        DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.FlipperControl,
-        DeckScreen.FlipperGpio, DeckScreen.Devboard, DeckScreen.Marauder,
+        DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.FlipperHub,
+        DeckScreen.FlipperDevice, DeckScreen.FlipperGpio, DeckScreen.Devboard, DeckScreen.Marauder,
         DeckScreen.GameSnake, DeckScreen.GameCrossy, DeckScreen.GameSpace,
     )
 
@@ -475,7 +464,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
             "g" -> DeckScreen.Security
             "i" -> DeckScreen.Infrared
             "ş" -> DeckScreen.SystemMenu
-            "u" -> DeckScreen.FlipperManager
+            "u" -> DeckScreen.FlipperHub
             "r" -> DeckScreen.Remote
             "c" -> DeckScreen.Inspect
             "z" -> { toggleZoom(); return true }
@@ -491,6 +480,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
     private val hotkeyScreens = setOf(
         DeckScreen.Home, DeckScreen.Clock, DeckScreen.ClockFace, DeckScreen.Logs, DeckScreen.Hex, DeckScreen.Bluetooth,
         DeckScreen.BluetoothScan, DeckScreen.WifiMenu, DeckScreen.Rfid, DeckScreen.RfidRead, DeckScreen.SystemMenu, DeckScreen.Settings, DeckScreen.FlipperManager,
+        DeckScreen.FlipperHub,
         DeckScreen.WifiChannels, DeckScreen.Remote,
     )
 

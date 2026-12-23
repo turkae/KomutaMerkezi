@@ -140,36 +140,15 @@ class SettingsStore(context: Context) {
         prefs.edit().putStringSet("notify_hidden", next).apply()
     }
 
-    private val _controlFavorites = MutableStateFlow(prefs.getStringSet("control_favorites", emptySet())?.toSet() ?: emptySet())
-    /** Favori işaretlenmiş Flipper Kontrol Merkezi araçları (etiketleriyle). */
-    val controlFavorites: StateFlow<Set<String>> = _controlFavorites.asStateFlow()
-    fun toggleControlFavorite(label: String) {
-        val cur = _controlFavorites.value
-        val next = if (label in cur) cur - label else cur + label
-        _controlFavorites.value = next
-        prefs.edit().putStringSet("control_favorites", next).apply()
-    }
-
-    private val _controlRecents = MutableStateFlow(
-        prefs.getString("control_recents", "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
-    )
-    /** En son açılan Kontrol Merkezi araçları, en yeni önde; en fazla [CONTROL_RECENTS_LIMIT]. */
-    val controlRecents: StateFlow<List<String>> = _controlRecents.asStateFlow()
-    fun recordControlRecent(label: String) {
-        val next = (listOf(label) + _controlRecents.value.filter { it != label }).take(CONTROL_RECENTS_LIMIT)
-        _controlRecents.value = next
-        prefs.edit().putString("control_recents", next.joinToString("\n")).apply()
-    }
+    /** Kullanıcının güvenli saydığı ağın geçit/DNS bilgisi (Ağ Güvenlik Kontrolü). */
+    fun netBaseline(ssid: String): String? = prefs.getString("net_base:$ssid", null)
+    fun saveNetBaseline(ssid: String, value: String) = prefs.edit().putString("net_base:$ssid", value).apply()
 
     /**
      * Sıfırla: bu depodaki her şeyi varsayılana döndürür (görünüm, ses, favoriler, rekorlar, IR kayıtları,
      * klima seçimi, bildirim filtreleri). PIN/kilit, laboratuvar kapsamı, denetim kaydı, notlar ve hata
      * kayıtları ayrı depolardadır ve korunur. İzin ekranı tekrar açılmasın diye o işaret saklanır.
      */
-    /** Kullanıcının güvenli saydığı ağın geçit/DNS bilgisi (Ağ Güvenlik Kontrolü). */
-    fun netBaseline(ssid: String): String? = prefs.getString("net_base:$ssid", null)
-    fun saveNetBaseline(ssid: String, value: String) = prefs.edit().putString("net_base:$ssid", value).apply()
-
     fun resetAll() {
         val skipped = _permissionsSkipped.value
         prefs.edit().clear().putBoolean("perm_skipped", skipped).apply()
@@ -185,8 +164,6 @@ class SettingsStore(context: Context) {
         _lightMode.value = LightMode.Reactive
         _irFavorites.value = emptySet()
         _irLearned.value = emptyMap()
-        _controlFavorites.value = emptySet()
-        _controlRecents.value = emptyList()
         _reduceMotion.value = false
         _notifyContent.value = false
         _notifyOngoing.value = false
@@ -194,7 +171,6 @@ class SettingsStore(context: Context) {
     }
 
     companion object {
-        private const val CONTROL_RECENTS_LIMIT = 4
         private const val IR_LEARNED = "ir_learned:"
     }
 }

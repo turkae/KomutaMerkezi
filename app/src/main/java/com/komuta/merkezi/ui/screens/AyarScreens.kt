@@ -42,7 +42,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-/* AION Saat → Saati Ayarla, Bildirim Filtreleri ve Sistem → Ayarlar → WiFi Unut, Sıfırla. */
+/* Flipper saati, Bildirim Filtreleri ve Sistem → Ayarlar → WiFi Unut, Sıfırla. */
 
 private class Act(val label: String, val detail: String? = null, val enabled: Boolean = true, val run: () -> Unit)
 
@@ -83,7 +83,6 @@ fun ClockSetScreen() {
     val c = LocalContainer.current
     val deck = LocalDeck.current
     val feedback = LocalFeedback.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val connection by c.flipper.connection.collectAsState()
     val ready = connection.status == FlipperStatus.READY
@@ -109,11 +108,8 @@ fun ClockSetScreen() {
     } ?: if (ready) "Flipper saati okunuyor…" else "Flipper bağlı değil"
 
     ActScreen(
-        "SAATİ AYARLA",
+        "FLIPPER SAATİ",
         listOf(
-            Act("Telefon saat ayarları", "Android ▶") {
-                if (!open(context, Settings.ACTION_DATE_SETTINGS)) status = "HATA: ayar ekranı açılamadı"
-            },
             Act("Flipper saatini eşitle", "telefondan", ready) {
                 scope.launch {
                     try {
@@ -131,7 +127,7 @@ fun ClockSetScreen() {
             },
             Act("Geri") { deck.back() },
         ),
-        notice = "Telefon: ${format.format(now)}\n$flipperLine\nAndroid, uygulamaların telefon saatini değiştirmesine izin vermez; telefon saati sistem ayarından değişir.",
+        notice = "Telefon: ${format.format(now)}\n$flipperLine",
         status = status,
     )
 }

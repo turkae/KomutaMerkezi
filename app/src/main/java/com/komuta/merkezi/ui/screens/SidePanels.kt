@@ -101,7 +101,7 @@ fun LeftShortcutPanel() {
     }
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ShortcutButton(
-            "FLİPPER", Icons.Filled.Bluetooth, flipperColor, flipper.status == FlipperStatus.READY, Modifier.weight(1f),
+            "FLİPPER", com.komuta.merkezi.ui.components.cyberdeck.FlipperMark, flipperColor, flipper.status == FlipperStatus.READY, Modifier.weight(1f),
             sub = when (flipper.status) {
                 FlipperStatus.READY -> "BAĞLI"
                 FlipperStatus.DISCONNECTED -> "BAĞLI DEĞİL"
@@ -111,7 +111,7 @@ fun LeftShortcutPanel() {
         ) {
             if (enabled) {
                 feedback.button()
-                if (deck.current != DeckScreen.FlipperManager) deck.navigate(DeckScreen.FlipperManager)
+                if (deck.current != DeckScreen.FlipperHub) deck.navigate(DeckScreen.FlipperHub)
             }
         }
         ShortcutButton(
@@ -191,7 +191,7 @@ fun RightShortcutPanel() {
         ShortcutButton("HEX", Icons.Filled.Code, Cd.Cyan, top == DeckScreen.Hex, Modifier.weight(1f)) {
             if (enabled) open(DeckScreen.Hex)
         }
-        ShortcutButton("UYGULAMA", Icons.Filled.Apps, Cd.Amber, top == DeckScreen.Apps, Modifier.weight(1f), sub = "YANSIT") {
+        ShortcutButton("UYGULAMA", Icons.Filled.Apps, Cd.Amber, top == DeckScreen.Apps, Modifier.weight(1f), sub = "BAŞLAT") {
             if (enabled) open(DeckScreen.Apps)
         }
     }

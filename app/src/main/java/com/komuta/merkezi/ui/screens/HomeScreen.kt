@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Apps
@@ -42,13 +41,13 @@ import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Wifi
 import com.komuta.merkezi.domain.DeckKey
 import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.flipper.FlipperStatus
 import com.komuta.merkezi.ui.components.cyberdeck.BarMeter
+import com.komuta.merkezi.ui.components.cyberdeck.FlipperMark
 import com.komuta.merkezi.ui.components.cyberdeck.KeyHint
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
 import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
@@ -70,7 +69,7 @@ private val homeItems = listOf(
     HomeItem("Saat", Icons.Filled.AccessTime, DeckScreen.Clock),
     HomeItem("WiFi", Icons.Filled.Wifi, DeckScreen.WifiMenu),
     HomeItem("Bluetooth", Icons.Filled.Bluetooth, DeckScreen.Bluetooth),
-    HomeItem("Kumanda", Icons.Filled.SettingsRemote, DeckScreen.Remote),
+    HomeItem("Flipper", FlipperMark, DeckScreen.FlipperHub),
     HomeItem("Kızılötesi", Icons.Filled.Sensors, DeckScreen.Infrared),
     HomeItem("RFID", Icons.Filled.Nfc, DeckScreen.Rfid),
     HomeItem("Oyunlar", Icons.Filled.SportsEsports, DeckScreen.Games),
@@ -84,10 +83,7 @@ private val homeItems = listOf(
     HomeItem("Y. Başlat", Icons.Filled.PowerSettingsNew, null),
 )
 
-/** Izgaranın altındaki geniş "Flipper araçları" düğmesinin seçim sırası. */
-private val flipperBar = homeItems.size
-
-/** Ana menü ızgarası (5x3) ve altında Flipper araç merkezi düğmesi. */
+/** Ana menü ızgarası (5x3): yalnız genel araçlar; Flipper'a dair her şey Flipper karosunun içindedir. */
 @Composable
 fun HomeScreen() {
     val deck = LocalDeck.current
@@ -99,16 +95,15 @@ fun HomeScreen() {
 
     fun activate(i: Int) {
         deck.homeIndex = i
-        if (i == flipperBar) { deck.navigate(DeckScreen.FlipperControl); return }
         val item = homeItems[i]
-        if (item.target == null) deck.shutdown() else deck.navigate(item.target)
+        if (item.target == null) deck.reboot() else deck.navigate(item.target)
     }
 
     OnDeckKey { key ->
         when (key) {
-            DeckKey.Up -> deck.homeIndex = deck.homeIndex.let { if (it == flipperBar) 12 else if (it < 5) flipperBar else it - 5 }
-            DeckKey.Down -> deck.homeIndex = deck.homeIndex.let { if (it == flipperBar) 2 else if (it >= 10) flipperBar else it + 5 }
-            DeckKey.Left, DeckKey.Right -> deck.homeIndex = moveSelection(key, deck.homeIndex, homeItems.size + 1)
+            DeckKey.Up -> deck.homeIndex = (deck.homeIndex - 5 + homeItems.size) % homeItems.size
+            DeckKey.Down -> deck.homeIndex = (deck.homeIndex + 5) % homeItems.size
+            DeckKey.Left, DeckKey.Right -> deck.homeIndex = moveSelection(key, deck.homeIndex, homeItems.size)
             DeckKey.Ok, DeckKey.Enter -> activate(deck.homeIndex)
             else -> {}
         }
@@ -136,10 +131,7 @@ fun HomeScreen() {
                 else -> "WiFi: BAĞLI DEĞİL"
             }
             Text(wifiText, style = hudText(9, Cd.Text, FontWeight.SemiBold), maxLines = 1)
-            Text(
-                if (flipper.status == FlipperStatus.READY) "FLIPPER ●" else "FLIPPER ○",
-                style = hudText(10, if (flipper.status == FlipperStatus.READY) Cd.Green else Cd.TextDim, mono = true),
-            )
+            Text("PİL ${stats?.let { "%${it.batteryPercent}" } ?: "—"}", style = hudText(10, Cd.Cyan, mono = true))
         }
         for (row in 0 until 3) {
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -158,35 +150,25 @@ fun HomeScreen() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(item.icon, null, tint = Cd.Amber, modifier = Modifier.size(22.dp))
-                        Text(item.label, style = hudText(9, Cd.Text), textAlign = TextAlign.Center, maxLines = 1)
+                        Icon(item.icon, null, tint = Cd.Amber, modifier = Modifier.size(if (item.target == DeckScreen.FlipperHub) 26.dp else 22.dp))
+                        // Flipper karosunda bağlantı durumu: yeşil nokta = bağlı
+                        val linked = item.target == DeckScreen.FlipperHub && flipper.status == FlipperStatus.READY
+                        Text(if (linked) "Flipper ●" else item.label, style = hudText(9, if (linked) Cd.Green else Cd.Text), textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
             }
         }
-        val barSelected = deck.homeIndex == flipperBar
-        Box(
-            Modifier.fillMaxWidth().height(34.dp)
-                .background(if (barSelected) th.accent2.copy(alpha = 0.28f) else Color(0xE6140D02))
-                .border(if (barSelected) 1.8.dp else 1.2.dp, if (barSelected) th.accent2 else Cd.Amber)
-                .clickable(src, null) { feedback.dial(); activate(flipperBar) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("🐬  FLIPPER ARAÇ MERKEZİ", style = hudText(12, Cd.Amber, FontWeight.Bold), maxLines = 1)
-        }
-        KeyHint("${deck.homeIndex + 1}/${homeItems.size + 1}  ·  ▲▼◀▶ seç  ·  OK aç  ·  TEMA: ${th.label}")
+        KeyHint("${deck.homeIndex + 1}/${homeItems.size}  ·  ▲▼◀▶ seç  ·  OK aç  ·  TEMA: ${th.label}")
     }
     }
 }
 
-/** Saat / Sistem: canlı tarih-saat, işlemci/RAM/pil, Android + Flipper özeti. */
+/** Saat / Sistem: canlı tarih-saat, işlemci/RAM/pil ve bildirimler. */
 @Composable
 fun ClockScreen() {
     val deck = LocalDeck.current
     val c = LocalContainer.current
     val stats by deck.stats.collectAsState()
-    val flipper by c.flipper.connection.collectAsState()
-    val info by c.flipper.info.collectAsState()
     val now by produceState(Date()) { while (true) { value = Date(); delay(250) } }
     val tr = Locale("tr", "TR")
     val hm = SimpleDateFormat("HH:mm", tr).format(now)
@@ -216,16 +198,6 @@ fun ClockScreen() {
             MonoLine("PİL %${s?.batteryPercent ?: 0} ${if (s?.charging == true) "ŞARJ" else ""}  ${"%.1f".format(s?.batteryTempC ?: 0f)}°C  ${"%.2f".format(s?.batteryVoltageV ?: 0f)}V", Cd.Text, 9)
         }
         NotificationBox()
-        Column(
-            Modifier.fillMaxWidth().border(0.8.dp, Cd.Amber.copy(alpha = 0.5f)).padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            if (flipper.status == FlipperStatus.READY) {
-                MonoLine("FLIPPER ${flipper.deviceName ?: ""}  PİL ${info?.batteryPercent?.let { "%$it" } ?: "—"}  FW ${info?.firmwareVersion ?: "—"}", Cd.Green, 9)
-            } else {
-                MonoLine("FLIPPER BAĞLI DEĞİL · Sistem'den bağlanın", Cd.TextDim, 9)
-            }
-        }
     }
     }
 }

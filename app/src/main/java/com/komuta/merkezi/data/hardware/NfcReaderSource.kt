@@ -2,6 +2,7 @@ package com.komuta.merkezi.data.hardware
 
 import android.app.Activity
 import android.content.Context
+import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
 import android.nfc.Tag
@@ -9,6 +10,7 @@ import android.nfc.tech.IsoDep
 import android.nfc.tech.MifareClassic
 import android.nfc.tech.MifareUltralight
 import android.nfc.tech.Ndef
+import android.nfc.tech.NdefFormatable
 import android.nfc.tech.NfcA
 import com.komuta.merkezi.data.log.LogBus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,13 +35,71 @@ data class NfcState(
     val reading: Boolean = false,
     val tag: NfcTagInfo? = null,
     val message: String? = null,
+    /** Yazma modu açık: sıradaki etikete yazılacak. */
+    val writeArmed: Boolean = false,
+    /** Son yazma sonucu; "HATA" ile başlıyorsa başarısız. */
+    val writeResult: String? = null,
 )
+
+/** Telefonla okunan bir etiketin geçmiş kaydı. */
+data class NfcRecord(val timeMs: Long, val uid: String, val type: String, val ndef: String?)
 
 /** Android NfcAdapter okuyucu modu ile gerçek kart / etiket okuma. */
 class NfcReaderSource(private val context: Context, private val log: LogBus) {
     private val adapter: NfcAdapter? = NfcAdapter.getDefaultAdapter(context)
     private val _state = MutableStateFlow(NfcState(adapter != null, adapter?.isEnabled == true))
     val state: StateFlow<NfcState> = _state.asStateFlow()
+
+    private val prefs = context.getSharedPreferences("komuta_nfc", Context.MODE_PRIVATE)
+    private val _history = MutableStateFlow(NfcHistoryCodec.decode(prefs.getString(HISTORY_KEY, "").orEmpty()))
+    /** Okunan etiketler, en yeni önde. Yalnız bu telefonda saklanır. */
+    val history: StateFlow<List<NfcRecord>> = _history.asStateFlow()
+
+    @Volatile private var pendingWrite: NdefMessage? = null
+
+    /** Sıradaki etikete [message] yazılır (bir kez). Okuyucu modu açık olmalıdır. */
+    fun armWrite(message: NdefMessage) {
+        pendingWrite = message
+        _state.value = _state.value.copy(writeArmed = true, writeResult = null)
+    }
+
+    fun cancelWrite() {
+        pendingWrite = null
+        _state.value = _state.value.copy(writeArmed = false, writeResult = null)
+    }
+
+    fun clearHistory() {
+        _history.value = emptyList()
+        prefs.edit().remove(HISTORY_KEY).apply()
+    }
+
+    private fun remember(info: NfcTagInfo) {
+        val next = (listOf(NfcRecord(info.timeMs, info.uid, info.type, info.ndef)) + _history.value.filter { it.uid != info.uid }).take(HISTORY_LIMIT)
+        _history.value = next
+        prefs.edit().putString(HISTORY_KEY, NfcHistoryCodec.encode(next)).apply()
+    }
+
+    /** Boş ya da yazılabilir NDEF etiketine yazar ve geri okuyarak doğrular. */
+    private fun write(tag: Tag, message: NdefMessage): String {
+        val ndef = Ndef.get(tag)
+        if (ndef != null) {
+            ndef.use {
+                it.connect()
+                if (!it.isWritable) return "HATA: etiket salt okunur"
+                if (message.byteArrayLength > it.maxSize) return "HATA: içerik sığmıyor (${message.byteArrayLength}/${it.maxSize} B)"
+                it.writeNdefMessage(message)
+                val back = it.ndefMessage?.toByteArray()
+                return if (back != null && back.contentEquals(message.toByteArray())) "Yazıldı ve doğrulandı (${message.byteArrayLength} B)"
+                else "HATA: geri okuma yazılanla uyuşmuyor"
+            }
+        }
+        val blank = NdefFormatable.get(tag) ?: return "HATA: bu etiket NDEF desteklemiyor"
+        blank.use {
+            it.connect()
+            it.format(message)
+        }
+        return "Etiket biçimlendirildi ve yazıldı (${message.byteArrayLength} B)"
+    }
 
     fun refresh() {
         _state.value = _state.value.copy(available = adapter != null, enabled = adapter?.isEnabled == true)
@@ -76,6 +136,17 @@ class NfcReaderSource(private val context: Context, private val log: LogBus) {
     }
 
     private fun onTag(tag: Tag) {
+        pendingWrite?.let { message ->
+            val result = try {
+                write(tag, message)
+            } catch (e: Exception) {
+                "HATA: ${e.message ?: "etiket erken uzaklaştı"}"
+            }
+            pendingWrite = null
+            _state.value = _state.value.copy(writeArmed = false, writeResult = result)
+            if (result.startsWith("HATA")) log.warn("NFC", result) else log.ok("NFC", result)
+            return
+        }
         val uid = tag.id.hex(":")
         val techs = tag.techList.map { it.substringAfterLast('.') }
         var atqa: String? = null
@@ -146,6 +217,7 @@ class NfcReaderSource(private val context: Context, private val log: LogBus) {
 
         val info = NfcTagInfo(uid, techs, type, atqa, sak, ndefText, dump, note, System.currentTimeMillis())
         _state.value = _state.value.copy(tag = info, message = null)
+        remember(info)
         log.ok("NFC", "Kart okundu UID=$uid ($type)")
     }
 
@@ -166,6 +238,23 @@ class NfcReaderSource(private val context: Context, private val log: LogBus) {
         }
     }
 }
+
+/** Geçmiş kayıtlarının satır biçimi: zaman, UID, tür, NDEF (sekme ile ayrık). */
+internal object NfcHistoryCodec {
+    private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+
+    fun encode(records: List<NfcRecord>): String =
+        records.joinToString("\n") { "${it.timeMs}\t${clean(it.uid)}\t${clean(it.type)}\t${clean(it.ndef.orEmpty())}" }
+
+    fun decode(text: String): List<NfcRecord> = text.lineSequence().mapNotNull { line ->
+        val p = line.split('\t')
+        val time = p.getOrNull(0)?.toLongOrNull()
+        if (p.size != 4 || time == null) null else NfcRecord(time, p[1], p[2], p[3].ifEmpty { null })
+    }.toList()
+}
+
+private const val HISTORY_KEY = "history"
+private const val HISTORY_LIMIT = 30
 
 fun ByteArray.hex(sep: String = " "): String = joinToString(sep) { "%02X".format(it) }
 

@@ -192,6 +192,29 @@ class FlipperClientTest {
     }
 
     @Test
+    fun nfcVeRfidTaklidiDogruUygulamayaDosyaYukler() = runBlocking {
+        connectReady()
+        client.openNfcEmulate("/ext/nfc/kart.nfc")
+        assertEquals("NFC", FakeFlipper.appOpen)
+        assertEquals("/ext/nfc/kart.nfc", FakeFlipper.loadedFile)
+        // İkinci taklit öncekini kapatıp yenisini açar
+        client.openRfidEmulate("/ext/lfrfid/etiket.rfid")
+        assertEquals("125 kHz RFID", FakeFlipper.appOpen)
+        assertEquals("/ext/lfrfid/etiket.rfid", FakeFlipper.loadedFile)
+        client.exitApp()
+        assertEquals(null, FakeFlipper.appOpen)
+    }
+
+    @Test
+    fun dosyaSilinirOlmayanDosyaHataVerir() = runBlocking {
+        connectReady()
+        client.delete("/ext/nfc/eski.nfc")
+        assertEquals(listOf("/ext/nfc/eski.nfc"), FakeFlipper.deleted.toList())
+        val e = try { client.delete("/ext/nfc/eski.nfc"); null } catch (e: FlipperRpcException) { e }
+        assertEquals(7, e?.status)
+    }
+
+    @Test
     fun gpioCikisPiniYazarGirisPiniOkur() = runBlocking {
         connectReady()
         val pin = FlipperRpc.GpioPin.PA7

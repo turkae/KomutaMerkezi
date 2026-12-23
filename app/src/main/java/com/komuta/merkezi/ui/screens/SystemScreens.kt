@@ -60,7 +60,6 @@ fun SystemMenuScreen() {
     val deck = LocalDeck.current
     var selected by remember { mutableIntStateOf(0) }
     val items = listOf(
-        MenuEntry("Flipper Zero Yöneticisi"),
         MenuEntry("Ayarlar"),
         MenuEntry("Terminal"),
         MenuEntry("Cihaz İnceleme"),
@@ -68,21 +67,20 @@ fun SystemMenuScreen() {
         MenuEntry("İzin Yöneticisi"),
         MenuEntry("Hata Raporu"),
         MenuEntry("Yeniden Başlat"),
-        MenuEntry("Güç Kapat (Y. Başlat)"),
+        MenuEntry("Güç Kapat"),
         MenuEntry("Kasayı Kilitle / Kapat"),
         MenuEntry("Ana Menü"),
     )
     fun activate(i: Int) = when (i) {
-        0 -> deck.navigate(DeckScreen.FlipperManager)
-        1 -> deck.navigate(DeckScreen.Settings)
-        2 -> deck.navigate(DeckScreen.Terminal)
-        3 -> deck.navigate(DeckScreen.Inspect)
-        4 -> deck.navigate(DeckScreen.Security)
-        5 -> deck.showPermissions()
-        6 -> deck.navigate(DeckScreen.Errors)
-        7 -> deck.reboot()
-        8 -> deck.shutdown()
-        9 -> deck.lockCase()
+        0 -> deck.navigate(DeckScreen.Settings)
+        1 -> deck.navigate(DeckScreen.Terminal)
+        2 -> deck.navigate(DeckScreen.Inspect)
+        3 -> deck.navigate(DeckScreen.Security)
+        4 -> deck.showPermissions()
+        5 -> deck.navigate(DeckScreen.Errors)
+        6 -> deck.reboot()
+        7 -> deck.shutdown()
+        8 -> deck.lockCase()
         else -> deck.home()
     }
     OnDeckKey { key ->

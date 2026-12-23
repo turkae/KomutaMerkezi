@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.komuta.merkezi.data.net.NetworkGuard
 import com.komuta.merkezi.domain.DeckKey
+import com.komuta.merkezi.domain.DeckScreen
 import com.komuta.merkezi.ui.components.cyberdeck.KeyHint
 import com.komuta.merkezi.ui.components.cyberdeck.LocalContainer
 import com.komuta.merkezi.ui.components.cyberdeck.LocalDeck
@@ -31,7 +32,7 @@ import com.komuta.merkezi.ui.components.cyberdeck.moveSelection
 import com.komuta.merkezi.ui.theme.Cd
 import kotlinx.coroutines.delay
 
-/** Sahte ikiz ve araya girme belirtileri için telefonun kendisiyle yapılan pasif kontrol. */
+/** Sahte ikiz, yayın seli, karma ve araya girme belirtileri için telefonun kendisiyle yapılan pasif kontrol. */
 @Composable
 fun NetGuardScreen() {
     val c = LocalContainer.current
@@ -52,10 +53,13 @@ fun NetGuardScreen() {
     // Ağ adı okunamıyorsa referans tutulmaz: farklı ağlar karışmasın
     val ssid = link?.ssid
     val baseline = remember(ssid, baselineVersion) { ssid?.let { c.settings.netBaseline(it) } }
-    val findings = NetworkGuard.connection(link, baseline) + NetworkGuard.evilTwin(scan.networks)
+    val findings = (NetworkGuard.connection(link, baseline) + NetworkGuard.evilTwin(scan.networks) + NetworkGuard.airspace(scan.networks))
+        .sortedByDescending { it.warn }
     val actions = listOf(
         MenuEntry(if (granted) "Yeniden tara" else "WiFi izni ver", if (granted) "${scan.networks.size} ağ" else "ağlar taranamıyor"),
         MenuEntry("Bu ağı güvenli say", ssid ?: "ad okunamıyor", enabled = ssid != null),
+        // Deauth çerçeveleri telefonun WiFi'siyle görülemez; izleme kipindeki ESP32 gerekir
+        MenuEntry("Deauth / Pineapple algılama", "Marauder ▶"),
         MenuEntry("Geri"),
     )
     val items = actions + findings.map { MenuEntry((if (it.warn) "⚠ " else "") + it.title, it.detail) }
@@ -67,7 +71,8 @@ fun NetGuardScreen() {
             1 -> link?.let { l ->
                 l.ssid?.let { c.settings.saveNetBaseline(it, l.encode()); baselineVersion++; feedback.confirm() }
             }
-            2 -> deck.back()
+            2 -> deck.navigate(DeckScreen.Marauder)
+            3 -> deck.back()
         }
     }
     OnDeckKey { key ->
@@ -78,7 +83,7 @@ fun NetGuardScreen() {
         }
     }
     Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ScreenHeader("AĞ GÜVENLİK KONTROLÜ", "${sel + 1}/${items.size}")
+        ScreenHeader("SALDIRI TESPİTİ", "${sel + 1}/${items.size}")
         Notice(
             "Uyarılar kanıt değildir. Android, ağ geçidinin MAC adresini vermez: ARP sahteciliği buradan görülemez.",
             if (findings.any { it.warn }) Cd.Amber else Cd.Cyan,

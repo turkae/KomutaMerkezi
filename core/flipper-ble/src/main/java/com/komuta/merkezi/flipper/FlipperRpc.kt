@@ -107,6 +107,7 @@ object FlipperRpc {
     const val F_STORAGE_LIST_REQUEST = 7
     const val F_STORAGE_READ_REQUEST = 9
     const val F_STORAGE_WRITE_REQUEST = 11
+    const val F_STORAGE_DELETE_REQUEST = 12
     const val F_APP_START_REQUEST = 16
     const val F_GUI_START_STREAM = 20
     const val F_GUI_STOP_STREAM = 21
@@ -114,6 +115,7 @@ object FlipperRpc {
     const val F_GUI_INPUT_REQUEST = 23
     const val F_STORAGE_STAT_REQUEST = 24
     const val F_STORAGE_INFO_REQUEST = 28
+    const val F_REBOOT_REQUEST = 31
     const val F_DEVICE_INFO_REQUEST = 32
     const val F_GET_DATETIME_REQUEST = 35
     const val F_GET_DATETIME_RESPONSE = 36

@@ -56,6 +56,7 @@ object FakeFlipper {
     val pinValue = java.util.Collections.synchronizedMap(HashMap<Int, Boolean>())
     @Volatile var otgMode = false
     val written = java.util.Collections.synchronizedMap(HashMap<String, ByteArray>())
+    val deleted = java.util.Collections.synchronizedList(ArrayList<String>())
     private val partial = HashMap<Int, ByteArray>()
     @Volatile var writeFrames = 0
     private var assembler = FrameAssembler()
@@ -66,7 +67,7 @@ object FakeFlipper {
         mtu = 247; connectCount = 0; budget = BUFFER; violations = 0; txCccd = null; flowCccd = null
         muteConnections = 0; dropOnFirstRequest = false; appOpen = null; rpcApp = false; loadedFile = null
         backsNeeded = 0; streaming = false; listFrames = 2; listFrameDelayMs = 0; buttons.clear()
-        subghzSent.clear(); pinMode.clear(); pinValue.clear(); otgMode = false; written.clear(); partial.clear(); writeFrames = 0
+        subghzSent.clear(); pinMode.clear(); pinValue.clear(); otgMode = false; written.clear(); deleted.clear(); partial.clear(); writeFrames = 0
         assembler = FrameAssembler()
         service = BluetoothGattService(FlipperUuids.SERIAL_SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
         rx = BluetoothGattCharacteristic(
@@ -204,6 +205,7 @@ object FakeFlipper {
                 ok()
             }
             FlipperRpc.F_GPIO_SET_INPUT_PULL -> ok()
+            FlipperRpc.F_STORAGE_DELETE_REQUEST -> if (str(1) in deleted) err(7) else { deleted += str(1); ok() }
             FlipperRpc.F_GET_DATETIME_REQUEST -> {
                 val dt = ProtoWriter().apply { uint(1, 13); uint(2, 5); uint(3, 9); uint(4, 23); uint(5, 12); uint(6, 2026); uint(7, 3) }.toByteArray()
                 listOf(frame(id, FlipperRpc.F_GET_DATETIME_RESPONSE, ProtoWriter().apply { bytes(1, dt) }.toByteArray()))

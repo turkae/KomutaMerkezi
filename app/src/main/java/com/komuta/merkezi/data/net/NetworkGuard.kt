@@ -40,6 +40,29 @@ object NetworkGuard {
             }
         }.sortedByDescending { it.warn }
 
+    /** MAC'in "yerel yönetilen" biti: üretici atamalı değil, yazılımın seçtiği adres. */
+    private fun locallyAdministered(bssid: String): Boolean =
+        bssid.take(2).toIntOrNull(16)?.let { it and 0x02 != 0 } ?: false
+
+    /**
+     * Yayın (beacon) seli ve karma/Pineapple belirtileri. Ağ tabanlı (mesh) ve çok adlı kurumsal
+     * erişim noktaları da benzer görünebilir; bu yüzden bulgu yalnız uyarıdır.
+     */
+    fun airspace(networks: List<WifiNetwork>): List<Finding> {
+        val out = ArrayList<Finding>()
+        val named = networks.filter { it.ssid.isNotBlank() && !it.ssid.startsWith("<") }
+        val forged = named.filter { locallyAdministered(it.bssid) }.map { it.ssid }.distinct().size
+        if (forged >= FLOOD_LIMIT) out += Finding(true, "Yayın seli şüphesi", "$forged ağ adı yazılım MAC'li")
+        named.groupBy { it.bssid.uppercase() }.forEach { (bssid, list) ->
+            val names = list.map { it.ssid }.distinct()
+            if (names.size >= MULTI_SSID_LIMIT) out += Finding(true, "Tek vericiden ${names.size} ağ adı", bssid)
+        }
+        return out
+    }
+
+    private const val FLOOD_LIMIT = 12
+    private const val MULTI_SSID_LIMIT = 3
+
     /** [baseline]: bu ağ için kullanıcının güvenli saydığı [Link.encode] değeri. */
     fun connection(link: Link?, baseline: String?): List<Finding> {
         if (link == null) return listOf(Finding(false, "WiFi bağlantısı yok"))

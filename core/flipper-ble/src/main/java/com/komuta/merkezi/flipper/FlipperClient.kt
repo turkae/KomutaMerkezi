@@ -1211,14 +1211,13 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
     }
 
     /**
-     * Infrared uygulamasını uzaktan kumanda modunda açıp bir .ir dosyasını yükler.
-     * Flipper yalnızca boştaki uygulamaya dosya yükler (ikinci yükleme yanıtsız kalır), bu yüzden
-     * açık olan önce kapatılır.
+     * Bir Flipper uygulamasını RPC (uzaktan kumanda) modunda açıp dosya yükler. Flipper yalnız boştaki
+     * uygulamaya dosya yükler (ikinci yükleme yanıtsız kalır), bu yüzden açık olan önce kapatılır.
      */
-    suspend fun openInfraredRemote(path: String) {
+    private suspend fun openRpcApp(app: String, path: String) {
         exitApp()
         delay(300)
-        startApp("Infrared", "RPC")
+        startApp(app, "RPC")
         var last: Exception? = null
         repeat(6) {
             delay(if (it == 0) 500 else 400)
@@ -1234,8 +1233,11 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
             }
         }
         exitApp()
-        throw last ?: IllegalStateException("Infrared uygulaması açılamadı")
+        throw last ?: IllegalStateException("$app uygulaması açılamadı")
     }
+
+    /** Infrared uygulamasını uzaktan kumanda modunda açıp bir .ir dosyasını yükler. */
+    suspend fun openInfraredRemote(path: String) = openRpcApp(APP_INFRARED, path)
 
     /** Yüklü uzaktan kumandada adı verilen düğmeyi gönderir (basma + bırakma). */
     suspend fun pressInfraredButton(name: String) {
@@ -1248,51 +1250,35 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
      * Sub-GHz uygulamasını uzaktan kumanda modunda açıp bir .sub dosyasını yükler. Resmi yazılımda
      * her .sub dosyası tek bir sinyal taşır (IR gibi adlı alt düğmeler yok): [sendSubGhz] ile gönderilir.
      */
-    suspend fun openSubGhzRemote(path: String) {
-        exitApp()
-        delay(300)
-        startApp("Sub-GHz", "RPC")
-        var last: Exception? = null
-        repeat(6) {
-            delay(if (it == 0) 500 else 400)
-            try {
-                call(FlipperRpc.F_APP_LOAD_FILE_REQUEST, FlipperRpc.loadFileBody(path))
-                return
-            } catch (e: FlipperRpcException) {
-                last = e
-                if (e.status != 21) { exitApp(); throw e }
-            }
-        }
-        exitApp()
-        throw last ?: IllegalStateException("Sub-GHz uygulaması açılamadı")
-    }
+    suspend fun openSubGhzRemote(path: String) = openRpcApp(APP_SUBGHZ, path)
 
     /** Yüklü Sub-GHz sinyalini bir kez gönderir (verici başlat + durdur, tek RPC isteğinde). */
     suspend fun sendSubGhz() {
         call(FlipperRpc.F_APP_BUTTON_PRESS_RELEASE_REQUEST, FlipperRpc.buttonPressBody(""), 6000)
     }
 
-    /**
-     * iButton uygulamasını uzaktan kumanda modunda açıp bir .ibtn dosyasını yükler. Resmi yazılımda dosya
-     * yüklenir yüklenmez taklit (emülasyon) başlar; durdurmak için [exitApp] çağrılır.
+    /*
+     * Kart/anahtar taklidi: resmi yazılımda iButton, NFC ve 125 kHz RFID uygulamaları RPC modunda dosya
+     * yüklenir yüklenmez taklide başlar; durdurmak için [exitApp] çağrılır.
      */
-    suspend fun openIButtonEmulate(path: String) {
-        exitApp()
-        delay(300)
-        startApp("iButton", "RPC")
-        var last: Exception? = null
-        repeat(6) {
-            delay(if (it == 0) 500 else 400)
-            try {
-                call(FlipperRpc.F_APP_LOAD_FILE_REQUEST, FlipperRpc.loadFileBody(path))
-                return
-            } catch (e: FlipperRpcException) {
-                last = e
-                if (e.status != 21) { exitApp(); throw e }
-            }
-        }
-        exitApp()
-        throw last ?: IllegalStateException("iButton uygulaması açılamadı")
+
+    suspend fun openIButtonEmulate(path: String) = openRpcApp(APP_IBUTTON, path)
+
+    suspend fun openNfcEmulate(path: String) = openRpcApp(APP_NFC, path)
+
+    suspend fun openRfidEmulate(path: String) = openRpcApp(APP_RFID, path)
+
+    // ---- Depolama ve sistem ---------------------------------------------------------------------
+
+    /** SD karttaki bir dosyayı (ya da boş dizini) siler. */
+    suspend fun delete(path: String) {
+        call(FlipperRpc.F_STORAGE_DELETE_REQUEST, FlipperRpc.pathBody(path))
+    }
+
+    /** Flipper'ı yeniden başlatır. Cihaz yanıt vermeden kapanır; bağlantının kopması beklenen sonuçtur. */
+    suspend fun reboot() {
+        if (!isReady) throw IllegalStateException("Flipper bağlı değil")
+        runCatching { call(FlipperRpc.F_REBOOT_REQUEST, timeoutMs = 1500) }
     }
 
     // ---- GPIO (genişletme pinleri) --------------------------------------------------------------
@@ -1327,13 +1313,22 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         call(FlipperRpc.F_GPIO_SET_OTG_MODE, FlipperRpc.gpioSetOtgModeBody(on))
     }
 
-    private companion object {
-        const val DEFAULT_BUFFER = 1024
-        const val MAX_CHUNK = 486
-        const val MAX_RETRY = 3
-        const val MAX_READY_RETRY = 2
-        const val MAX_READ_BYTES = 256 * 1024L
-        const val MAX_WRITE_BYTES = 96 * 1024
+    companion object {
+        /** Flipper yükleyicisinin tanıdığı uygulama adları (firmware application.fam `name`). */
+        const val APP_INFRARED = "Infrared"
+        const val APP_SUBGHZ = "Sub-GHz"
+        const val APP_IBUTTON = "iButton"
+        const val APP_NFC = "NFC"
+        const val APP_RFID = "125 kHz RFID"
+        const val APP_BADUSB = "Bad USB"
+        const val APP_U2F = "U2F"
+
+        private const val DEFAULT_BUFFER = 1024
+        private const val MAX_CHUNK = 486
+        private const val MAX_RETRY = 3
+        private const val MAX_READY_RETRY = 2
+        private const val MAX_READ_BYTES = 256 * 1024L
+        private const val MAX_WRITE_BYTES = 96 * 1024
         private const val WRITE_CHUNK = 512
     }
 }
