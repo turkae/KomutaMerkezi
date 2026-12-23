@@ -169,7 +169,7 @@ class ScreenTest {
             DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.Bluetooth,
             DeckScreen.Terminal, // yazı girişi odaktayken ◀ klavyeye aittir
             DeckScreen.FlipperGpio, // ◀ pin modunu değiştirir (GİRİŞ/ÇIKIŞ), geri gitmez
-            DeckScreen.Marauder, // ◀▶ sekme değiştirir; ilk sekmede ◀ geri döner
+            DeckScreen.Marauder, DeckScreen.FlipperAttackTools, // ◀▶ sekme değiştirir; ilk sekmede ◀ geri döner
             DeckScreen.GameSnake, DeckScreen.GameCrossy, DeckScreen.GameSpace, // ◀ oyunda yön/hareket
         )
         for (s in DeckScreen.entries - own) {
@@ -577,7 +577,7 @@ class ScreenTest {
         assertTrue(shows("FLIPPER · BAĞLANTI"))
         assertTrue(shows("1 İZİN"))
         browseOffline()
-        for (tile in listOf("Ekran", "NFC", "125 kHz", "Sub-GHz", "Kızılötesi", "iButton", "USB", "GPIO", "WiFi Kartı", "Uygulama", "Dosyalar", "Cihaz")) {
+        for (tile in listOf("Ekran", "NFC", "125 kHz", "Sub-GHz", "Kızılötesi", "iButton", "USB", "GPIO", "WiFi Kartı", "Saldırı Araçları", "Uygulama", "Dosyalar", "Cihaz")) {
             assertTrue(tile, shows(tile, exact = true))
         }
         // Flipper isteyen karo bağlantı aşamasına döndürür
@@ -596,6 +596,18 @@ class ScreenTest {
         assertEquals(DeckScreen.Marauder, vm.current)
         press(DeckKey.Esc)
         assertEquals(DeckScreen.FlipperWifi, vm.current)
+    }
+
+    @Test
+    fun saldiriAraclariKarosuDogrudanAraclarSekmesineAcilir() {
+        open(DeckScreen.FlipperHub)
+        browseOffline()
+        tap("Saldırı Araçları")
+        assertEquals(DeckScreen.FlipperAttackTools, vm.current)
+        assertTrue(shows("KURULUM"))
+        assertTrue(shows("ARAÇLAR"))
+        press(DeckKey.Esc)
+        assertEquals(DeckScreen.FlipperHub, vm.current)
     }
 
     @Test

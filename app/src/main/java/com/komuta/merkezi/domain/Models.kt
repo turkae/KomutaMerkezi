@@ -83,6 +83,7 @@ enum class DeckScreen(val title: String) {
     FlipperGpio("PİNLER (FLIPPER)"),
     Devboard("WiFi GELİŞTİRME KARTI"),
     Marauder("MARAUDER"),
+    FlipperAttackTools("SALDIRI ARAÇLARI"),
     Terminal("TERMİNAL"),
     Inspect("CİHAZ İNCELEME"),
     Logs("SİSTEM GÜNLÜĞÜ"),

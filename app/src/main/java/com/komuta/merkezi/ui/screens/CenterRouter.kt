@@ -71,6 +71,8 @@ fun CenterRouter(screen: DeckScreen) {
             DeckScreen.FlipperGpio -> FlipperGpioScreen()
             DeckScreen.Devboard -> DevboardScreen()
             DeckScreen.Marauder -> MarauderScreen()
+            // Saldırı/keşif araçları doğrudan ARAÇLAR sekmesinde açılır (bkz. FlipperHubScreen)
+            DeckScreen.FlipperAttackTools -> MarauderScreen(initialTab = TAB_TOOLS)
             DeckScreen.Terminal -> TerminalScreen()
             DeckScreen.Inspect -> InspectScreen()
             DeckScreen.Logs -> LogsScreen()

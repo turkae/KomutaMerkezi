@@ -59,11 +59,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val tabs = listOf("KURULUM", "ARAÇLAR", "SONUÇ", "KAYIT", "KAPSAM")
-private const val TAB_SETUP = 0
-private const val TAB_TOOLS = 1
-private const val TAB_RESULTS = 2
-private const val TAB_LOG = 3
-private const val TAB_SCOPE = 4
+const val TAB_SETUP = 0
+/** Saldırı/keşif araçları sekmesi; Flipper merkezindeki "Saldırı Araçları" karosu doğrudan buraya açılır. */
+const val TAB_TOOLS = 1
+const val TAB_RESULTS = 2
+const val TAB_LOG = 3
+const val TAB_SCOPE = 4
 
 /** Listedeki satır; [run] yoksa yalnız bilgi gösterir. */
 private class Line(val label: String, val detail: String? = null, val run: (() -> Unit)? = null)
@@ -97,10 +98,11 @@ internal val marauderWiring = listOf(
 
 /**
  * ESP32 Marauder (WiFi Devboard) kontrol ekranı. Komutlar Flipper'ın USB-UART köprüsü üzerinden gider;
- * sonuçlar yalnız karttan gelen satırlardan dolar.
+ * sonuçlar yalnız karttan gelen satırlardan dolar. [initialTab]: Flipper merkezindeki "Saldırı Araçları"
+ * karosu [TAB_TOOLS] ile açar, "Marauder" karosu ve WiFi Kartı menüsü [TAB_SETUP] ile.
  */
 @Composable
-fun MarauderScreen() {
+fun MarauderScreen(initialTab: Int = TAB_SETUP) {
     val c = LocalContainer.current
     val deck = LocalDeck.current
     val feedback = LocalFeedback.current
@@ -114,7 +116,7 @@ fun MarauderScreen() {
     val scopeDevices by scopeStore.devices.collectAsState()
     val scopeAudit by scopeStore.audit.collectAsState()
 
-    var tab by remember { mutableIntStateOf(TAB_SETUP) }
+    var tab by remember { mutableIntStateOf(initialTab) }
     var selected by remember { mutableIntStateOf(0) }
     var note by remember { mutableStateOf<String?>(null) }
     var apMenu by remember { mutableStateOf<Int?>(null) }

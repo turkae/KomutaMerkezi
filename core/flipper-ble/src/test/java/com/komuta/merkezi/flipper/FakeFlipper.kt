@@ -44,6 +44,10 @@ object FakeFlipper {
     @Volatile var loadedFile: String? = null
     /** Elle açılmış uygulamadan çıkmak için gereken GERİ sayısı. */
     @Volatile var backsNeeded = 0
+    /** true ise GERİ uygulamayı kapatmaz, yalnız "Çıkılsın mı?" onayını gösterir; SOL ile onaylanır
+     * (GPIO/NFC/Infrared/iButton gibi resmi uygulamaların gerçek davranışı). */
+    @Volatile var needsExitConfirm = false
+    @Volatile var exitConfirmShown = false
     @Volatile var streaming = false
     @Volatile var listFrames = 2
     @Volatile var listFrameDelayMs = 0L
@@ -66,7 +70,7 @@ object FakeFlipper {
         exec = Executors.newSingleThreadScheduledExecutor()
         mtu = 247; connectCount = 0; budget = BUFFER; violations = 0; txCccd = null; flowCccd = null
         muteConnections = 0; dropOnFirstRequest = false; appOpen = null; rpcApp = false; loadedFile = null
-        backsNeeded = 0; streaming = false; listFrames = 2; listFrameDelayMs = 0; buttons.clear()
+        backsNeeded = 0; needsExitConfirm = false; exitConfirmShown = false; streaming = false; listFrames = 2; listFrameDelayMs = 0; buttons.clear()
         subghzSent.clear(); pinMode.clear(); pinValue.clear(); otgMode = false; written.clear(); deleted.clear(); partial.clear(); writeFrames = 0
         assembler = FrameAssembler()
         service = BluetoothGattService(FlipperUuids.SERIAL_SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY)
@@ -238,8 +242,15 @@ object FakeFlipper {
             FlipperRpc.F_GUI_START_STREAM -> if (streaming) err(19) else { streaming = true; ok() + screen() }
             FlipperRpc.F_GUI_STOP_STREAM -> { streaming = false; ok() }
             FlipperRpc.F_GUI_INPUT_REQUEST -> {
-                if (num(1) == FlipperRpc.InputKey.BACK && num(2) == FlipperRpc.InputType.SHORT && appOpen != null && !rpcApp) {
-                    if (--backsNeeded <= 0) appOpen = null
+                if (num(2) == FlipperRpc.InputType.SHORT && appOpen != null && !rpcApp) {
+                    when (num(1)) {
+                        FlipperRpc.InputKey.BACK ->
+                            if (needsExitConfirm) exitConfirmShown = true
+                            else if (--backsNeeded <= 0) appOpen = null
+                        // Gerçek firmware: "Çıkılsın mı?" onayında SOL = Çık, SAĞ = Kal
+                        FlipperRpc.InputKey.LEFT ->
+                            if (needsExitConfirm && exitConfirmShown) { appOpen = null; exitConfirmShown = false }
+                    }
                 }
                 ok()
             }

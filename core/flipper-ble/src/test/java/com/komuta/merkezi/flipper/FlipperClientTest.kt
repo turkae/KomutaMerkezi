@@ -123,6 +123,18 @@ class FlipperClientTest {
         assertEquals("GPIO", FakeFlipper.appOpen)
     }
 
+    /** Resmi GPIO uygulaması gibi: GERİ yalnız "Çıkılsın mı?" onayını gösterir, uygulamayı kapatmaz;
+     * SOL = Çık onaylanmadan RPC ile yeniden başlatma hep "başka uygulama açık" (17) hatası verirdi. */
+    @Test
+    fun cikisOnayiGerektirenUygulamaSolTusuyleKapatilir() = runBlocking {
+        connectReady()
+        FakeFlipper.appOpen = "GPIO"
+        FakeFlipper.rpcApp = false
+        FakeFlipper.needsExitConfirm = true
+        client.startApp("Infrared")
+        assertEquals("Infrared", FakeFlipper.appOpen)
+    }
+
     @Test
     fun yanitGelmeyenBaglantiYenidenKurulur() = runBlocking {
         FakeFlipper.muteConnections = 1

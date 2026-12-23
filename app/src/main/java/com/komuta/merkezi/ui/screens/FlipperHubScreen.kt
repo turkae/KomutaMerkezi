@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Nfc
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.Usb
@@ -72,6 +73,8 @@ internal val hubTiles = listOf(
     HubTile("USB", Icons.Filled.Usb, DeckScreen.FlipperUsb),
     HubTile("GPIO", Icons.Filled.DeveloperBoard, DeckScreen.FlipperGpio),
     HubTile("WiFi Kartı", Icons.Filled.Wifi, DeckScreen.FlipperWifi, needsLink = false),
+    // Marauder'ın ARAÇLAR sekmesine doğrudan gider: keşif/dinleme/algılama (yayın yapan saldırı yok)
+    HubTile("Saldırı Araçları", Icons.Filled.Radar, DeckScreen.FlipperAttackTools, needsLink = false),
     HubTile("Uygulama", Icons.Filled.Apps, DeckScreen.FlipperApps),
     HubTile("Dosyalar", Icons.Filled.Folder, DeckScreen.FlipperFiles),
     HubTile("Cihaz", Icons.Filled.Info, DeckScreen.FlipperDevice),

@@ -384,6 +384,7 @@ Bağlı değilken önce bağlantı ekranı açılır (İzin → Tara → Eşleş
 | USB | BadUSB betiklerini görüntüleme ve Flipper'da açma · U2F |
 | GPIO | Flipper'ın GPIO uygulaması |
 | WiFi Kartı | Marauder · Geliştirme Kartı · SD'deki WiFi kayıtları |
+| Saldırı Araçları | Marauder'ın ARAÇLAR sekmesini doğrudan açar (keşif/dinleme/algılama; yayın yapan saldırı komutu yoktur) |
 | Uygulama | SD karttaki `.fap` uygulamalarını başlatma |
 | Dosyalar | SD kartı gezme, görüntüleme, iki basışla silme |
 | Cihaz | Bilgiler, bul, saat eşitle, ping, tüm alanlar, yeniden başlat, bağlantıyı kes |

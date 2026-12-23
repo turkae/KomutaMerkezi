@@ -382,7 +382,7 @@ class DeckViewModel(val c: AppContainer) : ViewModel() {
         DeckScreen.Home, DeckScreen.Games, DeckScreen.Settings, DeckScreen.InfraredCommands, DeckScreen.InfraredFavorites,
         DeckScreen.InfraredSweep, DeckScreen.IrAc, DeckScreen.BluetoothScan, DeckScreen.BluetoothBonded,
         DeckScreen.Apps, DeckScreen.Errors, DeckScreen.Notepad, DeckScreen.FlipperLive, DeckScreen.FlipperHub,
-        DeckScreen.FlipperDevice, DeckScreen.FlipperGpio, DeckScreen.Devboard, DeckScreen.Marauder,
+        DeckScreen.FlipperDevice, DeckScreen.FlipperGpio, DeckScreen.Devboard, DeckScreen.Marauder, DeckScreen.FlipperAttackTools,
         DeckScreen.GameSnake, DeckScreen.GameCrossy, DeckScreen.GameSpace,
     )
 

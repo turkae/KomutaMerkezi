@@ -1129,7 +1129,11 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
 
     /**
      * Uygulamayı başlatır. Flipper'da başka bir uygulama açıksa önce onu kapatır: RPC ile açılmışsa
-     * app_exit, elle açılmışsa GERİ tuşlarıyla.
+     * app_exit, olmazsa (ör. GPIO uygulaması RPC'den kapanmayı hiç desteklemez — resmi firmware
+     * applications/main/gpio bir rpc_system_app_set_callback kaydı tutmaz) GERİ ve SOL tuşlarıyla.
+     * GERİ tek başına yetmeyebilir: çoğu resmi uygulamanın (GPIO, NFC, Infrared, RFID, iButton)
+     * "Çıkılsın mı?" onay kutusu SOL = Çık, SAĞ = Kal biçimindedir ve GERİ'yi yutarak yeniden aynı
+     * kutuyu gösterir; bu yüzden döngüde GERİ'den sonra SOL da denenir.
      */
     suspend fun startApp(name: String, args: String = "") {
         val body = FlipperRpc.appStartBody(name, args)
@@ -1144,9 +1148,11 @@ class FlipperClient(private val context: Context, private val scope: CoroutineSc
         exitApp()
         delay(600)
         busy = tryStart() ?: return
-        repeat(4) {
+        repeat(6) {
             pressKey(FlipperRpc.InputKey.BACK)
-            delay(350)
+            delay(300)
+            pressKey(FlipperRpc.InputKey.LEFT)
+            delay(300)
             busy = tryStart() ?: return
         }
         throw busy
