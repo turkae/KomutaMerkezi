@@ -1,0 +1,4 @@
+#sniffpinescan
+StartingPinescan sniff. Stop with stopscan
+> MAC: 00:0c:43:11:22:33 CH: 11 RSSI: -55 DET: TAG+SUSP_CAP SSID: Corp_Guest
+

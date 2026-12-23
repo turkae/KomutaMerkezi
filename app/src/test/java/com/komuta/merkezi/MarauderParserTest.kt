@@ -106,6 +106,17 @@ class MarauderParserTest {
         assertEquals(7, w.pwnagotchis["deneme"])
     }
 
+    /** Pineapple algılamasının ikinci yolu: firmware OUI eşleşmesi değil, şüpheli "tag + capability"
+     * bayrağı üretince `DET: TAG+SUSP_CAP` yazar (kaynak: esp32marauder WiFiScan.cpp satır ~8578).
+     * Önceki `algilayicilar()` testi yalnız `SUSP_OUI` yolunu kapsıyordu. */
+    @Test
+    fun pinescanEtiketVeYetenekBayragiDaAyristirilir() {
+        val (p, _) = run("sniffpinescan_tagcap", stream = MarauderTool.PINESCAN)
+        val e = p.pineapples.getValue("00:0C:43:11:22:33")
+        assertEquals("TAG+SUSP_CAP", e.detection)
+        assertEquals("Corp_Guest", e.ssid)
+    }
+
     @Test
     fun listeler() {
         val (a, _) = run("list-a", query = MarauderTool.LIST_AP)
