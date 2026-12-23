@@ -96,4 +96,29 @@ class SettingsStore(context: Context) {
         _irFavorites.value = next
         prefs.edit().putStringSet("ir_favorites", next).apply()
     }
+
+    private val _controlFavorites = MutableStateFlow(prefs.getStringSet("control_favorites", emptySet())?.toSet() ?: emptySet())
+    /** Favori işaretlenmiş Flipper Kontrol Merkezi araçları (etiketleriyle). */
+    val controlFavorites: StateFlow<Set<String>> = _controlFavorites.asStateFlow()
+    fun toggleControlFavorite(label: String) {
+        val cur = _controlFavorites.value
+        val next = if (label in cur) cur - label else cur + label
+        _controlFavorites.value = next
+        prefs.edit().putStringSet("control_favorites", next).apply()
+    }
+
+    private val _controlRecents = MutableStateFlow(
+        prefs.getString("control_recents", "")?.split("\n")?.filter { it.isNotBlank() } ?: emptyList(),
+    )
+    /** En son açılan Kontrol Merkezi araçları, en yeni önde; en fazla [CONTROL_RECENTS_LIMIT]. */
+    val controlRecents: StateFlow<List<String>> = _controlRecents.asStateFlow()
+    fun recordControlRecent(label: String) {
+        val next = (listOf(label) + _controlRecents.value.filter { it != label }).take(CONTROL_RECENTS_LIMIT)
+        _controlRecents.value = next
+        prefs.edit().putString("control_recents", next.joinToString("\n")).apply()
+    }
+
+    companion object {
+        private const val CONTROL_RECENTS_LIMIT = 4
+    }
 }

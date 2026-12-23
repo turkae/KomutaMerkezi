@@ -99,6 +99,8 @@ fun FlipperControlScreen() {
     val conn by c.flipper.connection.collectAsState()
     val info by c.flipper.info.collectAsState()
     val ready = conn.status == FlipperStatus.READY
+    val favorites by c.settings.controlFavorites.collectAsState()
+    val recents by c.settings.controlRecents.collectAsState()
     var selected by remember { mutableIntStateOf(0) }
     var note by remember { mutableStateOf<String?>(null) }
     var noteBad by remember { mutableStateOf(false) }
@@ -109,6 +111,7 @@ fun FlipperControlScreen() {
         feedback.confirm()
         val tile = controlTiles[i]
         if (!ready && tile.app != null) { deck.navigate(DeckScreen.FlipperManager); return }
+        c.settings.recordControlRecent(tile.label)
         note = tile.app?.let { "${tile.label}: Flipper'da açılıyor…" }
         noteBad = false
         scope.launch {
@@ -128,6 +131,7 @@ fun FlipperControlScreen() {
             DeckKey.Down -> selected = (selected + cols) % controlTiles.size
             DeckKey.Left, DeckKey.Right -> selected = moveSelection(key, selected, controlTiles.size)
             DeckKey.Ok, DeckKey.Enter -> activate(selected)
+            is DeckKey.Text -> if (key.value == "f") { feedback.toggle(); c.settings.toggleControlFavorite(controlTiles[selected].label) }
             else -> {}
         }
     }
@@ -149,6 +153,27 @@ fun FlipperControlScreen() {
                 Cd.TextDim, 9,
             )
         }
+        if (favorites.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                for ((i, tile) in controlTiles.withIndex()) {
+                    if (tile.label !in favorites) continue
+                    Row(
+                        Modifier.background(Cd.Amber.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+                            .border(0.8.dp, Cd.Amber.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                            .clickable(remember { MutableInteractionSource() }, null) { selected = i; activate(i) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("★", style = hudText(10, Cd.Amber))
+                        Text(tile.label, style = hudText(9, Cd.Text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        if (recents.isNotEmpty()) {
+            MonoLine("SON KULLANILAN: ${recents.joinToString("  ·  ")}", Cd.TextDim, 8)
+        }
         Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (row in 0 until (controlTiles.size + cols - 1) / cols) {
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -157,8 +182,10 @@ fun FlipperControlScreen() {
                         if (i >= controlTiles.size) { Box(Modifier.weight(1f)); continue }
                         val tile = controlTiles[i]
                         val sel = selected == i
+                        val fav = tile.label in favorites
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
                         Column(
-                            Modifier.weight(1f).fillMaxHeight()
+                            Modifier.fillMaxSize()
                                 .background(if (sel) Cd.Amber.copy(alpha = 0.18f) else Color(0xFF0B1A24), RoundedCornerShape(5.dp))
                                 .border(if (sel) 1.4.dp else 0.8.dp, if (sel) Cd.Amber else Cd.Cyan.copy(alpha = 0.4f), RoundedCornerShape(5.dp))
                                 .clickable(remember { MutableInteractionSource() }, null) { selected = i; activate(i) }
@@ -169,6 +196,13 @@ fun FlipperControlScreen() {
                             Icon(tile.icon, null, tint = if (sel) Cd.Amber else Cd.Cyan, modifier = Modifier.size(22.dp))
                             Text(tile.label, style = hudText(10, Cd.Text, FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(tile.hint, style = hudText(7, Cd.TextDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (fav) {
+                            Text(
+                                "★", style = hudText(10, Cd.Amber),
+                                modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
+                            )
+                        }
                         }
                     }
                 }
@@ -190,7 +224,7 @@ fun FlipperControlScreen() {
             QuickAction("Yönetici / Bilgi", Icons.Filled.Info, Modifier.weight(1f)) { deck.navigate(DeckScreen.FlipperManager) }
         }
         note?.let { MonoLine(it, if (noteBad) Cd.Red else Cd.Green, 9) }
-        KeyHint("Dokun veya ↑↓◀▶ seç · OK aç")
+        KeyHint("Dokun veya ↑↓◀▶ seç · OK aç · F: favori yap/kaldır")
     }
 }
 
