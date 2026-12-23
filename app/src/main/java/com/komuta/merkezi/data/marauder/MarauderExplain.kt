@@ -48,4 +48,10 @@ object MarauderExplain {
         "Kopma ve deauth ayrımı yapılamaz (firmware)",
         "Tek tük çerçeve normaldir; yoğunluk şüpheli",
     )
+
+    val pmkid = listOf(
+        "Biri bu kanalda bir ağa bağlanıyor demektir",
+        "Çerçeve şifreyi çözmez, yalnız sayılır",
+        "Anahtar verisi bu ekranda işlenmez/gösterilmez",
+    )
 }

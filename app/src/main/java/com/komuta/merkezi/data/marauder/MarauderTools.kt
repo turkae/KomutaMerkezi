@@ -30,6 +30,7 @@ enum class MarauderTool(
     BEACONS("sniffbeacon", "Ağ yayınlarını dinle", "Beacon: ağ adı, kanal, sinyal", MarauderGroup.DISCOVERY, true),
     PROBES("sniffprobe", "Aranan ağları dinle", "Cihazların hangi ağ adlarını aradığı", MarauderGroup.LISTEN, true),
     SAE("sniffsae", "WPA3 el sıkışmasını izle", "SAE commit çerçeveleri (yalnız dinleme)", MarauderGroup.LISTEN, true),
+    PMKID("sniffpmkid", "WPA2 el sıkışmasını izle (PMKID)", "EAPOL çerçeve sayacı (yalnız dinleme, deauth göndermez)", MarauderGroup.LISTEN, true),
     RAW("sniffraw", "Paket analizi", "Yönetim, veri, beacon, probe, deauth sayaçları", MarauderGroup.ANALYSIS, true),
     DEAUTH("sniffdeauth", "Bağlantı kesme saldırısı algıla", "Deauth / ayrılma çerçevelerini izler", MarauderGroup.DETECT, true),
     PINESCAN("sniffpinescan", "Pineapple cihazı algıla", "Sahte erişim noktası cihazı belirtileri", MarauderGroup.DETECT, true),

@@ -96,6 +96,14 @@ class MarauderParserTest {
     }
 
     @Test
+    fun pmkidSayaclari() {
+        val (d, _) = run("sniffpmkid", stream = MarauderTool.PMKID)
+        assertEquals("9", d.counters["EAPOL"])
+        assertEquals("2", d.counters["Complete EAPOL"])
+        assertEquals("-88 … -29", d.counters["RSSI"])
+    }
+
+    @Test
     fun algilayicilar() {
         val (p, _) = run("sniffpinescan", stream = MarauderTool.PINESCAN)
         assertEquals("Free WiFi", p.pineapples.getValue("00:13:37:AA:BB:CC").ssid)

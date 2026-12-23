@@ -88,7 +88,7 @@ data class MarauderData(
         MarauderTool.LIST_PROBES, MarauderTool.LIST_PINE, MarauderTool.LIST_MULTI -> copy(listEntries = emptyList(), boardError = null)
         MarauderTool.LIST_IP -> copy(hostList = emptyList(), boardError = null)
         MarauderTool.INFO -> copy(info = emptyMap(), boardError = null)
-        MarauderTool.RAW -> copy(counters = emptyMap(), boardError = null)
+        MarauderTool.RAW, MarauderTool.PMKID -> copy(counters = emptyMap(), boardError = null)
         MarauderTool.PORT_SCAN -> copy(openPorts = emptyList(), portProgress = null, boardError = null)
         MarauderTool.JOIN -> copy(join = null, boardError = null)
         MarauderTool.CLEAR_AP -> copy(networks = emptyMap(), apList = emptyList(), boardError = null)

@@ -39,6 +39,7 @@ class MarauderScenarioTest {
         simple(MarauderTool.BEACONS, file("sniffbeacon")) { it.networks.size == 3 },
         simple(MarauderTool.PROBES, file("sniffprobe")) { it.probes["Ev Agim"]?.count == 2 },
         simple(MarauderTool.SAE, file("sniffsae")) { it.saeCount == 2 },
+        simple(MarauderTool.PMKID, file("sniffpmkid")) { it.counters["Complete EAPOL"] == "2" },
         simple(MarauderTool.RAW, file("sniffraw")) { it.counters["Mgmt"] == "120" },
         simple(MarauderTool.DEAUTH, file("sniffdeauth")) { it.deauthCount == 2 },
         simple(MarauderTool.PINESCAN, file("sniffpinescan")) { it.pineapples.size == 1 },

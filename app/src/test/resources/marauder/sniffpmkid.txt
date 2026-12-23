@@ -1,0 +1,14 @@
+#sniffpmkid
+Starting PMKID sniff on channel 6. Stop with stopscan
+>      Mgmt: 80
+     Data: 210
+  Channel: 6
+   Beacon: 60
+Probe Req: 5
+Probe Res: 4
+   Deauth: 0
+    EAPOL: 9
+Complete EAPOL: 2
+     RSSI: -88 - -29
+
+DEAUTH TX: FALSE

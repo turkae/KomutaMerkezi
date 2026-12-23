@@ -76,7 +76,7 @@ class MarauderParser {
         sniff(s)?.let { return it }
         csi(s)?.let { return it }
         when (stream) {
-            MarauderTool.RAW -> counter(s)
+            MarauderTool.RAW, MarauderTool.PMKID -> counter(s)
             MarauderTool.PING_SCAN, MarauderTool.ARP_SCAN -> IP.matchEntire(s)?.let { MarauderEvent.Host(it.value) }
             MarauderTool.PORT_SCAN -> port(s)
             else -> null
@@ -224,7 +224,7 @@ class MarauderParser {
         val MULTI = Regex("""MAC: $MAC CH: (\d+) RSSI: (-?\d+) SSIDs: (\d+) SSID:(.*)""")
         val CSI_START = Regex("""^CSI motion started: AP="(.*)" BSSID=\S+ channel=(\d+)""")
         val INFO_KEYS = setOf("Firmware", "Version", "Hardware", "FCC ID", "App partition", "ESP-IDF", "WSL Bypass", "Station MAC", "AP MAC", "SD Card", "SD Card Size")
-        val COUNTER = Regex("""(Mgmt|Data|Channel|Beacon|Probe Req|Probe Res|Deauth|EAPOL): (\d+)""")
+        val COUNTER = Regex("""(Mgmt|Data|Channel|Beacon|Probe Req|Probe Res|Deauth|EAPOL|Complete EAPOL): (\d+)""")
         val RSSI_RANGE = Regex("""RSSI: (-?\d+) - (-?\d+)""")
         val AP_ENTRY = Regex("""\[(\d+)]\[CH:(\d+)] (.*) (-?\d+)(?: \(selected\))?""")
         val CLIENT_GROUP = Regex("""\[(\d+)] (.*) (-?\d+):""")

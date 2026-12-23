@@ -120,6 +120,8 @@ fun MarauderScreen(initialTab: Int = TAB_SETUP) {
     var selected by remember { mutableIntStateOf(0) }
     var note by remember { mutableStateOf<String?>(null) }
     var apMenu by remember { mutableStateOf<Int?>(null) }
+    /** SONUÇ sekmesi: yalnız şüpheli bulguları göster. */
+    var onlySuspicious by remember { mutableStateOf(false) }
     /** Parola girilen ağın `list -a` numarası. */
     var passwordFor by remember { mutableStateOf<Int?>(null) }
     var password by remember { mutableStateOf("") }
@@ -140,6 +142,7 @@ fun MarauderScreen(initialTab: Int = TAB_SETUP) {
         tab = i
         selected = 0
         apMenu = null
+        onlySuspicious = false
         passwordFor = null
         scopeForm = null
         scopeText = ""
@@ -291,6 +294,8 @@ fun MarauderScreen(initialTab: Int = TAB_SETUP) {
         TAB_RESULTS -> resultLines(
             state = state,
             apMenu = apMenu,
+            onlySuspicious = onlySuspicious,
+            onToggleFilter = { onlySuspicious = !onlySuspicious; selected = 0 },
             onAp = { apMenu = it; selected = 0 },
             onJoin = { index ->
                 passwordFor = index
@@ -436,6 +441,8 @@ private fun LogView(state: MarauderState, modifier: Modifier) {
 private fun resultLines(
     state: MarauderState,
     apMenu: Int?,
+    onlySuspicious: Boolean,
+    onToggleFilter: () -> Unit,
     onAp: (Int?) -> Unit,
     onJoin: (Int) -> Unit,
     send: (MarauderRequest) -> Unit,
@@ -454,9 +461,24 @@ private fun resultLines(
             Line("‹ Sonuçlara dön") { onAp(null) },
         )
     }
+    // Şüpheli bulgu türü sayısı: deauth ve SAE bir "olay kategorisi" sayılır, diğerleri kendi başlarına.
+    val suspiciousCount = d.pineapples.size + d.multiSsid.size + d.pwnagotchis.size + d.duplicateNames.size +
+        (if (d.deauthCount > 0) 1 else 0) + (if (d.saeCount > 0) 1 else 0)
+    val hasAnyData = d.networks.isNotEmpty() || d.apList.isNotEmpty() || d.clients.isNotEmpty() ||
+        d.clientList.isNotEmpty() || d.probes.isNotEmpty() || d.listEntries.isNotEmpty() || d.hosts.isNotEmpty() ||
+        d.hostList.isNotEmpty() || d.openPorts.isNotEmpty() || d.csi != null || d.info.isNotEmpty() ||
+        d.counters.isNotEmpty() || d.join != null || suspiciousCount > 0
     return buildList {
         state.running?.let { add(Line("● Çalışıyor: ${it.title}")) }
         d.boardError?.let { add(Line("⚠ $it")) }
+
+        // Tek satırlık özet + filtre anahtarı: listeyi ekstra satırlarla şişirmeden tek dokunuşluk kontrol.
+        add(
+            Line(
+                "ÖZET: Ağ ${d.networks.size + d.apList.size} · Cihaz ${d.clients.size} · Arama ${d.probes.size}",
+                if (onlySuspicious) "‹ tümünü göster" else "şüpheli $suspiciousCount (dokun: filtrele)",
+            ) { onToggleFilter() },
+        )
 
         if (d.deauthCount > 0) {
             add(Line("⚠ Bağlantı kesme çerçevesi görüldü", "${d.deauthCount}"))
@@ -478,72 +500,77 @@ private fun resultLines(
         d.duplicateNames.forEach { (ssid, list) -> add(Line("Aynı adlı erişim noktası: $ssid", "${list.size} adet")) }
         if (d.duplicateNames.isNotEmpty()) add(Line("  Tek başına kanıt değil: mesh/tekrarlayıcı da böyle görünür"))
         if (d.saeCount > 0) add(Line("WPA3 SAE commit çerçevesi", "${d.saeCount}"))
+        if (onlySuspicious && suspiciousCount == 0) add(Line("  Şüpheli bulgu yok (şimdilik)"))
 
-        if (d.counters.isNotEmpty()) {
-            add(Line("— PAKET SAYAÇLARI —"))
-            d.counters.forEach { (k, v) -> add(Line(k, v)) }
-        }
-        if (d.apList.isNotEmpty()) {
-            add(Line("— AĞ LİSTESİ (dokun: işlemler) —"))
-            d.apList.forEach { e -> add(Line("[${e.index}] ${e.ssid}", "CH${e.channel} ${e.rssi}") { onAp(e.index) }) }
-        }
-        if (d.networks.isNotEmpty()) {
-            add(Line("— DUYULAN AĞLAR: ${d.networks.size} —"))
-            d.networks.values.sortedByDescending { it.rssi }.forEach {
-                add(Line(if (it.hidden) "(gizli) ${it.bssid}" else it.ssid, "CH${it.channel} ${it.rssi}"))
+        if (!onlySuspicious) {
+            if (d.counters.isNotEmpty()) {
+                add(Line("— PAKET SAYAÇLARI —"))
+                d.counters.forEach { (k, v) -> add(Line(k, v)) }
+                val completeEapol = d.counters["Complete EAPOL"]?.toIntOrNull() ?: 0
+                if (completeEapol > 0) MarauderExplain.pmkid.forEach { add(Line("  $it")) }
             }
-            if (d.apList.isEmpty()) add(Line("Ağ listesi'ni getir (bağlanmak için)", "list -a") { send(MarauderRequests.simple(MarauderTool.LIST_AP)) })
-        }
-        if (d.channelUse.isNotEmpty()) {
-            add(Line("— KANAL KULLANIMI —"))
-            d.channelUse.forEach { (ch, n) -> add(Line("Kanal $ch", "${"▮".repeat(n.coerceAtMost(12))} $n")) }
-        }
-        d.channel?.let { add(Line("Kartın dinlediği kanal", "$it")) }
-        if (d.clients.isNotEmpty()) {
-            add(Line("— BAĞLI CİHAZLAR: ${d.clients.size} —"))
-            d.clients.forEach { (station, bssid) ->
-                add(Line(station, d.networks[bssid]?.ssid?.ifEmpty { null } ?: bssid))
+            if (d.apList.isNotEmpty()) {
+                add(Line("— AĞ LİSTESİ (dokun: işlemler) —"))
+                d.apList.forEach { e -> add(Line("[${e.index}] ${e.ssid}", "CH${e.channel} ${e.rssi}") { onAp(e.index) }) }
+            }
+            if (d.networks.isNotEmpty()) {
+                add(Line("— DUYULAN AĞLAR: ${d.networks.size} —"))
+                d.networks.values.sortedByDescending { it.rssi }.forEach {
+                    add(Line(if (it.hidden) "(gizli) ${it.bssid}" else it.ssid, "CH${it.channel} ${it.rssi}"))
+                }
+                if (d.apList.isEmpty()) add(Line("Ağ listesi'ni getir (bağlanmak için)", "list -a") { send(MarauderRequests.simple(MarauderTool.LIST_AP)) })
+            }
+            if (d.channelUse.isNotEmpty()) {
+                add(Line("— KANAL KULLANIMI —"))
+                d.channelUse.forEach { (ch, n) -> add(Line("Kanal $ch", "${"▮".repeat(n.coerceAtMost(12))} $n")) }
+            }
+            d.channel?.let { add(Line("Kartın dinlediği kanal", "$it")) }
+            if (d.clients.isNotEmpty()) {
+                add(Line("— BAĞLI CİHAZLAR: ${d.clients.size} —"))
+                d.clients.forEach { (station, bssid) ->
+                    add(Line(station, d.networks[bssid]?.ssid?.ifEmpty { null } ?: bssid))
+                }
+            }
+            if (d.clientList.isNotEmpty()) {
+                add(Line("— CİHAZ LİSTESİ —"))
+                d.clientList.forEach { (ap2, stations) ->
+                    add(Line(ap2, "${stations.size}"))
+                    stations.forEach { add(Line("  $it")) }
+                }
+            }
+            if (d.probes.isNotEmpty()) {
+                add(Line("— ARANAN AĞLAR —"))
+                d.probes.values.sortedByDescending { it.count }.forEach {
+                    add(Line(it.ssid.ifEmpty { "(adsız arama)" }, "${it.count}× · ${it.clients.size} cihaz"))
+                }
+            }
+            if (d.listEntries.isNotEmpty()) {
+                add(Line("— KARTTAKİ LİSTE —"))
+                d.listEntries.forEach { add(Line("[${it.index}] ${it.text}")) }
+            }
+            d.join?.let { add(Line(it)) }
+            if (d.hosts.isNotEmpty()) {
+                add(Line("— AĞDA BULUNAN: ${d.hosts.size} —"))
+                d.hosts.forEach { add(Line(it)) }
+                if (d.hostList.isEmpty()) add(Line("IP listesini getir (port taraması için)", "list -i") { send(MarauderRequests.simple(MarauderTool.LIST_IP)) })
+            }
+            if (d.hostList.isNotEmpty()) {
+                add(Line("— IP LİSTESİ (dokun: port tara) —"))
+                d.hostList.sortedBy { it.index }.forEach { h -> add(Line("[${h.index}] ${h.ip}", "portscan") { onPortScan(h.index, h.ip) }) }
+            }
+            d.openPorts.forEach { add(Line("Açık port: ${it.ip}", "${it.port}")) }
+            d.portProgress?.let { add(Line("Taranıyor: ${it.ip}", "port ${it.port}")) }
+            d.csi?.let {
+                add(Line("— HAREKET ALGILAMA (${it.ap}) —"))
+                add(Line("Durum: ${it.state}", "ayar %${it.calibration}"))
+                add(Line("Hareket skoru", "${it.motion} · güven ${it.reliability}"))
+            }
+            if (d.info.isNotEmpty()) {
+                add(Line("— KART —"))
+                d.info.forEach { (k, v) -> add(Line(k, v)) }
             }
         }
-        if (d.clientList.isNotEmpty()) {
-            add(Line("— CİHAZ LİSTESİ —"))
-            d.clientList.forEach { (ap2, stations) ->
-                add(Line(ap2, "${stations.size}"))
-                stations.forEach { add(Line("  $it")) }
-            }
-        }
-        if (d.probes.isNotEmpty()) {
-            add(Line("— ARANAN AĞLAR —"))
-            d.probes.values.sortedByDescending { it.count }.forEach {
-                add(Line(it.ssid.ifEmpty { "(adsız arama)" }, "${it.count}× · ${it.clients.size} cihaz"))
-            }
-        }
-        if (d.listEntries.isNotEmpty()) {
-            add(Line("— KARTTAKİ LİSTE —"))
-            d.listEntries.forEach { add(Line("[${it.index}] ${it.text}")) }
-        }
-        d.join?.let { add(Line(it)) }
-        if (d.hosts.isNotEmpty()) {
-            add(Line("— AĞDA BULUNAN: ${d.hosts.size} —"))
-            d.hosts.forEach { add(Line(it)) }
-            if (d.hostList.isEmpty()) add(Line("IP listesini getir (port taraması için)", "list -i") { send(MarauderRequests.simple(MarauderTool.LIST_IP)) })
-        }
-        if (d.hostList.isNotEmpty()) {
-            add(Line("— IP LİSTESİ (dokun: port tara) —"))
-            d.hostList.sortedBy { it.index }.forEach { h -> add(Line("[${h.index}] ${h.ip}", "portscan") { onPortScan(h.index, h.ip) }) }
-        }
-        d.openPorts.forEach { add(Line("Açık port: ${it.ip}", "${it.port}")) }
-        d.portProgress?.let { add(Line("Taranıyor: ${it.ip}", "port ${it.port}")) }
-        d.csi?.let {
-            add(Line("— HAREKET ALGILAMA (${it.ap}) —"))
-            add(Line("Durum: ${it.state}", "ayar %${it.calibration}"))
-            add(Line("Hareket skoru", "${it.motion} · güven ${it.reliability}"))
-        }
-        if (d.info.isNotEmpty()) {
-            add(Line("— KART —"))
-            d.info.forEach { (k, v) -> add(Line(k, v)) }
-        }
-        if (isEmpty()) add(Line("Henüz veri yok: ARAÇLAR'dan bir tarama başlatın"))
+        if (!hasAnyData) add(Line("Henüz veri yok: ARAÇLAR'dan bir tarama başlatın"))
         else add(Line("Sonuçları temizle", "") { onClear() })
     }
 }
