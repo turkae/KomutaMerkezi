@@ -158,7 +158,13 @@ class MarauderSession(
     fun send(request: MarauderRequest) {
         synchronized(lock) {
             val gen = generation
-            if (ready()) exclusive(request.tool) { sendNow(gen, request) }
+            if (!ready()) return
+            val version = state.value.data.info["Version"]
+            if (!request.tool.availableOn(version)) {
+                _state.update { it.copy(message = "\"${request.tool.title}\" karttaki Marauder $version sürümünde yok") }
+                return
+            }
+            exclusive(request.tool) { sendNow(gen, request) }
         }
     }
 

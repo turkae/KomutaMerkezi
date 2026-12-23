@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.komuta.merkezi.data.labscope.LabScopeGateway
 import com.komuta.merkezi.data.marauder.MarauderData
+import com.komuta.merkezi.data.marauder.MarauderExplain
 import com.komuta.merkezi.data.marauder.MarauderGroup
 import com.komuta.merkezi.data.marauder.MarauderRequest
 import com.komuta.merkezi.data.marauder.MarauderRequests
@@ -276,7 +277,8 @@ fun MarauderScreen() {
                 add(Line("— ${group.title} —"))
                 MarauderTool.buttons.filter { it.group == group }.forEach { tool ->
                     val mark = if (state.running == tool) "● " else ""
-                    add(Line(mark + tool.title, tool.command.substringBefore(' ')) { send(MarauderRequests.simple(tool)) })
+                    val missing = !tool.availableOn(state.data.info["Version"])
+                    add(Line(mark + tool.title, if (missing) "kartta yok" else tool.command.substringBefore(' ')) { send(MarauderRequests.simple(tool)) })
                 }
                 if (group == MarauderGroup.ANALYSIS) {
                     listOf(1, 6, 11).forEach { ch -> add(Line("Kanal $ch'e geç", "channel") { send(MarauderRequests.setChannel(ch)) }) }
@@ -444,7 +446,9 @@ private fun resultLines(
         return listOf(
             Line("Ağ: ${ap.ssid}", "CH${ap.channel} ${ap.rssi}"),
             Line("Bu ağa bağlan (kendi ağınız)", "join") { onJoin(ap.index) },
-            Line("Hareket algılamayı başlat", "csi") { send(MarauderRequests.csiStart(ap.index)) },
+            Line("Hareket algılamayı başlat", if (MarauderTool.CSI_START.availableOn(d.info["Version"])) "csi" else "kartta yok") {
+                send(MarauderRequests.csiStart(ap.index))
+            },
             Line("‹ Sonuçlara dön") { onAp(null) },
         )
     }
@@ -455,11 +459,22 @@ private fun resultLines(
         if (d.deauthCount > 0) {
             add(Line("⚠ Bağlantı kesme çerçevesi görüldü", "${d.deauthCount}"))
             d.recentDeauth.firstOrNull()?.let { add(Line("  ${it.source} → ${it.destination}", "CH${it.channel}")) }
+            MarauderExplain.deauth.forEach { add(Line("  $it")) }
         }
-        d.pineapples.values.forEach { add(Line("⚠ Pineapple şüphesi: ${it.ssid}", "CH${it.channel} ${it.detection}")) }
-        d.multiSsid.values.forEach { add(Line("⚠ Çok ağ adlı cihaz: ${it.mac}", "${it.count} ad")) }
+        d.pineapples.values.forEach {
+            add(Line("⚠ Pineapple şüphesi: ${it.ssid}", "CH${it.channel} ${it.rssi}"))
+            add(Line("  ${it.mac}"))
+            MarauderExplain.pineapple(it.detection, it.mac).forEach { text -> add(Line("  $text")) }
+        }
+        d.multiSsid.values.forEach {
+            // Firmware 3 farklı addan sonrasını saymaz: "3" en az 3 demektir
+            add(Line("⚠ Çok ağ adlı cihaz: ${it.mac}", "${it.count}+ ad"))
+            add(Line("  son ad: ${it.ssid}", "CH${it.channel} ${it.rssi}"))
+            MarauderExplain.multiSsid.forEach { text -> add(Line("  $text")) }
+        }
         d.pwnagotchis.forEach { (name, pwned) -> add(Line("⚠ Pwnagotchi: $name", pwned?.let { "pwnd $it" })) }
         d.duplicateNames.forEach { (ssid, list) -> add(Line("Aynı adlı erişim noktası: $ssid", "${list.size} adet")) }
+        if (d.duplicateNames.isNotEmpty()) add(Line("  Tek başına kanıt değil: mesh/tekrarlayıcı da böyle görünür"))
         if (d.saeCount > 0) add(Line("WPA3 SAE commit çerçevesi", "${d.saeCount}"))
 
         if (d.counters.isNotEmpty()) {

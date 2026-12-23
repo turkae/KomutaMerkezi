@@ -27,3 +27,9 @@ aynı testlerden geçirilmeli.
 | join.txt | join | WiFiScan::joinWiFi |
 | channel.txt | channel | CommandLine::runCommand (CH_CMD) |
 | csimotion.txt | csimotion | CsiMotionMonitor |
+
+## v1.7.1 örnekleri (`v171-*.txt`)
+
+Kullanıcının kartındaki sürüm. Biçimler `v1.7.1` etiketindeki `WiFiScan.cpp` (`apSnifferCallbackFull`,
+`beaconSnifferCallback`, `probeSnifferCallback`, `deauthSnifferCallback`) kaynağından türetildi; bunlar da
+gerçek kart kaydı değildir.

@@ -1,0 +1,10 @@
+#scanall
+Scanning for APs and Stations. Stop with stopscan
+> RSSI: -42 Ch: 6 BSSID: a4:2b:8c:01:02:03 ESSID: Ev Agim 
+Beacon: 11 04 1 150000
+RSSI: -71 Ch: 11 BSSID: 10:20:30:40:50:60 ESSID:  10:20:30:40:50:60 
+Beacon: 31 14 2 149000
+RSSI: -55 Ch: 1 BSSID: b8:27:eb:44:55:66 ESSID: Kat 2 AB CD 
+Beacon: 11 04 3 148000
+1: ap: a4:2b:8c:01:02:03 -> sta: 3c:5a:b4:aa:bb:cc
+2: sta: 9c:b6:d0:11:22:33 -> ap: a4:2b:8c:01:02:03

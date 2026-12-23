@@ -1,8 +1,8 @@
 package com.komuta.merkezi.data.marauder
 
 /**
- * ESP32 Marauder seri komutları. Kaynak: justcallmekoko/ESP32Marauder v1.22.0 (commit 5534e23),
- * CommandLine.cpp / CommandLine.h. Yalnız dinleme, algılama, listeleme ve kendi ağında tanılama
+ * ESP32 Marauder seri komutları. Kaynak: justcallmekoko/ESP32Marauder v1.22.0 (commit 5534e23) ve
+ * v1.7.1 etiketi, CommandLine.cpp / CommandLine.h. Yalnız dinleme, algılama, listeleme ve kendi ağında tanılama
  * komutları vardır; yayın yapan saldırı komutları (attack, evilportal, karma, ...) gönderilmez.
  */
 enum class MarauderGroup(val title: String) {
@@ -59,7 +59,14 @@ enum class MarauderTool(
     SET_CHANNEL("channel", "Kanalı ayarla", "1-14 arası", MarauderGroup.ANALYSIS, needsIdle = true),
     ;
 
+    /** Bu sürümdeki firmware'de komut var mı. v1.7.x kaynağında aşağıdakiler yoktur (sessizce yok sayılır). */
+    fun availableOn(version: String?): Boolean = version?.startsWith("v1.7.") != true || this !in missingOnV17
+
     companion object {
+        private val missingOnV17 by lazy {
+            setOf(SAE, ARP_SCAN, LIST_PROBES, LIST_PINE, LIST_MULTI, CSI_STATUS, CSI_RECALIBRATE, CSI_START)
+        }
+
         /** Parametresiz, listede düğme olarak gösterilen araçlar. */
         val buttons: List<MarauderTool> = entries.filter { it != JOIN && it != PORT_SCAN && it != CSI_START && it != SET_CHANNEL }
     }

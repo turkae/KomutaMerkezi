@@ -205,4 +205,54 @@ class MarauderParserTest {
         // Saldırı komutu üretilemez
         assertTrue(MarauderTool.entries.none { it.command.startsWith("attack") || it.command.startsWith("evilportal") || it.command.startsWith("karma") })
     }
+
+    @Test
+    fun v171AgVeCihazSatirlari() {
+        val (d, _) = run("v171-scanall", stream = MarauderTool.SCAN_ALL)
+        assertEquals(3, d.networks.size)
+        assertEquals("Ev Agim", d.networks.getValue("A4:2B:8C:01:02:03").ssid)
+        assertTrue(d.networks.getValue("10:20:30:40:50:60").hidden)
+        // Ad gerçekten "AB CD" ile bitiyor: v1.7.1'de yetenek baytı diye kırpılmaz
+        assertEquals("Kat 2 AB CD", d.networks.getValue("B8:27:EB:44:55:66").ssid)
+        assertEquals(2, d.clients.size)
+    }
+
+    @Test
+    fun v171BeaconProbeDeauth() {
+        val (b, _) = run("v171-sniffbeacon", stream = MarauderTool.BEACONS)
+        assertEquals(mapOf(1 to 2, 13 to 1), b.channelUse)
+        assertEquals("Kafe 2G", b.networks.getValue("B8:27:EB:44:55:66").ssid)
+        assertTrue(b.networks.getValue("10:20:30:40:50:60").hidden)
+
+        val (p, _) = run("v171-sniffprobe", stream = MarauderTool.PROBES)
+        assertEquals(2, p.probes.getValue("Ev Agim").clients.size)
+        assertEquals(1, p.probes.getValue("").count)
+
+        val (x, _) = run("v171-sniffdeauth", stream = MarauderTool.DEAUTH)
+        assertEquals(2, x.deauthCount)
+        assertEquals("FF:FF:FF:FF:FF:FF", x.recentDeauth.first().destination)
+    }
+
+    @Test
+    fun v171KanalPwnagotchiVeListeDolu() {
+        val parser = MarauderParser().also { it.query = MarauderTool.CHANNEL }
+        assertEquals(MarauderEvent.Channel(6), parser.parse("Current channel: 6"))
+        assertEquals(MarauderEvent.Channel(11), parser.parse("Set channel: 11"))
+        parser.stream = MarauderTool.PWN
+        assertNull(parser.parse("Pwnagotchi Name: deneme"))
+        assertEquals(MarauderEvent.Pwnagotchi("deneme", 7), parser.parse("Pwnd Totals: 7"))
+        // Liste doldu uyarısı akışın durduğu anlamına gelmez
+        val full = parser.parse("Stopping PineScan detection until scan is restarted")
+        assertTrue(full is MarauderEvent.BoardError && !full.fatal)
+    }
+
+    @Test
+    fun v171deOlmayanKomutlar() {
+        for (tool in listOf(MarauderTool.SAE, MarauderTool.ARP_SCAN, MarauderTool.LIST_PINE, MarauderTool.CSI_START)) {
+            assertTrue(!tool.availableOn("v1.7.1"))
+            assertTrue(tool.availableOn("v1.22.0"))
+        }
+        assertTrue(MarauderTool.DEAUTH.availableOn("v1.7.1"))
+        assertTrue(MarauderTool.LIST_AP.availableOn(null))
+    }
 }

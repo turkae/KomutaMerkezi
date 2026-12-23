@@ -1,6 +1,9 @@
 package com.komuta.merkezi.data.marauder
 
-/** Karttan gelen satırdan çıkarılan anlamlı olay. Biçimler Marauder v1.22.0 kaynağındaki Serial.print satırlarıdır. */
+/**
+ * Karttan gelen satırdan çıkarılan anlamlı olay. Biçimler Marauder v1.7.1 (kullanıcının kartı) ve
+ * v1.22.0 kaynaklarındaki Serial.print satırlarıdır; v1.7.1 ağ satırlarına "RSSI: " / "BSSID: " ekler.
+ */
 sealed interface MarauderEvent {
     data class Echo(val command: String) : MarauderEvent
     data class Started(val text: String) : MarauderEvent
@@ -61,9 +64,11 @@ class MarauderParser {
         if (s.isEmpty()) return null
         if (s.startsWith("#")) return MarauderEvent.Echo(s.substring(1))
         if (s.startsWith("Starting") || s.startsWith("Scanning for APs")) return MarauderEvent.Started(s)
+        // "Liste doldu" uyarıları "Stopping ..." ile başlar ama akış sürer: durdurma sayılmaz
+        if (LIST_FULL.any(s::contains)) return MarauderEvent.BoardError(s, fatal = false)
         if (s.startsWith("Stopping ")) return MarauderEvent.Stopped
         if (FATAL_ERRORS.any(s::startsWith)) return MarauderEvent.BoardError(s, fatal = true)
-        if (s.startsWith("CSI motion is not running") || s.startsWith("There are no saved") || s.endsWith("List Full - Cannot add more")) {
+        if (s.startsWith("CSI motion is not running") || s.startsWith("There are no saved")) {
             return MarauderEvent.BoardError(s, fatal = false)
         }
 
@@ -82,7 +87,8 @@ class MarauderParser {
             MarauderTool.LIST_CLIENTS -> clientList(s)
             MarauderTool.LIST_PROBES, MarauderTool.LIST_PINE, MarauderTool.LIST_MULTI -> listEntry(s)
             MarauderTool.LIST_IP -> listEntry(s)?.takeIf { IP.matches(it.text) }?.let { MarauderEvent.HostEntry(it.index, it.text) }
-            MarauderTool.CHANNEL, MarauderTool.SET_CHANNEL -> s.toIntOrNull()?.takeIf { it in 1..196 }?.let(MarauderEvent::Channel)
+            MarauderTool.CHANNEL, MarauderTool.SET_CHANNEL -> CHANNEL_LINE.matchEntire(s)?.groupValues?.get(1)?.toInt()
+                ?.takeIf { it in 1..196 }?.let(MarauderEvent::Channel)
             else -> null
         }
     }
@@ -91,7 +97,8 @@ class MarauderParser {
         STATION_AP_FIRST.matchEntire(s)?.destructured?.let { (ap, sta) -> return MarauderEvent.Client(mac(sta), mac(ap)) }
         STATION_STA_FIRST.matchEntire(s)?.destructured?.let { (sta, ap) -> return MarauderEvent.Client(mac(sta), mac(ap)) }
         BEACON.matchEntire(s)?.destructured?.let { (rssi, ch, bssid, rest) ->
-            return network(mac(bssid), rest, ch.toInt(), rssi.toInt())
+            // Yetenek baytlarını yalnız yeni sürümlerin ön eksiz satırı sonuna ekler
+            return network(mac(bssid), rest, ch.toInt(), rssi.toInt(), capabilityTail = !s.startsWith("RSSI: "))
         }
         PROBE.matchEntire(s)?.destructured?.let { (rssi, ch, client, ssid) ->
             return MarauderEvent.Probe(mac(client), ssid.trim(), ch.toInt(), rssi.toInt())
@@ -107,27 +114,28 @@ class MarauderParser {
             return MarauderEvent.MultiSsid(mac(m), ch.toInt(), rssi.toInt(), n.toInt(), ssid.trim())
         }
         if (stream == MarauderTool.PWN) {
-            if (s.startsWith("Name: ")) {
-                pwnName = s.removePrefix("Name: ").trim()
+            PWN_NAME.matchEntire(s)?.let {
+                pwnName = it.groupValues[1].trim()
                 return null
             }
             val name = pwnName
-            if (name != null && s.startsWith("Pwnd #: ")) {
+            val total = if (name == null) null else PWN_TOTAL.matchEntire(s)
+            if (name != null && total != null) {
                 pwnName = null
-                return MarauderEvent.Pwnagotchi(name, s.removePrefix("Pwnd #: ").trim().toIntOrNull())
+                return MarauderEvent.Pwnagotchi(name, total.groupValues[1].trim().toIntOrNull())
             }
         }
         return null
     }
 
     /**
-     * "ESSID:" sonrası. `scanall` satırının sonuna beacon yetenek baytlarını ("11 04") ekler; gizli ağda
-     * ad yerine BSSID yazar. `sniffbeacon` yalnız adı yazar.
+     * "ESSID:" sonrası. Yeni sürümlerde `scanall` satırının sonuna beacon yetenek baytları ("11 04") eklenir
+     * (v1.7.1 bunları ayrı "Beacon:" satırına yazar). Gizli ağda ad yerine BSSID yazılır.
      */
-    private fun network(bssid: String, rest: String, channel: Int, rssi: Int): MarauderEvent.Network {
+    private fun network(bssid: String, rest: String, channel: Int, rssi: Int, capabilityTail: Boolean): MarauderEvent.Network {
         var name = rest
-        if (stream == MarauderTool.SCAN_ALL) name = name.replace(CAPABILITY_BYTES, "")
-        name = name.trim()
+        if (capabilityTail && stream == MarauderTool.SCAN_ALL) name = name.replace(CAPABILITY_BYTES, "")
+        name = name.filter { it >= ' ' }.trim()
         val hidden = name.isEmpty() || name.equals(bssid, ignoreCase = true)
         return MarauderEvent.Network(bssid, if (hidden) "" else name, channel, rssi, hidden)
     }
@@ -198,14 +206,19 @@ class MarauderParser {
     private fun mac(s: String) = s.uppercase()
 
     private companion object {
-        val FATAL_ERRORS = listOf("Invalid AP index", "You did not provide", "CSI motion start failed")
+        val FATAL_ERRORS = listOf("Invalid AP index", "You did not provide", "You did not specify", "CSI motion start failed")
+        val LIST_FULL = listOf("List Full - Cannot add more", "detection until scan is restarted")
+        const val SIGNAL = """(?:RSSI: )?(-?\d+) Ch: (\d+)"""
         const val MAC = "([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})"
         val STATION_AP_FIRST = Regex("""\d+: ap: $MAC -> sta: $MAC""")
         val STATION_STA_FIRST = Regex("""\d+: sta: $MAC -> ap: $MAC""")
-        val BEACON = Regex("""(-?\d+) Ch: (\d+) $MAC ESSID:(.*)""")
+        val BEACON = Regex("""$SIGNAL (?:BSSID: )?$MAC (?:ESSID Len: \d+ )?ESSID:(.*)""")
         val CAPABILITY_BYTES = Regex("""\s+[0-9A-F]{2} [0-9A-F]{2}\s*$""")
-        val PROBE = Regex("""(-?\d+) Ch: (\d+) Client: $MAC Requesting:(.*)""")
-        val DEAUTH = Regex("""(-?\d+) Ch: (\d+) $MAC -> $MAC""")
+        val PROBE = Regex("""$SIGNAL Client: $MAC Requesting:(.*)""")
+        val DEAUTH = Regex("""$SIGNAL (?:BSSID: )?$MAC -> $MAC""")
+        val CHANNEL_LINE = Regex("""(?:(?:Current|Set) channel: )?(\d{1,3})""")
+        val PWN_NAME = Regex("""(?:Pwnagotchi )?Name: (.*)""")
+        val PWN_TOTAL = Regex("""Pwnd (?:#|Totals): (.*)""")
         val SAE = Regex("""$MAC -> $MAC(?: ACT: [0-9A-F ]*?)? Frame Len: (\d+)""")
         val PINE = Regex("""MAC: $MAC CH: (\d+) RSSI: (-?\d+) DET: (.*?) SSID:(.*)""")
         val MULTI = Regex("""MAC: $MAC CH: (\d+) RSSI: (-?\d+) SSIDs: (\d+) SSID:(.*)""")

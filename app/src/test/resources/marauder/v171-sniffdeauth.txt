@@ -1,0 +1,4 @@
+#sniffdeauth
+Starting Deauth sniff. Stop with stopscan
+> RSSI: -40 Ch: 6 BSSID: a4:2b:8c:01:02:03 -> 3c:5a:b4:aa:bb:cc 
+RSSI: -41 Ch: 6 BSSID: a4:2b:8c:01:02:03 -> ff:ff:ff:ff:ff:ff 

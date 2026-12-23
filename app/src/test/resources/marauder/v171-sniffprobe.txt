@@ -1,0 +1,5 @@
+#sniffprobe
+Starting Probe sniff. Stop with stopscan
+> RSSI: -48 Ch: 6 Client: 3c:5a:b4:aa:bb:cc Requesting: Ev Agim
+RSSI: -66 Ch: 6 Client: 9c:b6:d0:11:22:33 Requesting: Ev Agim
+RSSI: -70 Ch: 6 Client: 9c:b6:d0:11:22:33 Requesting: 
